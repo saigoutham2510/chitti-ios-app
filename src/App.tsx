@@ -6,42 +6,40 @@ import {
   Plus,
   Settings,
   Users,
-  Wallet,
 } from 'lucide-react';
 import type {
   AppData,
   AppSettings,
-  ChitGroup,
   Member,
   MoneyLoan,
   PaymentEntry,
+  PersonChit,
 } from './types';
-import { paymentKey } from './utils/chitMath';
 import { createEmptyData, loadAppData, saveAppData } from './utils/storage';
 import { HomeView } from './components/HomeView';
-import { GroupsView } from './components/GroupsView';
-import { GroupDetailView } from './components/GroupDetailView';
+import { PeopleView } from './components/PeopleView';
+import { PersonDetailView } from './components/PersonDetailView';
 import { InterestView } from './components/InterestView';
-import { MembersView } from './components/MembersView';
 import { ChartsView } from './components/ChartsView';
 import { SettingsView } from './components/SettingsView';
-import { NewGroupSheet } from './components/NewGroupSheet';
+import { AddChitSheet } from './components/AddChitSheet';
 import { PaymentSheet } from './components/PaymentSheet';
 import { PasscodeLock } from './components/PasscodeLock';
 import appIcon from './assets/app-icon.png';
 
-type MainTab = 'home' | 'groups' | 'interest' | 'members' | 'charts' | 'settings';
+type MainTab = 'home' | 'people' | 'interest' | 'charts' | 'settings';
 
 export const App: React.FC = () => {
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
-  const [showNewGroup, setShowNewGroup] = useState(false);
+  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [addChitModal, setAddChitModal] = useState<{ open: boolean; memberId?: string | null }>({
+    open: false,
+  });
 
   // Payment sheet state
   const [collectTarget, setCollectTarget] = useState<{
-    groupId: string;
-    slotId: string;
+    chitId: string;
     month: number;
   } | null>(null);
 
@@ -50,9 +48,7 @@ export const App: React.FC = () => {
 
   // Toast feedback
   const [toast, setToast] = useState<string | null>(null);
-  const showToast = (msg: string) => {
-    setToast(msg);
-  };
+  const showToast = (msg: string) => setToast(msg);
 
   useEffect(() => {
     if (!toast) return;
@@ -65,7 +61,6 @@ export const App: React.FC = () => {
     saveAppData(data);
   }, [data]);
 
-  // If Passcode Lock is enabled and not unlocked yet
   if (data.settings.passcodeEnabled && !unlocked) {
     return (
       <PasscodeLock
@@ -80,37 +75,44 @@ export const App: React.FC = () => {
     setData((prev) => updater(prev));
   };
 
-  const handleCreateGroup = (group: ChitGroup, newMembers: Member[]) => {
+  const handleCreateChits = (createdChits: PersonChit[], newMember?: Member) => {
     updateData((prev) => ({
       ...prev,
       isSampleData: false,
-      members: [...prev.members, ...newMembers],
-      groups: [group, ...prev.groups],
+      members: newMember ? [...prev.members, newMember] : prev.members,
+      chits: [...createdChits, ...prev.chits],
     }));
-    setActiveTab('groups');
-    setSelectedGroupId(group.id);
-    showToast(`Created "${group.name}"`);
+    const targetMemberId = newMember?.id ?? createdChits[0]?.memberId;
+    if (targetMemberId) {
+      setActiveTab('people');
+      setSelectedPersonId(targetMemberId);
+    }
+    showToast(
+      createdChits.length > 1
+        ? `Added ${createdChits.length} chits`
+        : 'Chit added'
+    );
   };
 
-  const handleUpdateGroup = (updated: ChitGroup) => {
+  const handleUpdateChit = (updated: PersonChit) => {
     updateData((prev) => ({
       ...prev,
-      groups: prev.groups.map((g) => (g.id === updated.id ? updated : g)),
+      chits: prev.chits.map((c) => (c.id === updated.id ? updated : c)),
     }));
   };
 
-  const handleDeleteGroup = (groupId: string) => {
+  const handleDeleteChit = (chitId: string) => {
     updateData((prev) => ({
       ...prev,
-      groups: prev.groups.filter((g) => g.id !== groupId),
+      chits: prev.chits.filter((c) => c.id !== chitId),
     }));
-    setSelectedGroupId(null);
-    showToast('Chit group deleted');
+    showToast('Chit deleted');
   };
 
   const handleAddMember = (member: Member) => {
     updateData((prev) => ({
       ...prev,
+      isSampleData: false,
       members: [...prev.members, member],
     }));
   };
@@ -126,8 +128,10 @@ export const App: React.FC = () => {
     updateData((prev) => ({
       ...prev,
       members: prev.members.filter((m) => m.id !== memberId),
+      chits: prev.chits.filter((c) => c.memberId !== memberId),
     }));
-    showToast('Member deleted');
+    setSelectedPersonId(null);
+    showToast('Person deleted');
   };
 
   const handleAddLoan = (loan: MoneyLoan) => {
@@ -153,23 +157,17 @@ export const App: React.FC = () => {
     showToast('Interest entry deleted');
   };
 
-  const handleAddPayment = (
-    groupId: string,
-    slotId: string,
-    month: number,
-    entry: PaymentEntry
-  ) => {
-    const key = paymentKey(slotId, month);
+  const handleAddPayment = (chitId: string, month: number, entry: PaymentEntry) => {
     updateData((prev) => ({
       ...prev,
-      groups: prev.groups.map((g) => {
-        if (g.id !== groupId) return g;
-        const existing = g.payments[key] ?? [];
+      chits: prev.chits.map((c) => {
+        if (c.id !== chitId) return c;
+        const existing = c.payments[month] ?? [];
         return {
-          ...g,
+          ...c,
           payments: {
-            ...g.payments,
-            [key]: [...existing, entry],
+            ...c.payments,
+            [month]: [...existing, entry],
           },
         };
       }),
@@ -177,23 +175,17 @@ export const App: React.FC = () => {
     showToast('Payment recorded');
   };
 
-  const handleDeletePayment = (
-    groupId: string,
-    slotId: string,
-    month: number,
-    entryId: string
-  ) => {
-    const key = paymentKey(slotId, month);
+  const handleDeletePayment = (chitId: string, month: number, entryId: string) => {
     updateData((prev) => ({
       ...prev,
-      groups: prev.groups.map((g) => {
-        if (g.id !== groupId) return g;
-        const existing = g.payments[key] ?? [];
+      chits: prev.chits.map((c) => {
+        if (c.id !== chitId) return c;
+        const existing = c.payments[month] ?? [];
         return {
-          ...g,
+          ...c,
           payments: {
-            ...g.payments,
-            [key]: existing.filter((e) => e.id !== entryId),
+            ...c.payments,
+            [month]: existing.filter((e) => e.id !== entryId),
           },
         };
       }),
@@ -206,29 +198,31 @@ export const App: React.FC = () => {
   };
 
   const handleClearSampleData = () => {
-    if (window.confirm('Clear demo chits & interest entries and start fresh with your own data?')) {
+    if (window.confirm('Clear demo records and start fresh with your own people and chits?')) {
       setData({
         ...createEmptyData(),
         settings: data.settings,
       });
-      setSelectedGroupId(null);
-      showToast('Started fresh — tap + to create your first chit!');
+      setSelectedPersonId(null);
+      showToast('Started fresh — tap + to add your first person & chit!');
     }
   };
 
-  const selectedGroup = selectedGroupId
-    ? data.groups.find((g) => g.id === selectedGroupId) ?? null
+  const selectedPerson = selectedPersonId
+    ? data.members.find((m) => m.id === selectedPersonId) ?? null
     : null;
+  const selectedPersonChits = selectedPerson
+    ? data.chits.filter((c) => c.memberId === selectedPerson.id)
+    : [];
+  const selectedPersonLoans = selectedPerson
+    ? data.loans.filter((l) => l.memberId === selectedPerson.id)
+    : [];
 
-  const collectGroup = collectTarget
-    ? data.groups.find((g) => g.id === collectTarget.groupId) ?? null
+  const collectChit = collectTarget
+    ? data.chits.find((c) => c.id === collectTarget.chitId) ?? null
     : null;
-  const collectSlot =
-    collectGroup && collectTarget
-      ? collectGroup.slots.find((s) => s.id === collectTarget.slotId) ?? null
-      : null;
-  const collectMember = collectSlot
-    ? data.members.find((m) => m.id === collectSlot.memberId) ?? null
+  const collectMember = collectChit
+    ? data.members.find((m) => m.id === collectChit.memberId) ?? null
     : null;
 
   return (
@@ -245,16 +239,16 @@ export const App: React.FC = () => {
           <img src={appIcon} alt="Chitti icon" className="top-bar-logo" />
           <div style={{ minWidth: 0 }}>
             <p className="top-bar-title">{data.settings.organizerName || 'Chitti'}</p>
-            <p className="top-bar-subtitle">Owner Ledger • Chits & Interest</p>
+            <p className="top-bar-subtitle">Owner Ledger • By Person</p>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
             type="button"
-            className={`icon-btn ${activeTab === 'settings' && !selectedGroup ? 'primary' : ''}`}
+            className={`icon-btn ${activeTab === 'settings' && !selectedPerson ? 'primary' : ''}`}
             aria-label="Settings and Backup"
             onClick={() => {
-              setSelectedGroupId(null);
+              setSelectedPersonId(null);
               setActiveTab(activeTab === 'settings' ? 'home' : 'settings');
             }}
           >
@@ -263,8 +257,8 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="icon-btn primary"
-            aria-label="Create new chit group"
-            onClick={() => setShowNewGroup(true)}
+            aria-label="Add new chit"
+            onClick={() => setAddChitModal({ open: true, memberId: selectedPerson?.id ?? null })}
           >
             <Plus size={20} />
           </button>
@@ -273,41 +267,44 @@ export const App: React.FC = () => {
 
       {/* Main Content Area */}
       <main className="main-content">
-        {selectedGroup ? (
-          <GroupDetailView
-            group={selectedGroup}
-            allGroups={data.groups}
-            members={data.members}
+        {selectedPerson ? (
+          <PersonDetailView
+            member={selectedPerson}
+            chits={selectedPersonChits}
+            loans={selectedPersonLoans}
             organizerName={data.settings.organizerName}
-            organizerUpi={data.settings.organizerUpi}
-            onBack={() => setSelectedGroupId(null)}
-            onUpdateGroup={handleUpdateGroup}
-            onDeleteGroup={handleDeleteGroup}
-            onAddMember={handleAddMember}
-            onOpenCollect={(slotId, month) =>
-              setCollectTarget({ groupId: selectedGroup.id, slotId, month })
-            }
+            onBack={() => setSelectedPersonId(null)}
+            onUpdateMember={handleUpdateMember}
+            onDeleteMember={handleDeleteMember}
+            onAddChitForPerson={() => setAddChitModal({ open: true, memberId: selectedPerson.id })}
+            onUpdateChit={handleUpdateChit}
+            onDeleteChit={handleDeleteChit}
+            onOpenCollect={(chitId, month) => setCollectTarget({ chitId, month })}
+            onOpenInterestTab={() => {
+              setSelectedPersonId(null);
+              setActiveTab('interest');
+            }}
             onShowToast={showToast}
           />
         ) : activeTab === 'home' ? (
           <HomeView
             data={data}
-            onOpenGroup={(id) => {
-              setActiveTab('groups');
-              setSelectedGroupId(id);
+            onOpenPerson={(id) => {
+              setActiveTab('people');
+              setSelectedPersonId(id);
             }}
-            onOpenNewGroup={() => setShowNewGroup(true)}
+            onOpenPeopleTab={() => setActiveTab('people')}
+            onOpenAddChit={() => setAddChitModal({ open: true, memberId: null })}
             onOpenInterest={() => setActiveTab('interest')}
-            onQuickCollect={(groupId, slotId, month) =>
-              setCollectTarget({ groupId, slotId, month })
-            }
+            onQuickCollect={(chitId, month) => setCollectTarget({ chitId, month })}
             onClearSampleData={handleClearSampleData}
           />
-        ) : activeTab === 'groups' ? (
-          <GroupsView
-            groups={data.groups}
-            onOpenGroup={(id) => setSelectedGroupId(id)}
-            onOpenNewGroup={() => setShowNewGroup(true)}
+        ) : activeTab === 'people' ? (
+          <PeopleView
+            data={data}
+            onOpenPerson={(id) => setSelectedPersonId(id)}
+            onAddPerson={handleAddMember}
+            onShowToast={showToast}
           />
         ) : activeTab === 'interest' ? (
           <InterestView
@@ -320,18 +317,6 @@ export const App: React.FC = () => {
             onDeleteLoan={handleDeleteLoan}
             onShowToast={showToast}
           />
-        ) : activeTab === 'members' ? (
-          <MembersView
-            data={data}
-            onAddMember={handleAddMember}
-            onUpdateMember={handleUpdateMember}
-            onDeleteMember={handleDeleteMember}
-            onQuickCollect={(groupId, slotId, month) =>
-              setCollectTarget({ groupId, slotId, month })
-            }
-            onOpenInterestTab={() => setActiveTab('interest')}
-            onShowToast={showToast}
-          />
         ) : activeTab === 'charts' ? (
           <ChartsView onShowToast={showToast} />
         ) : (
@@ -340,33 +325,32 @@ export const App: React.FC = () => {
             onUpdateSettings={handleUpdateSettings}
             onReplaceAllData={(next) => {
               setData(next);
-              setSelectedGroupId(null);
+              setSelectedPersonId(null);
             }}
             onShowToast={showToast}
           />
         )}
       </main>
 
-      {/* Bottom 5-Tab iOS Navigation Bar */}
+      {/* Bottom 4-Tab iOS Navigation Bar */}
       <nav className="tab-bar" aria-label="Main navigation">
         {(
           [
             ['home', 'Home', Home],
-            ['groups', 'Chits', Wallet],
+            ['people', 'People', Users],
             ['interest', 'Interest', Percent],
-            ['members', 'Members', Users],
             ['charts', 'Charts', Calculator],
           ] as Array<[MainTab, string, React.FC<{ size?: number }>]>
         ).map(([key, label, Icon]) => {
-          const isActive = activeTab === key && !selectedGroup;
-          const isGroupsActive = key === 'groups' && Boolean(selectedGroup);
+          const isActive = activeTab === key && !selectedPerson;
+          const isPeopleActive = key === 'people' && Boolean(selectedPerson);
           return (
             <button
               key={key}
               type="button"
-              className={`tab-item ${isActive || isGroupsActive ? 'active' : ''}`}
+              className={`tab-item ${isActive || isPeopleActive ? 'active' : ''}`}
               onClick={() => {
-                setSelectedGroupId(null);
+                setSelectedPersonId(null);
                 setActiveTab(key);
               }}
             >
@@ -380,17 +364,17 @@ export const App: React.FC = () => {
       </nav>
 
       {/* Global Modals */}
-      <NewGroupSheet
-        open={showNewGroup}
+      <AddChitSheet
+        open={addChitModal.open}
         members={data.members}
-        onClose={() => setShowNewGroup(false)}
-        onCreateGroup={handleCreateGroup}
+        defaultMemberId={addChitModal.memberId}
+        onClose={() => setAddChitModal({ open: false })}
+        onCreateChits={handleCreateChits}
       />
 
       <PaymentSheet
         open={Boolean(collectTarget)}
-        group={collectGroup}
-        slot={collectSlot}
+        chit={collectChit}
         member={collectMember}
         month={collectTarget?.month ?? 1}
         organizerName={data.settings.organizerName}

@@ -1,17 +1,23 @@
-import type { AppData, ChitGroup, ChitSlot, Member, MoneyLoan, PaymentEntry } from '../types';
-import { getCalendarMonthLabel, getMonthPayout, getSlotDueForMonth, getSlotPaidForMonth, paymentKey } from './chitMath';
+import type { AppData, Member, MoneyLoan, PaymentEntry, PersonChit } from '../types';
+import {
+  getChitDisplayName,
+  getChitDueForMonth,
+  getChitPaidForMonth,
+  getMonthPayout,
+} from './chitMath';
 
-const STORAGE_KEY = 'chitti_ios_app_data_v1';
+const STORAGE_KEY = 'chitti_ios_app_data_v2';
+const LEGACY_STORAGE_KEY = 'chitti_ios_app_data_v1';
 
 export function createEmptyData(): AppData {
   return {
-    version: 1,
+    version: 2,
     isSampleData: false,
     members: [],
-    groups: [],
+    chits: [],
     loans: [],
     settings: {
-      organizerName: 'My Chitti',
+      organizerName: 'Chitti',
       organizerPhone: '',
       organizerUpi: '',
       passcodeEnabled: false,
@@ -20,198 +26,204 @@ export function createEmptyData(): AppData {
   };
 }
 
+function buildPaidMonths(
+  upToMonth: number,
+  liftMonth: number | null,
+  base: number,
+  extra: number,
+  startYear: number,
+  startMonthNum: number,
+  mode: 'UPI' | 'Cash' | 'Bank' = 'UPI'
+): Record<number, PaymentEntry[]> {
+  const payments: Record<number, PaymentEntry[]> = {};
+  for (let m = 1; m <= upToMonth; m++) {
+    const due = liftMonth != null && m > liftMonth ? base + extra : base;
+    const d = new Date(startYear, startMonthNum - 1 + (m - 1), 6);
+    const iso = d.toISOString().slice(0, 10);
+    payments[m] = [
+      {
+        id: `p_${m}_${Math.random().toString(36).slice(2, 6)}`,
+        amount: due,
+        date: iso,
+        mode,
+      },
+    ];
+  }
+  return payments;
+}
+
 export function createSampleData(): AppData {
   const now = new Date().toISOString();
   const members: Member[] = [
-    { id: 'm_1', name: 'Ramesh Reddy', phone: '9848011223', upiId: 'ramesh@upi', createdAt: now },
-    { id: 'm_2', name: 'Lakshmi Devi', phone: '9848022334', createdAt: now },
-    { id: 'm_3', name: 'Suresh Babu', phone: '9848033445', notes: 'Holds 2 slots in ₹1L Batch A', createdAt: now },
-    { id: 'm_4', name: 'Padma Rao', phone: '9848044556', createdAt: now },
-    { id: 'm_5', name: 'Kiran Kumar', phone: '9848055667', createdAt: now },
+    { id: 'm_1', name: 'Suresh Babu', phone: '9848033445', notes: 'Has 2 chits + interest loan', createdAt: now },
+    { id: 'm_2', name: 'Ramesh Reddy', phone: '9848011223', createdAt: now },
+    { id: 'm_3', name: 'Lakshmi Devi', phone: '9848022334', createdAt: now },
+    { id: 'm_4', name: 'Kiran Kumar', phone: '9848055667', createdAt: now },
+    { id: 'm_5', name: 'Padma Rao', phone: '9848044556', createdAt: now },
     { id: 'm_6', name: 'Venkat Naidu', phone: '9848066778', createdAt: now },
-    { id: 'm_7', name: 'Swathi Sharma', phone: '9848077889', createdAt: now },
-    { id: 'm_8', name: 'Mahesh Goud', phone: '9848088990', createdAt: now },
-    { id: 'm_9', name: 'Anitha Chowdary', phone: '9848099001', createdAt: now },
-    { id: 'm_10', name: 'Prasad Varma', phone: '9849012345', createdAt: now },
   ];
 
-  // Build 1L group (10 active members holding 20 slots — demonstrates multi-slot members!)
-  const slots1L: ChitSlot[] = [];
-  for (let i = 1; i <= 20; i++) {
-    const memberId = members[(i - 1) % members.length].id;
-    let liftMonth: number | null = null;
-    let payoutDisbursed = false;
-    let payoutDate: string | undefined;
-    let payoutMode: 'UPI' | 'Bank' | 'Cash' | undefined;
-    let suretyNote: string | undefined;
-
-    if (i === 1) {
-      liftMonth = 1;
-      payoutDisbursed = true;
-      payoutDate = '2026-08-12';
-      payoutMode = 'Bank';
-      suretyNote = 'Signed PDC #44102 + Pro-note';
-    } else if (i === 2) {
-      liftMonth = 2;
-      payoutDisbursed = true;
-      payoutDate = '2026-09-11';
-      payoutMode = 'UPI';
-      suretyNote = 'Guarantor: Ramesh Reddy';
-    } else if (i === 3) {
-      liftMonth = 3;
-      payoutDisbursed = true;
-      payoutDate = '2026-10-12';
-      payoutMode = 'Bank';
-      suretyNote = 'Signed blank cheque (SBI)';
-    } else if (i === 4) {
-      liftMonth = 4;
-      payoutDisbursed = true;
-      payoutDate = '2026-11-11';
-      payoutMode = 'Cash';
-      suretyNote = 'Pro-note collected';
-    }
-
-    slots1L.push({
-      id: `s1_${i}`,
-      slotNumber: i,
-      memberId,
-      liftMonth,
-      payoutDisbursed,
-      payoutDate,
-      payoutMode,
-      suretyNote,
-    });
-  }
-
-  const payments1L: Record<string, PaymentEntry[]> = {};
-  const modes: Array<'UPI' | 'Cash' | 'Bank'> = ['UPI', 'Cash', 'Bank'];
-
-  // Months 1..4 fully paid except 1 small carry-over on Slot #8 in Month 4
-  for (let m = 1; m <= 4; m++) {
-    for (const slot of slots1L) {
-      const due = slot.liftMonth != null && m > slot.liftMonth ? 6000 : 5000;
-      if (m === 4 && slot.slotNumber === 8) {
-        payments1L[paymentKey(slot.id, m)] = [
-          {
-            id: `p_${slot.id}_${m}_1`,
-            amount: 3000,
-            date: `2026-11-08`,
-            mode: 'UPI',
-            note: 'Will pay balance ₹2,000 next week',
-          },
-        ];
-      } else {
-        payments1L[paymentKey(slot.id, m)] = [
-          {
-            id: `p_${slot.id}_${m}_1`,
-            amount: due,
-            date: `2026-${String(7 + m).padStart(2, '0')}-0${(slot.slotNumber % 8) + 1}`,
-            mode: modes[slot.slotNumber % 3],
-          },
-        ];
-      }
-    }
-  }
-
-  // Month 5 (currentMonth): 14 paid, 2 partial, 4 pending
-  for (const slot of slots1L) {
-    const due = slot.liftMonth != null && 5 > slot.liftMonth ? 6000 : 5000;
-    if (slot.slotNumber <= 14) {
-      payments1L[paymentKey(slot.id, 5)] = [
-        {
-          id: `p_${slot.id}_5_1`,
-          amount: due,
-          date: '2026-12-06',
-          mode: modes[slot.slotNumber % 3],
-        },
-      ];
-    } else if (slot.slotNumber === 15 || slot.slotNumber === 16) {
-      payments1L[paymentKey(slot.id, 5)] = [
-        {
-          id: `p_${slot.id}_5_1`,
-          amount: 2500,
-          date: '2026-12-09',
-          mode: 'UPI',
-          note: 'First installment half',
-        },
-      ];
-    }
-  }
-
-  const group1L: ChitGroup = {
-    id: 'g_1l_a',
-    name: '₹1L Chit — Batch A',
-    presetKey: '1L',
-    chitValue: 100000,
-    durationMonths: 20,
-    baseInstallment: 5000,
-    postLiftExtra: 1000,
-    month1Payout: 95000,
-    monthlyIncrement: 1000,
-    startMonth: '2026-08',
-    dueDay: 10,
-    currentMonth: 5,
-    status: 'active',
-    slots: slots1L,
-    payments: payments1L,
-    notes: 'Monthly collection by 10th; payout on 12th.',
-    createdAt: now,
-  };
-
-  // Second group: ₹5L Chit — Gold Batch (Month 2 active)
-  const slots5L: ChitSlot[] = [];
-  for (let i = 1; i <= 20; i++) {
-    slots5L.push({
-      id: `s5_${i}`,
-      slotNumber: i,
-      memberId: members[(i + 2) % members.length].id,
-      liftMonth: i === 1 ? 1 : null,
-      payoutDisbursed: i === 1,
-      payoutDate: i === 1 ? '2026-11-14' : undefined,
-      payoutMode: i === 1 ? 'Bank' : undefined,
-      suretyNote: i === 1 ? 'HDFC PDC + Property copy' : undefined,
-    });
-  }
-
-  const payments5L: Record<string, PaymentEntry[]> = {};
-  for (const slot of slots5L) {
-    payments5L[paymentKey(slot.id, 1)] = [
-      { id: `p5_${slot.id}_1`, amount: 25000, date: '2026-11-08', mode: 'Bank' },
-    ];
-    if (slot.slotNumber <= 17) {
-      const due2 = slot.liftMonth === 1 ? 30000 : 25000;
-      payments5L[paymentKey(slot.id, 2)] = [
-        { id: `p5_${slot.id}_2`, amount: due2, date: '2026-12-08', mode: slot.slotNumber % 2 === 0 ? 'UPI' : 'Bank' },
-      ];
-    }
-  }
-
-  const group5L: ChitGroup = {
-    id: 'g_5l_gold',
-    name: '₹5L Chit — Gold Batch',
-    presetKey: '5L',
-    chitValue: 500000,
-    durationMonths: 20,
-    baseInstallment: 25000,
-    postLiftExtra: 5000,
-    month1Payout: 475000,
-    monthlyIncrement: 5000,
-    startMonth: '2026-11',
-    dueDay: 10,
-    currentMonth: 2,
-    status: 'active',
-    slots: slots5L,
-    payments: payments5L,
-    notes: 'High-value trusted circle batch.',
-    createdAt: now,
-  };
+  // Person-centric chits — no batches!
+  const chits: PersonChit[] = [
+    // Suresh Babu: 2 chits (₹1L lifted in M3 + ₹5L active in M2)
+    {
+      id: 'c_1',
+      memberId: 'm_1',
+      presetKey: '1L',
+      chitValue: 100000,
+      durationMonths: 20,
+      baseInstallment: 5000,
+      postLiftExtra: 1000,
+      month1Payout: 95000,
+      monthlyIncrement: 1000,
+      startMonth: '2026-08',
+      dueDay: 10,
+      currentMonth: 5,
+      liftMonth: 3,
+      payoutDisbursed: true,
+      payoutDate: '2026-10-12',
+      payoutMode: 'Bank',
+      suretyNote: 'Signed cheque + pro-note',
+      status: 'active',
+      payments: buildPaidMonths(4, 3, 5000, 1000, 2026, 8, 'UPI'), // Month 5 (₹6,000) pending!
+      createdAt: now,
+    },
+    {
+      id: 'c_2',
+      memberId: 'm_1',
+      presetKey: '5L',
+      chitValue: 500000,
+      durationMonths: 20,
+      baseInstallment: 25000,
+      postLiftExtra: 5000,
+      month1Payout: 475000,
+      monthlyIncrement: 5000,
+      startMonth: '2026-11',
+      dueDay: 10,
+      currentMonth: 2,
+      liftMonth: null,
+      payoutDisbursed: false,
+      status: 'active',
+      payments: buildPaidMonths(1, null, 25000, 5000, 2026, 11, 'Bank'), // Month 2 (₹25,000) pending!
+      createdAt: now,
+    },
+    // Ramesh Reddy: ₹1L chit lifted M1, fully paid up to M5
+    {
+      id: 'c_3',
+      memberId: 'm_2',
+      presetKey: '1L',
+      chitValue: 100000,
+      durationMonths: 20,
+      baseInstallment: 5000,
+      postLiftExtra: 1000,
+      month1Payout: 95000,
+      monthlyIncrement: 1000,
+      startMonth: '2026-08',
+      dueDay: 10,
+      currentMonth: 5,
+      liftMonth: 1,
+      payoutDisbursed: true,
+      payoutDate: '2026-08-12',
+      payoutMode: 'Bank',
+      suretyNote: 'Signed PDC #44102',
+      status: 'active',
+      payments: buildPaidMonths(5, 1, 5000, 1000, 2026, 8, 'UPI'),
+      createdAt: now,
+    },
+    // Lakshmi Devi: ₹2L chit, M4 active, paid up
+    {
+      id: 'c_4',
+      memberId: 'm_3',
+      presetKey: '2L',
+      chitValue: 200000,
+      durationMonths: 20,
+      baseInstallment: 10000,
+      postLiftExtra: 2000,
+      month1Payout: 190000,
+      monthlyIncrement: 2000,
+      startMonth: '2026-09',
+      dueDay: 10,
+      currentMonth: 4,
+      liftMonth: null,
+      payoutDisbursed: false,
+      status: 'active',
+      payments: buildPaidMonths(4, null, 10000, 2000, 2026, 9, 'Cash'),
+      createdAt: now,
+    },
+    // Kiran Kumar: ₹1L chit, M5 partial (₹2,500 paid of ₹5,000)
+    {
+      id: 'c_5',
+      memberId: 'm_4',
+      presetKey: '1L',
+      chitValue: 100000,
+      durationMonths: 20,
+      baseInstallment: 5000,
+      postLiftExtra: 1000,
+      month1Payout: 95000,
+      monthlyIncrement: 1000,
+      startMonth: '2026-08',
+      dueDay: 10,
+      currentMonth: 5,
+      liftMonth: null,
+      payoutDisbursed: false,
+      status: 'active',
+      payments: {
+        ...buildPaidMonths(4, null, 5000, 1000, 2026, 8, 'UPI'),
+        5: [{ id: 'pk_5', amount: 2500, date: '2026-12-09', mode: 'UPI', note: 'First half paid' }],
+      },
+      createdAt: now,
+    },
+    // Padma Rao: ₹2L chit lifted in M2, M4 overdue + M5 due
+    {
+      id: 'c_6',
+      memberId: 'm_5',
+      presetKey: '2L',
+      chitValue: 200000,
+      durationMonths: 20,
+      baseInstallment: 10000,
+      postLiftExtra: 2000,
+      month1Payout: 190000,
+      monthlyIncrement: 2000,
+      startMonth: '2026-08',
+      dueDay: 10,
+      currentMonth: 5,
+      liftMonth: 2,
+      payoutDisbursed: true,
+      payoutDate: '2026-09-12',
+      payoutMode: 'Bank',
+      suretyNote: 'Pro-note collected',
+      status: 'active',
+      payments: buildPaidMonths(3, 2, 10000, 2000, 2026, 8, 'Cash'), // M4 & M5 (₹12k each) pending
+      createdAt: now,
+    },
+    // Venkat Naidu: ₹10L chit, M2 active, paid up
+    {
+      id: 'c_7',
+      memberId: 'm_6',
+      presetKey: '10L',
+      chitValue: 1000000,
+      durationMonths: 20,
+      baseInstallment: 50000,
+      postLiftExtra: 10000,
+      month1Payout: 950000,
+      monthlyIncrement: 10000,
+      startMonth: '2026-11',
+      dueDay: 10,
+      currentMonth: 2,
+      liftMonth: null,
+      payoutDisbursed: false,
+      status: 'active',
+      payments: buildPaidMonths(2, null, 50000, 10000, 2026, 11, 'Bank'),
+      createdAt: now,
+    },
+  ];
 
   const loans: MoneyLoan[] = [
     {
       id: 'loan_1',
       borrowerName: 'Suresh Babu',
       borrowerPhone: '9848033445',
-      memberId: 'm_3',
+      memberId: 'm_1',
       principal: 100000,
       ratePercent: 2,
       rateUnit: 'monthly',
@@ -220,11 +232,10 @@ export function createSampleData(): AppData {
       dueDate: '2027-02-23',
       status: 'active',
       suretyNote: 'Pro-note signed (₹1L @ ₹2 interest)',
-      notes: 'Also holds chit slots in ₹1L & ₹5L batches',
       payments: [
-        { id: 'lp_1', amount: 2000, date: '2026-09-23', kind: 'interest', mode: 'UPI', note: 'Month 1 interest' },
-        { id: 'lp_2', amount: 2000, date: '2026-10-23', kind: 'interest', mode: 'UPI', note: 'Month 2 interest' },
-        { id: 'lp_3', amount: 2000, date: '2026-11-23', kind: 'interest', mode: 'Cash', note: 'Month 3 interest' },
+        { id: 'lp_1', amount: 2000, date: '2026-09-23', kind: 'interest', mode: 'UPI', note: 'Month 1' },
+        { id: 'lp_2', amount: 2000, date: '2026-10-23', kind: 'interest', mode: 'UPI', note: 'Month 2' },
+        { id: 'lp_3', amount: 2000, date: '2026-11-23', kind: 'interest', mode: 'Cash', note: 'Month 3' },
       ],
       createdAt: now,
     },
@@ -241,17 +252,17 @@ export function createSampleData(): AppData {
       suretyNote: 'Signed cheque + witness',
       payments: [
         { id: 'lp_4', amount: 50000, date: '2026-11-23', kind: 'principal', mode: 'Bank', note: 'Part principal returned' },
-        { id: 'lp_5', amount: 7500, date: '2026-11-23', kind: 'interest', mode: 'UPI', note: '2 months interest cleared' },
+        { id: 'lp_5', amount: 7500, date: '2026-11-23', kind: 'interest', mode: 'UPI', note: '2 months interest' },
       ],
       createdAt: now,
     },
   ];
 
   return {
-    version: 1,
+    version: 2,
     isSampleData: true,
     members,
-    groups: [group1L, group5L],
+    chits,
     loans,
     settings: {
       organizerName: 'Chitti',
@@ -263,31 +274,116 @@ export function createSampleData(): AppData {
   };
 }
 
-export function loadAppData(): AppData {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const sample = createSampleData();
-      saveAppData(sample);
-      return sample;
-    }
-    const parsed = JSON.parse(raw) as AppData;
-    if (!parsed || !Array.isArray(parsed.members) || !Array.isArray(parsed.groups)) {
+/** Migrate legacy v1 (batch/groups) backup to v2 (by-person chits) seamlessly */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function normalizeToV2(parsed: any): AppData | null {
+  if (!parsed || !Array.isArray(parsed.members)) return null;
+
+  const cleanName =
+    parsed.settings?.organizerName === 'Goutham Chits'
+      ? 'Chitti'
+      : parsed.settings?.organizerName || 'Chitti';
+
+  const baseSettings = {
+    organizerName: cleanName,
+    organizerPhone: parsed.settings?.organizerPhone ?? '',
+    organizerUpi: '',
+    passcodeEnabled: Boolean(parsed.settings?.passcodeEnabled),
+    passcode: parsed.settings?.passcode || '1234',
+    gistToken: parsed.settings?.gistToken,
+    gistId: parsed.settings?.gistId,
+    lastSyncedAt: parsed.settings?.lastSyncedAt,
+  };
+
+  // Already v2
+  if (Array.isArray(parsed.chits)) {
+    return {
+      version: 2,
+      isSampleData: Boolean(parsed.isSampleData),
+      members: parsed.members,
+      chits: parsed.chits,
+      loans: Array.isArray(parsed.loans) ? parsed.loans : [],
+      settings: baseSettings,
+    };
+  }
+
+  // Legacy v1 with groups -> convert each slot into a PersonChit
+  if (Array.isArray(parsed.groups)) {
+    if (parsed.isSampleData) {
       return createSampleData();
     }
-    const cleanName =
-      parsed.settings?.organizerName === 'Goutham Chits'
-        ? 'Chitti'
-        : parsed.settings?.organizerName || 'Chitti';
+    const chits: PersonChit[] = [];
+    for (const g of parsed.groups) {
+      if (!Array.isArray(g.slots)) continue;
+      for (const s of g.slots) {
+        const payments: Record<number, PaymentEntry[]> = {};
+        for (let m = 1; m <= (g.durationMonths || 20); m++) {
+          const list = g.payments?.[`${s.id}:${m}`];
+          if (Array.isArray(list) && list.length > 0) {
+            payments[m] = list;
+          }
+        }
+        chits.push({
+          id: `${g.id}_${s.id}`,
+          memberId: s.memberId,
+          label: g.name,
+          presetKey: g.presetKey || 'custom',
+          chitValue: g.chitValue,
+          durationMonths: g.durationMonths,
+          baseInstallment: g.baseInstallment,
+          postLiftExtra: g.postLiftExtra,
+          month1Payout: g.month1Payout,
+          monthlyIncrement: g.monthlyIncrement,
+          customPayouts: g.customPayouts,
+          startMonth: g.startMonth,
+          dueDay: g.dueDay || 10,
+          currentMonth: g.currentMonth || 1,
+          liftMonth: s.liftMonth ?? null,
+          payoutDisbursed: Boolean(s.payoutDisbursed),
+          payoutDate: s.payoutDate,
+          payoutMode: s.payoutMode,
+          suretyNote: s.suretyNote,
+          status: g.status === 'completed' ? 'completed' : 'active',
+          payments,
+          notes: g.notes,
+          createdAt: g.createdAt || new Date().toISOString(),
+        });
+      }
+    }
     return {
-      ...parsed,
+      version: 2,
+      isSampleData: false,
+      members: parsed.members,
+      chits,
       loans: Array.isArray(parsed.loans) ? parsed.loans : [],
-      settings: {
-        ...parsed.settings,
-        organizerName: cleanName,
-        organizerUpi: '',
-      },
+      settings: baseSettings,
     };
+  }
+
+  return null;
+}
+
+export function loadAppData(): AppData {
+  try {
+    const rawV2 = localStorage.getItem(STORAGE_KEY);
+    if (rawV2) {
+      const normalized = normalizeToV2(JSON.parse(rawV2));
+      if (normalized) return normalized;
+    }
+
+    // Check legacy v1 storage (preserve any real data user entered)
+    const rawV1 = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (rawV1) {
+      const normalized = normalizeToV2(JSON.parse(rawV1));
+      if (normalized) {
+        saveAppData(normalized);
+        return normalized;
+      }
+    }
+
+    const sample = createSampleData();
+    saveAppData(sample);
+    return sample;
   } catch {
     return createSampleData();
   }
@@ -302,7 +398,6 @@ export function saveAppData(data: AppData): void {
 }
 
 export function exportJsonBackup(data: AppData): void {
-  // Strip gistToken from exported backup file for security
   const safeCopy: AppData = {
     ...data,
     settings: { ...data.settings, gistToken: undefined },
@@ -317,34 +412,42 @@ export function exportJsonBackup(data: AppData): void {
   URL.revokeObjectURL(url);
 }
 
-export function exportGroupCsv(group: ChitGroup, members: Member[]): void {
-  const memberMap = new Map(members.map((m) => [m.id, m]));
+export function exportAllChitsCsv(data: AppData): void {
+  const memberMap = new Map(data.members.map((m) => [m.id, m]));
+  const maxMonths = Math.max(20, ...data.chits.map((c) => c.durationMonths));
   const headers = [
-    'Slot #',
-    'Member Name',
+    'Person',
     'Phone',
+    'Chit',
+    'Value',
+    'Start Month',
+    'Current Month',
     'Lift Month',
-    'Payout Disbursed',
-    ...Array.from({ length: group.durationMonths }, (_, i) => `M${i + 1} (${getCalendarMonthLabel(group.startMonth, i + 1)})`),
+    'Payout',
+    ...Array.from({ length: maxMonths }, (_, i) => `M${i + 1}`),
     'Total Paid',
   ];
 
-  const rows = group.slots.map((slot) => {
-    const m = memberMap.get(slot.memberId);
+  const rows = data.chits.map((chit) => {
+    const m = memberMap.get(chit.memberId);
     let totalPaid = 0;
-    const monthCells = Array.from({ length: group.durationMonths }, (_, idx) => {
+    const monthCells = Array.from({ length: maxMonths }, (_, idx) => {
       const month = idx + 1;
-      const paid = getSlotPaidForMonth(group, slot.id, month);
-      const due = getSlotDueForMonth(group, slot.liftMonth, month);
+      if (month > chit.durationMonths) return '';
+      const paid = getChitPaidForMonth(chit, month);
+      const due = getChitDueForMonth(chit, chit.liftMonth, month);
       totalPaid += paid;
       return `${paid}/${due}`;
     });
     return [
-      slot.slotNumber,
       `"${(m?.name ?? 'Unknown').replace(/"/g, '""')}"`,
       m?.phone ?? '',
-      slot.liftMonth ?? '-',
-      slot.liftMonth ? (slot.payoutDisbursed ? `Yes (${getMonthPayout(group, slot.liftMonth)})` : 'Pending') : '-',
+      `"${getChitDisplayName(chit).replace(/"/g, '""')}"`,
+      chit.chitValue,
+      chit.startMonth,
+      chit.currentMonth,
+      chit.liftMonth ?? '-',
+      chit.liftMonth ? getMonthPayout(chit, chit.liftMonth) : '-',
       ...monthCells,
       totalPaid,
     ].join(',');
@@ -355,12 +458,12 @@ export function exportGroupCsv(group: ChitGroup, members: Member[]): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${group.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-ledger.csv`;
+  a.download = `chitti-people-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
 
-/** Optional Private GitHub Gist Cloud Sync (syncs across iPhone/iPad/Mac) */
+/** Optional Private GitHub Gist Cloud Sync */
 export async function pushDataToGist(
   data: AppData,
   token: string,
@@ -418,12 +521,9 @@ export async function pullDataFromGist(token: string, gistId: string): Promise<A
   if (!file?.content) {
     throw new Error('Backup file chitti-backup.json not found in this Gist.');
   }
-  const parsed = JSON.parse(file.content) as AppData;
-  if (!Array.isArray(parsed.members) || !Array.isArray(parsed.groups)) {
+  const normalized = normalizeToV2(JSON.parse(file.content));
+  if (!normalized) {
     throw new Error('Cloud backup format is invalid.');
   }
-  return {
-    ...parsed,
-    loans: Array.isArray(parsed.loans) ? parsed.loans : [],
-  };
+  return normalized;
 }

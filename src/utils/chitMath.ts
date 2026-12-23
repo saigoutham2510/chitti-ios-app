@@ -1,4 +1,4 @@
-import type { AppData, ChitGroup, ChitSlot, PaymentEntry, PresetPlan } from '../types';
+import type { AppData, PaymentEntry, PersonChit, PresetPlan } from '../types';
 
 /**
  * Exact fixed-chart presets from Chitti.xlsx:
@@ -53,12 +53,13 @@ export const PRESET_PLANS: PresetPlan[] = [
   },
 ];
 
-export function paymentKey(slotId: string, month: number): string {
-  return `${slotId}:${month}`;
+export function getChitDisplayName(chit: Pick<PersonChit, 'chitValue' | 'label'>): string {
+  const base = `${formatCompactINR(chit.chitValue)} Chit`;
+  return chit.label ? `${base} (${chit.label})` : base;
 }
 
 export function getMonthPayout(
-  plan: Pick<ChitGroup, 'month1Payout' | 'monthlyIncrement' | 'customPayouts'>,
+  plan: Pick<PersonChit, 'month1Payout' | 'monthlyIncrement' | 'customPayouts'>,
   month: number
 ): number {
   if (plan.customPayouts && typeof plan.customPayouts[month] === 'number') {
@@ -68,12 +69,12 @@ export function getMonthPayout(
 }
 
 /**
- * Rule confirmed by organizer:
- * If a slot lifts in Month L, the extra post-lift amount starts from Month L + 1.
+ * Post-lift installment rule:
+ * If lifted in Month L, the extra post-lift amount starts from Month L + 1.
  * Example (1L): Lift in Month 4 -> Month 1..4 pay ₹5,000; Month 5..20 pay ₹6,000.
  */
-export function getSlotDueForMonth(
-  plan: Pick<ChitGroup, 'baseInstallment' | 'postLiftExtra'>,
+export function getChitDueForMonth(
+  plan: Pick<PersonChit, 'baseInstallment' | 'postLiftExtra'>,
   liftMonth: number | null | undefined,
   month: number
 ): number {
@@ -83,66 +84,42 @@ export function getSlotDueForMonth(
   return plan.baseInstallment;
 }
 
-export function getSlotPaymentsForMonth(
-  group: ChitGroup,
-  slotId: string,
-  month: number
-): PaymentEntry[] {
-  return group.payments[paymentKey(slotId, month)] ?? [];
+export function getChitPaymentsForMonth(chit: PersonChit, month: number): PaymentEntry[] {
+  return chit.payments[month] ?? [];
 }
 
-export function getSlotPaidForMonth(group: ChitGroup, slotId: string, month: number): number {
-  return getSlotPaymentsForMonth(group, slotId, month).reduce((sum, p) => sum + p.amount, 0);
+export function getChitPaidForMonth(chit: PersonChit, month: number): number {
+  return getChitPaymentsForMonth(chit, month).reduce((sum, p) => sum + p.amount, 0);
 }
 
-export type SlotPaymentStatus = 'paid' | 'partial' | 'pending' | 'upcoming';
+export type ChitPaymentStatus = 'paid' | 'partial' | 'pending' | 'upcoming';
 
-export interface SlotMonthState {
+export interface ChitMonthState {
   due: number;
   paid: number;
   remaining: number;
-  status: SlotPaymentStatus;
+  status: ChitPaymentStatus;
   isPostLiftRate: boolean;
 }
 
-export function getSlotMonthState(
-  group: ChitGroup,
-  slot: ChitSlot,
-  month: number
-): SlotMonthState {
-  const due = getSlotDueForMonth(group, slot.liftMonth, month);
-  const paid = getSlotPaidForMonth(group, slot.id, month);
+export function getChitMonthState(chit: PersonChit, month: number): ChitMonthState {
+  const due = getChitDueForMonth(chit, chit.liftMonth, month);
+  const paid = getChitPaidForMonth(chit, month);
   const remaining = Math.max(0, due - paid);
-  const isPostLiftRate = slot.liftMonth != null && month > slot.liftMonth;
+  const isPostLiftRate = chit.liftMonth != null && month > chit.liftMonth;
 
-  let status: SlotPaymentStatus;
+  let status: ChitPaymentStatus;
   if (paid >= due) {
     status = 'paid';
   } else if (paid > 0) {
     status = 'partial';
-  } else if (month > group.currentMonth) {
+  } else if (month > chit.currentMonth) {
     status = 'upcoming';
   } else {
     status = 'pending';
   }
 
   return { due, paid, remaining, status, isPostLiftRate };
-}
-
-export interface GroupMonthSummary {
-  month: number;
-  monthLabel: string;
-  payoutAmount: number;
-  liftedSlot: ChitSlot | null;
-  expectedCollection: number;
-  theoreticalExpectedCollection: number;
-  actualCollected: number;
-  pendingAmount: number;
-  foremanExpectedCut: number;
-  paidCount: number;
-  partialCount: number;
-  pendingCount: number;
-  totalSlots: number;
 }
 
 export function getCalendarMonthLabel(startMonth: string, monthIndex: number): string {
@@ -153,102 +130,62 @@ export function getCalendarMonthLabel(startMonth: string, monthIndex: number): s
   return d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
 }
 
-export function getGroupMonthSummary(group: ChitGroup, month: number): GroupMonthSummary {
-  const payoutAmount = getMonthPayout(group, month);
-  const liftedSlot = group.slots.find((s) => s.liftMonth === month) ?? null;
-
-  let expectedCollection = 0;
-  let actualCollected = 0;
-  let paidCount = 0;
-  let partialCount = 0;
-  let pendingCount = 0;
-
-  for (const slot of group.slots) {
-    const st = getSlotMonthState(group, slot, month);
-    expectedCollection += st.due;
-    actualCollected += Math.min(st.paid, st.due);
-    if (st.status === 'paid') paidCount += 1;
-    else if (st.status === 'partial') partialCount += 1;
-    else pendingCount += 1;
-  }
-
-  // Theoretical full-group collection assuming (month - 1) prior lifters
-  const theoreticalExpectedCollection =
-    group.durationMonths * group.baseInstallment + Math.max(0, month - 1) * group.postLiftExtra;
-
-  const foremanExpectedCut = theoreticalExpectedCollection - payoutAmount;
-
-  return {
-    month,
-    monthLabel: getCalendarMonthLabel(group.startMonth, month),
-    payoutAmount,
-    liftedSlot,
-    expectedCollection,
-    theoreticalExpectedCollection,
-    actualCollected,
-    pendingAmount: Math.max(0, expectedCollection - actualCollected),
-    foremanExpectedCut,
-    paidCount,
-    partialCount,
-    pendingCount,
-    totalSlots: group.slots.length,
-  };
-}
-
-export interface SlotLifetimeSummary {
+export interface ChitLifetimeSummary {
   totalPayableFullTerm: number;
   totalDueTillCurrent: number;
   totalPaid: number;
   overdueTillCurrent: number;
+  firstPendingMonth: number | null;
   liftPayout: number | null;
-  netGainOrCost: number | null;
   monthsPaidCount: number;
 }
 
-export function getSlotLifetimeSummary(group: ChitGroup, slot: ChitSlot): SlotLifetimeSummary {
+export function getChitLifetimeSummary(chit: PersonChit): ChitLifetimeSummary {
   let totalPayableFullTerm = 0;
   let totalDueTillCurrent = 0;
   let totalPaid = 0;
   let monthsPaidCount = 0;
+  let firstPendingMonth: number | null = null;
 
-  for (let m = 1; m <= group.durationMonths; m++) {
-    const due = getSlotDueForMonth(group, slot.liftMonth, m);
-    const paid = getSlotPaidForMonth(group, slot.id, m);
+  for (let m = 1; m <= chit.durationMonths; m++) {
+    const due = getChitDueForMonth(chit, chit.liftMonth, m);
+    const paid = getChitPaidForMonth(chit, m);
     totalPayableFullTerm += due;
-    if (m <= group.currentMonth) {
+    if (m <= chit.currentMonth) {
       totalDueTillCurrent += due;
+      if (paid < due && firstPendingMonth === null) {
+        firstPendingMonth = m;
+      }
     }
     totalPaid += paid;
     if (paid >= due) monthsPaidCount += 1;
   }
 
-  const overdueTillCurrent = Math.max(0, totalDueTillCurrent - totalPaid);
-  const liftPayout = slot.liftMonth ? getMonthPayout(group, slot.liftMonth) : null;
-  const netGainOrCost = liftPayout != null ? liftPayout - totalPayableFullTerm : null;
-
   return {
     totalPayableFullTerm,
     totalDueTillCurrent,
     totalPaid,
-    overdueTillCurrent,
-    liftPayout,
-    netGainOrCost,
+    overdueTillCurrent: Math.max(0, totalDueTillCurrent - totalPaid),
+    firstPendingMonth,
+    liftPayout: chit.liftMonth ? getMonthPayout(chit, chit.liftMonth) : null,
     monthsPaidCount,
   };
 }
 
 /** What-if simulator for lifting in a specific month */
 export function simulateLift(
-  plan: Pick<ChitGroup, 'durationMonths' | 'baseInstallment' | 'postLiftExtra' | 'month1Payout' | 'monthlyIncrement' | 'customPayouts'>,
+  plan: Pick<
+    PersonChit,
+    'durationMonths' | 'baseInstallment' | 'postLiftExtra' | 'month1Payout' | 'monthlyIncrement' | 'customPayouts'
+  >,
   liftMonth: number
 ) {
   const payout = getMonthPayout(plan, liftMonth);
-  const monthsAtBase = liftMonth; // Months 1..liftMonth pay base
-  const monthsAtExtra = Math.max(0, plan.durationMonths - liftMonth); // Months liftMonth+1..N pay base + extra
+  const monthsAtBase = liftMonth;
+  const monthsAtExtra = Math.max(0, plan.durationMonths - liftMonth);
   const totalPaid =
     monthsAtBase * plan.baseInstallment +
     monthsAtExtra * (plan.baseInstallment + plan.postLiftExtra);
-  const netDifference = payout - totalPaid; // positive = profit, negative = borrowing cost
   return {
     liftMonth,
     payout,
@@ -257,163 +194,139 @@ export function simulateLift(
     baseInstallment: plan.baseInstallment,
     postLiftInstallment: plan.baseInstallment + plan.postLiftExtra,
     totalPaid,
-    netDifference,
+    netDifference: payout - totalPaid,
   };
 }
 
-export interface PendingItem {
-  groupId: string;
-  groupName: string;
-  slotId: string;
-  slotNumber: number;
+export interface PersonPendingDue {
   memberId: string;
   memberName: string;
   memberPhone: string;
-  month: number;
-  monthLabel: string;
-  due: number;
-  paid: number;
-  remaining: number;
-  isPostLiftRate: boolean;
-  isPastMonth: boolean;
-}
-
-export interface ForemanDashboardMetrics {
-  activeGroupsCount: number;
-  totalSlotsCount: number;
-  currentMonthExpected: number;
-  currentMonthCollected: number;
-  currentMonthPending: number;
-  currentMonthForemanCut: number;
-  allTimeCollected: number;
-  allTimeDisbursed: number;
-  allTimePendingTillCurrent: number;
-  allTimeForemanEarned: number;
-  pendingItems: PendingItem[];
-}
-
-export function getForemanDashboard(data: AppData): ForemanDashboardMetrics {
-  const memberMap = new Map(data.members.map((m) => [m.id, m]));
-  let activeGroupsCount = 0;
-  let totalSlotsCount = 0;
-  let currentMonthExpected = 0;
-  let currentMonthCollected = 0;
-  let currentMonthForemanCut = 0;
-  let allTimeCollected = 0;
-  let allTimeDisbursed = 0;
-  let allTimePendingTillCurrent = 0;
-  let allTimeForemanEarned = 0;
-  const pendingItems: PendingItem[] = [];
-
-  for (const group of data.groups) {
-    if (group.status === 'active') {
-      activeGroupsCount += 1;
-      totalSlotsCount += group.slots.length;
-      const cur = getGroupMonthSummary(group, group.currentMonth);
-      currentMonthExpected += cur.expectedCollection;
-      currentMonthCollected += cur.actualCollected;
-      currentMonthForemanCut += cur.foremanExpectedCut;
-    }
-
-    for (let m = 1; m <= group.durationMonths; m++) {
-      const mLabel = getCalendarMonthLabel(group.startMonth, m);
-      for (const slot of group.slots) {
-        const paid = getSlotPaidForMonth(group, slot.id, m);
-        allTimeCollected += paid;
-        if (m <= group.currentMonth) {
-          const st = getSlotMonthState(group, slot, m);
-          if (st.remaining > 0) {
-            allTimePendingTillCurrent += st.remaining;
-            const mem = memberMap.get(slot.memberId);
-            pendingItems.push({
-              groupId: group.id,
-              groupName: group.name,
-              slotId: slot.id,
-              slotNumber: slot.slotNumber,
-              memberId: slot.memberId,
-              memberName: mem?.name ?? 'Unknown',
-              memberPhone: mem?.phone ?? '',
-              month: m,
-              monthLabel: mLabel,
-              due: st.due,
-              paid: st.paid,
-              remaining: st.remaining,
-              isPostLiftRate: st.isPostLiftRate,
-              isPastMonth: m < group.currentMonth,
-            });
-          }
-        }
-      }
-
-      const lifted = group.slots.find((s) => s.liftMonth === m);
-      if (lifted && lifted.payoutDisbursed) {
-        const payout = getMonthPayout(group, m);
-        allTimeDisbursed += payout;
-        const theoretical =
-          group.durationMonths * group.baseInstallment + (m - 1) * group.postLiftExtra;
-        allTimeForemanEarned += theoretical - payout;
-      }
-    }
-  }
-
-  // Sort pending items: overdue past months first, then largest remaining amount
-  pendingItems.sort((a, b) => {
-    if (a.isPastMonth !== b.isPastMonth) return a.isPastMonth ? -1 : 1;
-    return b.remaining - a.remaining;
-  });
-
-  return {
-    activeGroupsCount,
-    totalSlotsCount,
-    currentMonthExpected,
-    currentMonthCollected,
-    currentMonthPending: Math.max(0, currentMonthExpected - currentMonthCollected),
-    currentMonthForemanCut,
-    allTimeCollected,
-    allTimeDisbursed,
-    allTimePendingTillCurrent,
-    allTimeForemanEarned,
-    pendingItems,
+  totalDue: number;
+  pendingChitsCount: number;
+  pendingMonthsCount: number;
+  hasPastMonthOverdue: boolean;
+  firstPending: {
+    chitId: string;
+    chitName: string;
+    month: number;
+    monthLabel: string;
+    remaining: number;
   };
 }
 
-export interface MemberPendingSummary {
-  totalDue: number;
-  groupsCount: number;
-  pendingSlotsCount: number;
-  pendingItemsCount: number;
-  totalGroupsEnrolled: number;
+export interface OwnerDashboardMetrics {
+  peopleCount: number;
+  activeChitsCount: number;
+  currentMonthExpected: number;
+  currentMonthCollected: number;
+  currentMonthPending: number;
+  allTimeCollected: number;
+  allTimeDisbursed: number;
+  allTimePendingTillCurrent: number;
+  pendingByPerson: PersonPendingDue[];
 }
 
-export function getMemberPendingSummary(groups: ChitGroup[], memberId: string): MemberPendingSummary {
-  let totalDue = 0;
-  let pendingItemsCount = 0;
-  const pendingGroupIds = new Set<string>();
-  const pendingSlotIds = new Set<string>();
-  const enrolledGroupIds = new Set<string>();
+export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
+  const memberMap = new Map(data.members.map((m) => [m.id, m]));
+  let activeChitsCount = 0;
+  let currentMonthExpected = 0;
+  let currentMonthCollected = 0;
+  let allTimeCollected = 0;
+  let allTimeDisbursed = 0;
+  let allTimePendingTillCurrent = 0;
 
-  for (const g of groups) {
-    for (const slot of g.slots) {
-      if (slot.memberId !== memberId) continue;
-      enrolledGroupIds.add(g.id);
-      for (let m = 1; m <= g.currentMonth; m++) {
-        const st = getSlotMonthState(g, slot, m);
+  const byPerson = new Map<
+    string,
+    {
+      totalDue: number;
+      chitIds: Set<string>;
+      pendingMonthsCount: number;
+      hasPastMonthOverdue: boolean;
+      firstPending: PersonPendingDue['firstPending'] | null;
+    }
+  >();
+
+  for (const chit of data.chits) {
+    if (chit.status === 'active') {
+      activeChitsCount += 1;
+      const cur = getChitMonthState(chit, chit.currentMonth);
+      currentMonthExpected += cur.due;
+      currentMonthCollected += Math.min(cur.paid, cur.due);
+    }
+
+    if (chit.liftMonth && chit.payoutDisbursed) {
+      allTimeDisbursed += getMonthPayout(chit, chit.liftMonth);
+    }
+
+    for (let m = 1; m <= chit.durationMonths; m++) {
+      const paid = getChitPaidForMonth(chit, m);
+      allTimeCollected += paid;
+
+      if (m <= chit.currentMonth) {
+        const st = getChitMonthState(chit, m);
         if (st.remaining > 0) {
-          totalDue += st.remaining;
-          pendingItemsCount += 1;
-          pendingGroupIds.add(g.id);
-          pendingSlotIds.add(slot.id);
+          allTimePendingTillCurrent += st.remaining;
+          let bucket = byPerson.get(chit.memberId);
+          if (!bucket) {
+            bucket = {
+              totalDue: 0,
+              chitIds: new Set(),
+              pendingMonthsCount: 0,
+              hasPastMonthOverdue: false,
+              firstPending: null,
+            };
+            byPerson.set(chit.memberId, bucket);
+          }
+          bucket.totalDue += st.remaining;
+          bucket.chitIds.add(chit.id);
+          bucket.pendingMonthsCount += 1;
+          if (m < chit.currentMonth) bucket.hasPastMonthOverdue = true;
+          if (!bucket.firstPending || m < bucket.firstPending.month) {
+            bucket.firstPending = {
+              chitId: chit.id,
+              chitName: getChitDisplayName(chit),
+              month: m,
+              monthLabel: getCalendarMonthLabel(chit.startMonth, m),
+              remaining: st.remaining,
+            };
+          }
         }
       }
     }
   }
 
+  const pendingByPerson: PersonPendingDue[] = [];
+  for (const [memberId, bucket] of byPerson.entries()) {
+    if (!bucket.firstPending) continue;
+    const mem = memberMap.get(memberId);
+    pendingByPerson.push({
+      memberId,
+      memberName: mem?.name ?? 'Unknown',
+      memberPhone: mem?.phone ?? '',
+      totalDue: bucket.totalDue,
+      pendingChitsCount: bucket.chitIds.size,
+      pendingMonthsCount: bucket.pendingMonthsCount,
+      hasPastMonthOverdue: bucket.hasPastMonthOverdue,
+      firstPending: bucket.firstPending,
+    });
+  }
+
+  pendingByPerson.sort((a, b) => {
+    if (a.hasPastMonthOverdue !== b.hasPastMonthOverdue) return a.hasPastMonthOverdue ? -1 : 1;
+    return b.totalDue - a.totalDue;
+  });
+
   return {
-    totalDue,
-    groupsCount: pendingGroupIds.size,
-    pendingSlotsCount: pendingSlotIds.size,
-    pendingItemsCount,
-    totalGroupsEnrolled: enrolledGroupIds.size,
+    peopleCount: data.members.length,
+    activeChitsCount,
+    currentMonthExpected,
+    currentMonthCollected,
+    currentMonthPending: Math.max(0, currentMonthExpected - currentMonthCollected),
+    allTimeCollected,
+    allTimeDisbursed,
+    allTimePendingTillCurrent,
+    pendingByPerson,
   };
 }
 

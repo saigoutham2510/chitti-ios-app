@@ -8,20 +8,11 @@ export interface PaymentEntry {
   note?: string;
 }
 
-export interface ChitSlot {
+/** A single chit belonging directly to a person (no batch required) */
+export interface PersonChit {
   id: string;
-  slotNumber: number; // 1..durationMonths
   memberId: string;
-  liftMonth: number | null; // 1..durationMonths if lifted
-  payoutDisbursed: boolean;
-  payoutDate?: string;
-  payoutMode?: PaymentMode;
-  suretyNote?: string; // e.g., PDC cheque #, pro-note, guarantor
-}
-
-export interface ChitGroup {
-  id: string;
-  name: string;
+  label?: string; // Optional note/tag e.g. "2nd Chit"
   presetKey: '1L' | '2L' | '5L' | '10L' | 'custom';
   chitValue: number;
   durationMonths: number;
@@ -29,14 +20,18 @@ export interface ChitGroup {
   postLiftExtra: number; // Added starting from (liftMonth + 1) through durationMonths
   month1Payout: number;
   monthlyIncrement: number;
-  customPayouts?: Record<number, number>; // Optional month-specific overrides
+  customPayouts?: Record<number, number>;
   startMonth: string; // YYYY-MM
   dueDay: number; // 1..28
   currentMonth: number; // 1..durationMonths
+  liftMonth: number | null;
+  payoutDisbursed: boolean;
+  payoutDate?: string;
+  payoutMode?: PaymentMode;
+  suretyNote?: string;
   status: 'active' | 'completed';
-  slots: ChitSlot[];
-  /** Key format: `${slotId}:${month}` */
-  payments: Record<string, PaymentEntry[]>;
+  /** Payments keyed by month number (1..durationMonths) */
+  payments: Record<number, PaymentEntry[]>;
   notes?: string;
   createdAt: string;
 }
@@ -45,7 +40,6 @@ export interface Member {
   id: string;
   name: string;
   phone: string;
-  upiId?: string;
   referredBy?: string;
   notes?: string;
   createdAt: string;
@@ -78,13 +72,13 @@ export interface MoneyLoan {
   id: string;
   borrowerName: string;
   borrowerPhone: string;
-  memberId?: string; // Optional link to an existing Chitti member for cross-exposure tracking
+  memberId?: string;
   principal: number;
-  ratePercent: number; // e.g., 2 means 2% per month ("₹2 interest") when rateUnit='monthly'
+  ratePercent: number;
   rateUnit: InterestRateUnit;
   calcType: InterestCalcType;
   startDate: string; // YYYY-MM-DD
-  dueDate?: string; // Optional expected return date
+  dueDate?: string;
   status: 'active' | 'closed';
   suretyNote?: string;
   notes?: string;
@@ -96,7 +90,7 @@ export interface AppData {
   version: number;
   isSampleData?: boolean;
   members: Member[];
-  groups: ChitGroup[];
+  chits: PersonChit[];
   loans: MoneyLoan[];
   settings: AppSettings;
 }
@@ -112,4 +106,3 @@ export interface PresetPlan {
   month1Payout: number;
   monthlyIncrement: number;
 }
-

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Check, MessageCircle, Trash2 } from 'lucide-react';
-import type { ChitGroup, ChitSlot, Member, PaymentEntry, PaymentMode } from '../types';
+import type { Member, PaymentEntry, PaymentMode, PersonChit } from '../types';
 import {
   formatINR,
   generateId,
   getCalendarMonthLabel,
-  getSlotMonthState,
-  getSlotPaymentsForMonth,
+  getChitDisplayName,
+  getChitMonthState,
+  getChitPaymentsForMonth,
   todayISO,
 } from '../utils/chitMath';
 import { composeReceiptMessage, openWhatsApp } from '../utils/whatsapp';
@@ -14,20 +15,18 @@ import { BottomSheet } from './BottomSheet';
 
 interface PaymentSheetProps {
   open: boolean;
-  group: ChitGroup | null;
-  slot: ChitSlot | null;
+  chit: PersonChit | null;
   member: Member | null;
   month: number;
   organizerName: string;
   onClose: () => void;
-  onAddPayment: (groupId: string, slotId: string, month: number, entry: PaymentEntry) => void;
-  onDeletePayment: (groupId: string, slotId: string, month: number, entryId: string) => void;
+  onAddPayment: (chitId: string, month: number, entry: PaymentEntry) => void;
+  onDeletePayment: (chitId: string, month: number, entryId: string) => void;
 }
 
 export const PaymentSheet: React.FC<PaymentSheetProps> = ({
   open,
-  group,
-  slot,
+  chit,
   member,
   month,
   organizerName,
@@ -41,8 +40,8 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
   const [note, setNote] = useState('');
   const [lastSaved, setLastSaved] = useState<PaymentEntry | null>(null);
 
-  const state = group && slot ? getSlotMonthState(group, slot, month) : null;
-  const entries = group && slot ? getSlotPaymentsForMonth(group, slot.id, month) : [];
+  const state = chit ? getChitMonthState(chit, month) : null;
+  const entries = chit ? getChitPaymentsForMonth(chit, month) : [];
 
   useEffect(() => {
     if (open && state) {
@@ -51,11 +50,12 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
       setNote('');
       setLastSaved(null);
     }
-  }, [open, group?.id, slot?.id, month]);
+  }, [open, chit?.id, month]);
 
-  if (!group || !slot || !state) return null;
+  if (!chit || !state) return null;
 
-  const monthLabel = getCalendarMonthLabel(group.startMonth, month);
+  const monthLabel = getCalendarMonthLabel(chit.startMonth, month);
+  const chitName = getChitDisplayName(chit);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,7 +69,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
       mode,
       note: note.trim() || undefined,
     };
-    onAddPayment(group.id, slot.id, month, entry);
+    onAddPayment(chit.id, month, entry);
     setLastSaved(entry);
     const nextRemaining = Math.max(0, state.remaining - entry.amount);
     setAmount(nextRemaining > 0 ? String(nextRemaining) : '');
@@ -79,8 +79,8 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
   const handleSendReceipt = (entry: PaymentEntry) => {
     const msg = composeReceiptMessage({
       memberName: member?.name ?? 'Member',
-      groupName: group.name,
-      slotNumber: slot.slotNumber,
+      groupName: chitName,
+      slotNumber: 1,
       month,
       monthLabel,
       amountJustPaid: entry.amount,
@@ -97,16 +97,16 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title={`Collect — Slot #${slot.slotNumber}`}
+      title={`Collect — Month ${month}`}
     >
       <div className="card" style={{ padding: 14, background: 'var(--bg-surface)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
           <div>
             <p className="row-title" style={{ fontSize: 16 }}>
-              {member?.name ?? 'Unassigned'}
+              {member?.name ?? 'Person'}
             </p>
             <p className="row-meta">
-              {group.name} • Month {month} ({monthLabel})
+              {chitName} • Month {month} ({monthLabel})
             </p>
           </div>
           <span className={`badge badge-${state.status}`}>
@@ -128,7 +128,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
             </p>
             {state.isPostLiftRate && (
               <p style={{ fontSize: 10.5, color: 'var(--brand-gold)', margin: '2px 0 0', fontWeight: 600 }}>
-                Includes +{formatINR(group.postLiftExtra)}
+                Includes +{formatINR(chit.postLiftExtra)}
               </p>
             )}
           </div>
@@ -171,7 +171,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
             <p style={{ margin: 0, fontWeight: 700, color: 'var(--status-paid)', fontSize: 13.5 }}>
               Saved {formatINR(lastSaved.amount)} ({lastSaved.mode})
             </p>
-            <p className="helper-text">Tap to send instant WhatsApp receipt</p>
+            <p className="helper-text">Tap to send WhatsApp receipt</p>
           </div>
           <button
             type="button"
@@ -262,7 +262,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                 className="field-input"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="GPay ref, cash..."
+                placeholder="Ref, cash..."
               />
             </div>
           </div>
@@ -305,7 +305,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                     type="button"
                     className="btn btn-danger btn-sm"
                     title="Delete entry"
-                    onClick={() => onDeletePayment(group.id, slot.id, month, entry.id)}
+                    onClick={() => onDeletePayment(chit.id, month, entry.id)}
                   >
                     <Trash2 size={14} />
                   </button>

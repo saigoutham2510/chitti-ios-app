@@ -213,7 +213,7 @@ button {
   border-top: 1px solid var(--border-subtle);
   padding: 6px 8px calc(var(--safe-bottom) + 6px);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
 }
 

@@ -15,6 +15,7 @@ import {
   createEmptyData,
   createSampleData,
   exportJsonBackup,
+  normalizeToV2,
   pullDataFromGist,
   pushDataToGist,
 } from '../utils/storage';
@@ -65,16 +66,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as AppData;
-        if (!Array.isArray(parsed.members) || !Array.isArray(parsed.groups)) {
+        const normalized = normalizeToV2(JSON.parse(String(reader.result)));
+        if (!normalized) {
           throw new Error('Invalid backup');
         }
         onReplaceAllData({
-          ...parsed,
-          loans: Array.isArray(parsed.loans) ? parsed.loans : [],
+          ...normalized,
           settings: {
             ...data.settings,
-            ...parsed.settings,
+            ...normalized.settings,
             gistToken: data.settings.gistToken,
           },
         });
@@ -328,7 +328,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="btn btn-secondary"
             style={{ flex: 1 }}
             onClick={() => {
-              if (window.confirm('Load demo ₹1L & ₹5L chit batches? This replaces current data.')) {
+              if (window.confirm('Load demo people, chits & interest entries? This replaces current data.')) {
                 onReplaceAllData(createSampleData());
                 onShowToast('Demo data loaded');
               }
@@ -342,12 +342,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="btn btn-danger"
             style={{ flex: 1 }}
             onClick={() => {
-              if (window.confirm('Clear all chit groups and members to start fresh?')) {
+              if (window.confirm('Clear all people, chits, and interest entries to start fresh?')) {
                 onReplaceAllData({
                   ...createEmptyData(),
                   settings: data.settings,
                 });
-                onShowToast('Cleared all data — ready for your chits!');
+                onShowToast('Cleared all data — ready to start fresh!');
               }
             }}
           >
