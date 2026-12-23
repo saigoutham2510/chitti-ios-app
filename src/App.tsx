@@ -2,18 +2,28 @@ import React, { useEffect, useState } from 'react';
 import {
   Calculator,
   Home,
+  Percent,
   Plus,
   Settings,
   Users,
   Wallet,
 } from 'lucide-react';
-import type { AppData, AppSettings, ChitGroup, Member, MemberSnapshot, PaymentEntry } from './types';
+import type {
+  AppData,
+  AppSettings,
+  ChitGroup,
+  Member,
+  MemberSnapshot,
+  MoneyLoan,
+  PaymentEntry,
+} from './types';
 import { paymentKey } from './utils/chitMath';
 import { buildMemberSnapshot, decodeMemberSnapshotFromHash } from './utils/memberShare';
 import { createEmptyData, loadAppData, saveAppData } from './utils/storage';
 import { HomeView } from './components/HomeView';
 import { GroupsView } from './components/GroupsView';
 import { GroupDetailView } from './components/GroupDetailView';
+import { InterestView } from './components/InterestView';
 import { MembersView } from './components/MembersView';
 import { ChartsView } from './components/ChartsView';
 import { SettingsView } from './components/SettingsView';
@@ -23,7 +33,7 @@ import { MemberPortalView } from './components/MemberPortalView';
 import { PasscodeLock } from './components/PasscodeLock';
 import appIcon from './assets/app-icon.png';
 
-type MainTab = 'home' | 'groups' | 'members' | 'charts' | 'settings';
+type MainTab = 'home' | 'groups' | 'interest' | 'members' | 'charts' | 'settings';
 
 export const App: React.FC = () => {
   // Detect read-only shared Member Passbook URL hash (#member=...)
@@ -159,6 +169,29 @@ export const App: React.FC = () => {
     showToast('Member deleted');
   };
 
+  const handleAddLoan = (loan: MoneyLoan) => {
+    updateData((prev) => ({
+      ...prev,
+      isSampleData: false,
+      loans: [loan, ...prev.loans],
+    }));
+  };
+
+  const handleUpdateLoan = (updated: MoneyLoan) => {
+    updateData((prev) => ({
+      ...prev,
+      loans: prev.loans.map((l) => (l.id === updated.id ? updated : l)),
+    }));
+  };
+
+  const handleDeleteLoan = (loanId: string) => {
+    updateData((prev) => ({
+      ...prev,
+      loans: prev.loans.filter((l) => l.id !== loanId),
+    }));
+    showToast('Interest entry deleted');
+  };
+
   const handleAddPayment = (
     groupId: string,
     slotId: string,
@@ -212,7 +245,7 @@ export const App: React.FC = () => {
   };
 
   const handleClearSampleData = () => {
-    if (window.confirm('Clear demo chits and start fresh with your own personal chits?')) {
+    if (window.confirm('Clear demo chits & interest entries and start fresh with your own data?')) {
       setData({
         ...createEmptyData(),
         settings: data.settings,
@@ -251,17 +284,30 @@ export const App: React.FC = () => {
           <img src={appIcon} alt="Chitti icon" className="top-bar-logo" />
           <div style={{ minWidth: 0 }}>
             <p className="top-bar-title">{data.settings.organizerName || 'Chitti'}</p>
-            <p className="top-bar-subtitle">Personal Chit Manager</p>
+            <p className="top-bar-subtitle">Personal Chit & Interest</p>
           </div>
         </div>
-        <button
-          type="button"
-          className="icon-btn primary"
-          aria-label="Create new chit group"
-          onClick={() => setShowNewGroup(true)}
-        >
-          <Plus size={20} />
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            className={`icon-btn ${activeTab === 'settings' && !selectedGroup ? 'primary' : ''}`}
+            aria-label="Settings and Backup"
+            onClick={() => {
+              setSelectedGroupId(null);
+              setActiveTab(activeTab === 'settings' ? 'home' : 'settings');
+            }}
+          >
+            <Settings size={18} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn primary"
+            aria-label="Create new chit group"
+            onClick={() => setShowNewGroup(true)}
+          >
+            <Plus size={20} />
+          </button>
+        </div>
       </header>
 
       {/* Main Content Area */}
@@ -289,6 +335,7 @@ export const App: React.FC = () => {
               setSelectedGroupId(id);
             }}
             onOpenNewGroup={() => setShowNewGroup(true)}
+            onOpenInterest={() => setActiveTab('interest')}
             onQuickCollect={(groupId, slotId, month) =>
               setCollectTarget({ groupId, slotId, month })
             }
@@ -300,6 +347,17 @@ export const App: React.FC = () => {
             onOpenGroup={(id) => setSelectedGroupId(id)}
             onOpenNewGroup={() => setShowNewGroup(true)}
           />
+        ) : activeTab === 'interest' ? (
+          <InterestView
+            loans={data.loans}
+            members={data.members}
+            organizerName={data.settings.organizerName}
+            organizerUpi={data.settings.organizerUpi}
+            onAddLoan={handleAddLoan}
+            onUpdateLoan={handleUpdateLoan}
+            onDeleteLoan={handleDeleteLoan}
+            onShowToast={showToast}
+          />
         ) : activeTab === 'members' ? (
           <MembersView
             data={data}
@@ -307,6 +365,10 @@ export const App: React.FC = () => {
             onUpdateMember={handleUpdateMember}
             onDeleteMember={handleDeleteMember}
             onPreviewMemberPortal={(memberId) => setPreviewMemberId(memberId)}
+            onQuickCollect={(groupId, slotId, month) =>
+              setCollectTarget({ groupId, slotId, month })
+            }
+            onOpenInterestTab={() => setActiveTab('interest')}
             onShowToast={showToast}
           />
         ) : activeTab === 'charts' ? (
@@ -324,15 +386,15 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {/* Bottom iOS Tab Bar */}
+      {/* Bottom 5-Tab iOS Navigation Bar */}
       <nav className="tab-bar" aria-label="Main navigation">
         {(
           [
             ['home', 'Home', Home],
             ['groups', 'Chits', Wallet],
+            ['interest', 'Interest', Percent],
             ['members', 'Members', Users],
             ['charts', 'Charts', Calculator],
-            ['settings', 'Settings', Settings],
           ] as Array<[MainTab, string, React.FC<{ size?: number }>]>
         ).map(([key, label, Icon]) => {
           const isActive = activeTab === key && !selectedGroup;

@@ -72,6 +72,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         }
         onReplaceAllData({
           ...parsed,
+          loans: Array.isArray(parsed.loans) ? parsed.loans : [],
           settings: {
             ...data.settings,
             ...parsed.settings,

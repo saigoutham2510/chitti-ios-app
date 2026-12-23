@@ -1,4 +1,4 @@
-import type { AppData, ChitGroup, ChitSlot, Member, PaymentEntry } from '../types';
+import type { AppData, ChitGroup, ChitSlot, Member, MoneyLoan, PaymentEntry } from '../types';
 import { getCalendarMonthLabel, getMonthPayout, getSlotDueForMonth, getSlotPaidForMonth, paymentKey } from './chitMath';
 
 const STORAGE_KEY = 'chitti_ios_app_data_v1';
@@ -9,6 +9,7 @@ export function createEmptyData(): AppData {
     isSampleData: false,
     members: [],
     groups: [],
+    loans: [],
     settings: {
       organizerName: 'My Chitti',
       organizerPhone: '',
@@ -205,11 +206,53 @@ export function createSampleData(): AppData {
     createdAt: now,
   };
 
+  const loans: MoneyLoan[] = [
+    {
+      id: 'loan_1',
+      borrowerName: 'Suresh Babu',
+      borrowerPhone: '9848033445',
+      memberId: 'm_3',
+      principal: 100000,
+      ratePercent: 2,
+      rateUnit: 'monthly',
+      calcType: 'simple',
+      startDate: '2026-08-23',
+      dueDate: '2027-02-23',
+      status: 'active',
+      suretyNote: 'Pro-note signed (₹1L @ ₹2 interest)',
+      notes: 'Also holds chit slots in ₹1L & ₹5L batches',
+      payments: [
+        { id: 'lp_1', amount: 2000, date: '2026-09-23', kind: 'interest', mode: 'UPI', note: 'Month 1 interest' },
+        { id: 'lp_2', amount: 2000, date: '2026-10-23', kind: 'interest', mode: 'UPI', note: 'Month 2 interest' },
+        { id: 'lp_3', amount: 2000, date: '2026-11-23', kind: 'interest', mode: 'Cash', note: 'Month 3 interest' },
+      ],
+      createdAt: now,
+    },
+    {
+      id: 'loan_2',
+      borrowerName: 'Nagaraju Garu',
+      borrowerPhone: '9849123456',
+      principal: 250000,
+      ratePercent: 1.5,
+      rateUnit: 'monthly',
+      calcType: 'simple',
+      startDate: '2026-09-23',
+      status: 'active',
+      suretyNote: 'Signed cheque + witness',
+      payments: [
+        { id: 'lp_4', amount: 50000, date: '2026-11-23', kind: 'principal', mode: 'Bank', note: 'Part principal returned' },
+        { id: 'lp_5', amount: 7500, date: '2026-11-23', kind: 'interest', mode: 'UPI', note: '2 months interest cleared' },
+      ],
+      createdAt: now,
+    },
+  ];
+
   return {
     version: 1,
     isSampleData: true,
     members,
     groups: [group1L, group5L],
+    loans,
     settings: {
       organizerName: 'Goutham Chits',
       organizerPhone: '',
@@ -232,7 +275,10 @@ export function loadAppData(): AppData {
     if (!parsed || !Array.isArray(parsed.members) || !Array.isArray(parsed.groups)) {
       return createSampleData();
     }
-    return parsed;
+    return {
+      ...parsed,
+      loans: Array.isArray(parsed.loans) ? parsed.loans : [],
+    };
   } catch {
     return createSampleData();
   }
@@ -367,5 +413,8 @@ export async function pullDataFromGist(token: string, gistId: string): Promise<A
   if (!Array.isArray(parsed.members) || !Array.isArray(parsed.groups)) {
     throw new Error('Cloud backup format is invalid.');
   }
-  return parsed;
+  return {
+    ...parsed,
+    loans: Array.isArray(parsed.loans) ? parsed.loans : [],
+  };
 }

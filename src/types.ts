@@ -62,11 +62,42 @@ export interface AppSettings {
   lastSyncedAt?: string;
 }
 
+export type InterestRateUnit = 'monthly' | 'yearly';
+export type InterestCalcType = 'simple' | 'compound';
+
+export interface LoanPayment {
+  id: string;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  kind: 'interest' | 'principal';
+  mode: PaymentMode;
+  note?: string;
+}
+
+export interface MoneyLoan {
+  id: string;
+  borrowerName: string;
+  borrowerPhone: string;
+  memberId?: string; // Optional link to an existing Chitti member for cross-exposure tracking
+  principal: number;
+  ratePercent: number; // e.g., 2 means 2% per month ("₹2 interest") when rateUnit='monthly'
+  rateUnit: InterestRateUnit;
+  calcType: InterestCalcType;
+  startDate: string; // YYYY-MM-DD
+  dueDate?: string; // Optional expected return date
+  status: 'active' | 'closed';
+  suretyNote?: string;
+  notes?: string;
+  payments: LoanPayment[];
+  createdAt: string;
+}
+
 export interface AppData {
   version: number;
   isSampleData?: boolean;
   members: Member[];
   groups: ChitGroup[];
+  loans: MoneyLoan[];
   settings: AppSettings;
 }
 

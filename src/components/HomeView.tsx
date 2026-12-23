@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CheckCircle2,
   MessageCircle,
+  Percent,
   Plus,
   Sparkles,
   Wallet,
@@ -15,12 +16,14 @@ import {
   getForemanDashboard,
   getGroupMonthSummary,
 } from '../utils/chitMath';
+import { getInterestPortfolio } from '../utils/interestMath';
 import { composeReminderMessage, openWhatsApp } from '../utils/whatsapp';
 
 interface HomeViewProps {
   data: AppData;
   onOpenGroup: (groupId: string) => void;
   onOpenNewGroup: () => void;
+  onOpenInterest: () => void;
   onQuickCollect: (groupId: string, slotId: string, month: number) => void;
   onClearSampleData: () => void;
 }
@@ -29,10 +32,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   data,
   onOpenGroup,
   onOpenNewGroup,
+  onOpenInterest,
   onQuickCollect,
   onClearSampleData,
 }) => {
   const metrics = getForemanDashboard(data);
+  const interest = getInterestPortfolio(data.loans);
   const progressPct =
     metrics.currentMonthExpected > 0
       ? Math.min(100, Math.round((metrics.currentMonthCollected / metrics.currentMonthExpected) * 100))
@@ -133,6 +138,50 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </p>
         </div>
       </section>
+
+      {/* Money Interest Quick Summary */}
+      <button
+        type="button"
+        className="card card-interactive"
+        style={{
+          textAlign: 'left',
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+        onClick={onOpenInterest}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
+          <span
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              background: 'var(--brand-gold-soft)',
+              color: '#8f6215',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <Percent size={18} />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <p className="row-title">
+              Money Interest ({interest.activeLoansCount} active)
+            </p>
+            <p className="row-meta num">
+              Out {formatCompactINR(interest.totalPrincipalOut)} •{' '}
+              <strong>{formatCompactINR(interest.monthlyInterestIncome)}/mo</strong> • Due{' '}
+              {formatCompactINR(interest.totalUnpaidInterest)}
+            </p>
+          </div>
+        </div>
+        <ArrowRight size={16} color="var(--brand-primary)" style={{ flexShrink: 0 }} />
+      </button>
 
       {/* Active Chit Groups */}
       <section>

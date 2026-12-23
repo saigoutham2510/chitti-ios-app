@@ -143,3 +143,72 @@ export function composeMemberPortalShareMessage(params: {
   }
   return lines.join('\n');
 }
+
+export function composeCombinedMemberReminderMessage(params: {
+  memberName: string;
+  items: Array<{
+    groupName: string;
+    slotNumber: number;
+    month: number;
+    monthLabel: string;
+    remaining: number;
+  }>;
+  totalDue: number;
+  organizerName: string;
+  organizerUpi?: string;
+}): string {
+  const lines = [
+    `Namaste ${params.memberName} garu,`,
+    ``,
+    `Here is your combined Chitti pending summary across all batches:`,
+  ];
+  for (const item of params.items) {
+    lines.push(
+      `• ${item.groupName} (Slot #${item.slotNumber}, M${item.month} ${item.monthLabel}): *${formatINR(item.remaining)}*`
+    );
+  }
+  lines.push(``);
+  lines.push(`*Total Payable: ${formatINR(params.totalDue)}*`);
+  if (params.organizerUpi) {
+    lines.push(`UPI ID: ${params.organizerUpi}`);
+  }
+  lines.push(``);
+  lines.push(`Please share screenshot once paid. Thank you!`);
+  if (params.organizerName) {
+    lines.push(`— ${params.organizerName}`);
+  }
+  return lines.join('\n');
+}
+
+export function composeLoanReminderMessage(params: {
+  borrowerName: string;
+  principalRemaining: number;
+  monthlyRatePercent: number;
+  monthlyInterest: number;
+  interestBalanceDue: number;
+  totalBalanceDue: number;
+  startDate: string;
+  organizerName: string;
+  organizerUpi?: string;
+}): string {
+  const lines = [
+    `Namaste ${params.borrowerName} garu,`,
+    ``,
+    `Interest account summary (since ${params.startDate}):`,
+    `• Principal Balance: *${formatINR(params.principalRemaining)}*`,
+    `• Interest Rate: ${params.monthlyRatePercent.toFixed(2).replace(/\.00$/, '')}% / month (${formatINR(params.monthlyInterest)}/mo)`,
+    `• Pending Interest: *${formatINR(params.interestBalanceDue)}*`,
+    `• Total Balance (Principal + Interest): *${formatINR(params.totalBalanceDue)}*`,
+  ];
+  if (params.organizerUpi) {
+    lines.push(``);
+    lines.push(`UPI ID: ${params.organizerUpi}`);
+  }
+  lines.push(``);
+  lines.push(`Thank you!`);
+  if (params.organizerName) {
+    lines.push(`— ${params.organizerName}`);
+  }
+  return lines.join('\n');
+}
+
