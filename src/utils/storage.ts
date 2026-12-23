@@ -420,19 +420,46 @@ export function saveAppData(data: AppData): void {
   }
 }
 
-export function exportJsonBackup(data: AppData): void {
+export async function exportJsonBackup(
+  data: AppData
+): Promise<'shared' | 'downloaded' | 'cancelled'> {
   const safeCopy: AppData = {
     ...data,
     settings: { ...data.settings, gistToken: undefined },
   };
-  const blob = new Blob([JSON.stringify(safeCopy, null, 2)], { type: 'application/json' });
+  const jsonText = JSON.stringify(safeCopy, null, 2);
+  const fileName = 'Chitti-Backup.json';
+
+  // Prefer native iPhone Share Sheet so user can tap "Save to Files -> Replace" in iCloud Drive
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([jsonText], fileName, { type: 'application/json' });
+      const nav = navigator as Navigator & {
+        canShare?: (shareData?: ShareData) => boolean;
+      };
+      if (!nav.canShare || nav.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: 'Chitti Backup',
+        });
+        return 'shared';
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return 'cancelled';
+      }
+      // Fall through to standard file download on unsupported browsers
+    }
+  }
+
+  const blob = new Blob([jsonText], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const stamp = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = `chitti-backup-${stamp}.json`;
+  a.download = fileName;
   a.click();
   URL.revokeObjectURL(url);
+  return 'downloaded';
 }
 
 export function exportAllChitsCsv(data: AppData): void {

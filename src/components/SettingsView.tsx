@@ -225,9 +225,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Local iCloud / Files Backup */}
       <section className="card list-stack" style={{ gap: 10 }}>
-        <p className="row-title">iCloud Drive / Device Backup</p>
+        <p className="row-title">iCloud Drive / iPhone Files Backup</p>
         <p className="helper-text">
-          Export a full JSON snapshot to your iPhone Files / iCloud Drive, or restore it on a new phone anytime.
+          Tap <strong>Save to iCloud</strong> → choose <strong>Save to Files → Replace</strong> to keep one up-to-date <code>Chitti-Backup.json</code> file on your iPhone &amp; iCloud Drive.
         </p>
         {data.settings.lastBackupAt && (
           <p className="helper-text">
@@ -237,23 +237,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div style={{ display: 'flex', gap: 8 }}>
           <button
             type="button"
-            className="btn btn-outline"
+            className="btn btn-primary"
             style={{ flex: 1 }}
-            onClick={() => {
-              exportJsonBackup(data);
+            onClick={async () => {
+              const res = await exportJsonBackup(data);
+              if (res === 'cancelled') return;
               onUpdateSettings({
                 ...data.settings,
                 lastBackupAt: new Date().toISOString(),
               });
-              onShowToast('Backup JSON downloaded');
+              onShowToast(
+                res === 'shared'
+                  ? 'Saved to iCloud / Files ✓'
+                  : 'Chitti-Backup.json downloaded ✓'
+              );
             }}
           >
             <Download size={16} />
-            Export Backup
+            Save to iCloud
           </button>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-outline"
             style={{ flex: 1 }}
             onClick={() => fileInputRef.current?.click()}
           >

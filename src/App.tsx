@@ -486,8 +486,9 @@ export const App: React.FC = () => {
     );
   };
 
-  const handleQuickBackup = () => {
-    exportJsonBackup(data);
+  const handleQuickBackup = async () => {
+    const res = await exportJsonBackup(data);
+    if (res === 'cancelled') return;
     updateData((prev) => ({
       ...prev,
       settings: {
@@ -495,7 +496,11 @@ export const App: React.FC = () => {
         lastBackupAt: new Date().toISOString(),
       },
     }));
-    showToast('Backup JSON downloaded — save to iCloud/Files!');
+    showToast(
+      res === 'shared'
+        ? 'Backup saved to iCloud / Files ✓'
+        : 'Chitti-Backup.json downloaded ✓'
+    );
   };
 
   const handleDeletePayment = (chitId: string, month: number, entryId: string) => {
