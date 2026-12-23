@@ -79,7 +79,6 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   const [editChitId, setEditChitId] = useState<string | null>(null);
   const [ecLabel, setEcLabel] = useState('');
   const [ecValue, setEcValue] = useState('');
-  const [ecDuration, setEcDuration] = useState('');
   const [ecBase, setEcBase] = useState('');
   const [ecExtra, setEcExtra] = useState('');
   const [ecM1Payout, setEcM1Payout] = useState('');
@@ -139,7 +138,6 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     setEditChitId(c.id);
     setEcLabel(c.label ?? '');
     setEcValue(String(c.chitValue));
-    setEcDuration(String(c.durationMonths));
     setEcBase(String(c.baseInstallment));
     setEcExtra(String(c.postLiftExtra));
     setEcM1Payout(String(c.month1Payout));
@@ -153,7 +151,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   const handleSaveEditChit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingChit) return;
-    const dur = Math.max(2, Math.min(60, Number(ecDuration) || editingChit.durationMonths));
+    const dur = 20;
     const cur = Math.max(1, Math.min(dur, Number(ecCurrentMonth) || editingChit.currentMonth));
     onUpdateChit({
       ...editingChit,
@@ -741,29 +739,15 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 placeholder="e.g., 2nd Chit"
               />
             </div>
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label">Chit Value (₹)</label>
-                <input
-                  type="number"
-                  className="field-input num"
-                  value={ecValue}
-                  onChange={(e) => setEcValue(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label">Duration (Months)</label>
-                <input
-                  type="number"
-                  min={2}
-                  max={60}
-                  className="field-input num"
-                  value={ecDuration}
-                  onChange={(e) => setEcDuration(e.target.value)}
-                  required
-                />
-              </div>
+            <div className="field-group">
+              <label className="field-label">Chit Value (₹) — 20 Months</label>
+              <input
+                type="number"
+                className="field-input num"
+                value={ecValue}
+                onChange={(e) => setEcValue(e.target.value)}
+                required
+              />
             </div>
             <div className="field-row-2">
               <div className="field-group">
@@ -799,11 +783,11 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 />
               </div>
               <div className="field-group">
-                <label className="field-label">Current Month</label>
+                <label className="field-label">Current Month (1–20)</label>
                 <input
                   type="number"
                   min={1}
-                  max={60}
+                  max={20}
                   className="field-input num"
                   value={ecCurrentMonth}
                   onChange={(e) => setEcCurrentMonth(e.target.value)}

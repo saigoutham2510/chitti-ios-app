@@ -296,13 +296,34 @@ export function normalizeToV2(parsed: any): AppData | null {
     lastBackupAt: parsed.settings?.lastBackupAt,
   };
 
-  // Already v2
+  // Already v2 — normalize all chits to 20 months cleanly
   if (Array.isArray(parsed.chits)) {
+    const normalizedChits: PersonChit[] = parsed.chits.map((c: PersonChit) => {
+      const dur = 20;
+      const cur = Math.max(1, Math.min(dur, c.currentMonth || 1));
+      const lift = c.liftMonth != null ? Math.min(dur, c.liftMonth) : null;
+      const cleanPayments: Record<number, PaymentEntry[]> = {};
+      if (c.payments && typeof c.payments === 'object') {
+        for (const [k, v] of Object.entries(c.payments)) {
+          const mNum = Number(k);
+          if (mNum >= 1 && mNum <= dur && Array.isArray(v)) {
+            cleanPayments[mNum] = v;
+          }
+        }
+      }
+      return {
+        ...c,
+        durationMonths: dur,
+        currentMonth: cur,
+        liftMonth: lift,
+        payments: cleanPayments,
+      };
+    });
     return {
       version: 2,
       isSampleData: Boolean(parsed.isSampleData),
       members: parsed.members,
-      chits: parsed.chits,
+      chits: normalizedChits,
       loans: Array.isArray(parsed.loans) ? parsed.loans : [],
       settings: baseSettings,
     };
@@ -317,8 +338,9 @@ export function normalizeToV2(parsed: any): AppData | null {
     for (const g of parsed.groups) {
       if (!Array.isArray(g.slots)) continue;
       for (const s of g.slots) {
+        const dur = 20;
         const payments: Record<number, PaymentEntry[]> = {};
-        for (let m = 1; m <= (g.durationMonths || 20); m++) {
+        for (let m = 1; m <= dur; m++) {
           const list = g.payments?.[`${s.id}:${m}`];
           if (Array.isArray(list) && list.length > 0) {
             payments[m] = list;
@@ -330,7 +352,7 @@ export function normalizeToV2(parsed: any): AppData | null {
           label: g.name,
           presetKey: g.presetKey || 'custom',
           chitValue: g.chitValue,
-          durationMonths: g.durationMonths,
+          durationMonths: dur,
           baseInstallment: g.baseInstallment,
           postLiftExtra: g.postLiftExtra,
           month1Payout: g.month1Payout,
@@ -338,8 +360,8 @@ export function normalizeToV2(parsed: any): AppData | null {
           customPayouts: g.customPayouts,
           startMonth: g.startMonth,
           dueDay: g.dueDay || 10,
-          currentMonth: g.currentMonth || 1,
-          liftMonth: s.liftMonth ?? null,
+          currentMonth: Math.max(1, Math.min(dur, g.currentMonth || 1)),
+          liftMonth: s.liftMonth != null ? Math.min(dur, s.liftMonth) : null,
           payoutDisbursed: Boolean(s.payoutDisbursed),
           payoutDate: s.payoutDate,
           payoutMode: s.payoutMode,

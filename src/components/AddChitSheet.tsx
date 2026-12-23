@@ -28,7 +28,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
 
   const [presetKey, setPresetKey] = useState<'1L' | '2L' | '5L' | '10L' | 'custom'>('1L');
   const [chitValue, setChitValue] = useState(100000);
-  const [durationMonths, setDurationMonths] = useState(20);
+  const durationMonths = 20;
   const [baseInstallment, setBaseInstallment] = useState(5000);
   const [postLiftExtra, setPostLiftExtra] = useState(1000);
   const [month1Payout, setMonth1Payout] = useState(95000);
@@ -63,7 +63,6 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     const p = PRESET_PLANS.find((item) => item.key === key);
     if (!p) return;
     setChitValue(p.chitValue);
-    setDurationMonths(p.durationMonths);
     setBaseInstallment(p.baseInstallment);
     setPostLiftExtra(p.postLiftExtra);
     setMonth1Payout(p.month1Payout);
@@ -72,7 +71,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
 
   const handleChitValueChange = (val: number) => {
     setChitValue(val);
-    if (presetKey === 'custom' && val > 0 && durationMonths > 0) {
+    if (presetKey === 'custom' && val > 0) {
       const base = Math.round(val / durationMonths);
       const extra = Math.round(val * 0.01);
       setBaseInstallment(base);
@@ -82,17 +81,9 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     }
   };
 
-  const handleDurationChange = (months: number) => {
-    const safe = Math.max(2, Math.min(60, months));
-    setDurationMonths(safe);
-    if (presetKey === 'custom' && chitValue > 0) {
-      setBaseInstallment(Math.round(chitValue / safe));
-    }
-  };
-
   const lastPayout = useMemo(
     () => getMonthPayout({ month1Payout, monthlyIncrement }, durationMonths),
-    [month1Payout, monthlyIncrement, durationMonths]
+    [month1Payout, monthlyIncrement]
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -239,36 +230,22 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
             style={{ width: '100%' }}
             onClick={() => selectPreset('custom')}
           >
-            <p className="preset-tile-title">Custom Amount / Duration</p>
-            <p className="preset-tile-sub">Set any chit value, months, monthly base & post-lift extra</p>
+            <p className="preset-tile-title">Custom Amount (20 Months)</p>
+            <p className="preset-tile-sub">Set any chit value, monthly base & post-lift extra</p>
           </button>
         </div>
 
         {presetKey === 'custom' && (
           <div className="card list-stack" style={{ gap: 10 }}>
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label">Chit Value (₹)</label>
-                <input
-                  type="number"
-                  className="field-input num"
-                  value={chitValue}
-                  onChange={(e) => handleChitValueChange(Number(e.target.value))}
-                  required
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label">Months</label>
-                <input
-                  type="number"
-                  min={2}
-                  max={60}
-                  className="field-input num"
-                  value={durationMonths}
-                  onChange={(e) => handleDurationChange(Number(e.target.value))}
-                  required
-                />
-              </div>
+            <div className="field-group">
+              <label className="field-label">Chit Value (₹) — 20 Months</label>
+              <input
+                type="number"
+                className="field-input num"
+                value={chitValue}
+                onChange={(e) => handleChitValueChange(Number(e.target.value))}
+                required
+              />
             </div>
             <div className="field-row-2">
               <div className="field-group">
