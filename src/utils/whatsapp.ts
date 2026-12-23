@@ -22,24 +22,14 @@ export function openWhatsApp(phone: string, text: string): void {
 function buildGenericPaymentReminder(params: {
   memberName: string;
   amountDue: number;
-  organizerName: string;
-  organizerUpi?: string;
 }): string {
-  const lines = [
+  return [
     `Namaste ${params.memberName} garu,`,
     ``,
-    `Friendly reminder: Your pending payment is *${formatINR(params.amountDue)}*.`,
-  ];
-  if (params.organizerUpi) {
-    lines.push(``);
-    lines.push(`UPI ID: ${params.organizerUpi}`);
-  }
-  lines.push(``);
-  lines.push(`Please share screenshot once paid. Thank you!`);
-  if (params.organizerName) {
-    lines.push(`— ${params.organizerName}`);
-  }
-  return lines.join('\n');
+    `Just a reminder: Your pending payment is *${formatINR(params.amountDue)}*.`,
+    ``,
+    `Thank you!`,
+  ].join('\n');
 }
 
 export function composeReminderMessage(params: {
@@ -59,8 +49,6 @@ export function composeReminderMessage(params: {
   return buildGenericPaymentReminder({
     memberName: params.memberName,
     amountDue: params.remaining,
-    organizerName: params.organizerName,
-    organizerUpi: params.organizerUpi,
   });
 }
 
@@ -73,8 +61,6 @@ export function composeCombinedMemberReminderMessage(params: {
   return buildGenericPaymentReminder({
     memberName: params.memberName,
     amountDue: params.totalDue,
-    organizerName: params.organizerName,
-    organizerUpi: params.organizerUpi,
   });
 }
 
@@ -91,14 +77,12 @@ export function composeReceiptMessage(params: {
   dueForMonth: number;
   organizerName: string;
 }): string {
-  const lines = [
+  return [
     `Namaste ${params.memberName} garu,`,
     ``,
     `Received *${formatINR(params.amountJustPaid)}* (${params.mode}) on ${params.date}.`,
     `Thank you!`,
-  ];
-  if (params.organizerName) lines.push(`— ${params.organizerName}`);
-  return lines.join('\n');
+  ].join('\n');
 }
 
 export function composeLiftMessage(params: {
@@ -122,7 +106,6 @@ export function composeLiftMessage(params: {
   }
   lines.push(``);
   lines.push(`Thank you!`);
-  if (params.organizerName) lines.push(`— ${params.organizerName}`);
   return lines.join('\n');
 }
 
@@ -142,7 +125,5 @@ export function composeLoanReminderMessage(params: {
   return buildGenericPaymentReminder({
     memberName: params.borrowerName,
     amountDue: amount,
-    organizerName: params.organizerName,
-    organizerUpi: params.organizerUpi,
   });
 }

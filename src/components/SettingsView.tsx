@@ -34,7 +34,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [orgName, setOrgName] = useState(data.settings.organizerName);
   const [orgPhone, setOrgPhone] = useState(data.settings.organizerPhone);
-  const [orgUpi, setOrgUpi] = useState(data.settings.organizerUpi);
 
   const [pinEnabled, setPinEnabled] = useState(data.settings.passcodeEnabled);
   const [pinCode, setPinCode] = useState(data.settings.passcode || '1234');
@@ -49,9 +48,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     e.preventDefault();
     onUpdateSettings({
       ...data.settings,
-      organizerName: orgName.trim() || 'My Chitti',
+      organizerName: orgName.trim() || 'Chitti',
       organizerPhone: orgPhone.trim(),
-      organizerUpi: orgUpi.trim(),
+      organizerUpi: '',
       passcodeEnabled: pinEnabled,
       passcode: /^\d{4}$/.test(pinCode) ? pinCode : '1234',
       gistToken: gistToken.trim() || undefined,
@@ -159,18 +158,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Organizer Profile & Passcode */}
       <form onSubmit={handleSaveProfile} className="card list-stack" style={{ gap: 12 }}>
-        <p className="row-title">Organizer Profile (Used in WhatsApp Messages)</p>
-        <div className="field-group">
-          <label className="field-label" htmlFor="set-name">Organizer / Chit Name</label>
-          <input
-            id="set-name"
-            className="field-input"
-            value={orgName}
-            onChange={(e) => setOrgName(e.target.value)}
-            placeholder="e.g., Goutham Chits"
-          />
-        </div>
+        <p className="row-title">App Profile & Security</p>
         <div className="field-row-2">
+          <div className="field-group">
+            <label className="field-label" htmlFor="set-name">App Header Name</label>
+            <input
+              id="set-name"
+              className="field-input"
+              value={orgName}
+              onChange={(e) => setOrgName(e.target.value)}
+              placeholder="e.g., Chitti"
+            />
+          </div>
           <div className="field-group">
             <label className="field-label" htmlFor="set-phone">Your Phone</label>
             <input
@@ -180,16 +179,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               value={orgPhone}
               onChange={(e) => setOrgPhone(e.target.value)}
               placeholder="10-digit mobile"
-            />
-          </div>
-          <div className="field-group">
-            <label className="field-label" htmlFor="set-upi">Your UPI ID</label>
-            <input
-              id="set-upi"
-              className="field-input"
-              value={orgUpi}
-              onChange={(e) => setOrgUpi(e.target.value)}
-              placeholder="yourname@okaxis"
             />
           </div>
         </div>

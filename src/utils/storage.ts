@@ -254,7 +254,7 @@ export function createSampleData(): AppData {
     groups: [group1L, group5L],
     loans,
     settings: {
-      organizerName: 'Goutham Chits',
+      organizerName: 'Chitti',
       organizerPhone: '',
       organizerUpi: '',
       passcodeEnabled: false,
@@ -275,9 +275,18 @@ export function loadAppData(): AppData {
     if (!parsed || !Array.isArray(parsed.members) || !Array.isArray(parsed.groups)) {
       return createSampleData();
     }
+    const cleanName =
+      parsed.settings?.organizerName === 'Goutham Chits'
+        ? 'Chitti'
+        : parsed.settings?.organizerName || 'Chitti';
     return {
       ...parsed,
       loans: Array.isArray(parsed.loans) ? parsed.loans : [],
+      settings: {
+        ...parsed.settings,
+        organizerName: cleanName,
+        organizerUpi: '',
+      },
     };
   } catch {
     return createSampleData();
