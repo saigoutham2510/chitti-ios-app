@@ -1,7 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { Check, UserPlus } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Check, Contact, Search, UserPlus } from 'lucide-react';
 import type { Member, PersonChit } from '../types';
 import { PRESET_PLANS, formatINR, generateId, getMonthPayout } from '../utils/chitMath';
+import {
+  loadSavedContacts,
+  parseVCardText,
+  saveImportedContacts,
+  type ImportedPhoneContact,
+} from '../utils/contacts';
 import { BottomSheet } from './BottomSheet';
 
 interface AddChitSheetProps {
@@ -25,6 +31,10 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   );
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [savedContacts, setSavedContacts] = useState<ImportedPhoneContact[]>(() => loadSavedContacts());
+  const [showContactPicker, setShowContactPicker] = useState(false);
+  const [contactSearch, setContactSearch] = useState('');
+  const vcfInputRef = useRef<HTMLInputElement>(null);
 
   const [presetKey, setPresetKey] = useState<'1L' | '2L' | '5L' | '10L' | 'custom'>('1L');
   const [chitValue, setChitValue] = useState(100000);
@@ -42,6 +52,9 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   // Keep selected person synced when opened from a specific person's page
   React.useEffect(() => {
     if (open) {
+      setSavedContacts(loadSavedContacts());
+      setShowContactPicker(false);
+      setContactSearch('');
       if (defaultMemberId) {
         setSelectedMemberId(defaultMemberId);
         setCreatingNewPerson(false);
@@ -85,6 +98,30 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     () => getMonthPayout({ month1Payout, monthlyIncrement }, durationMonths),
     [month1Payout, monthlyIncrement]
   );
+
+  const filteredContacts = useMemo(() => {
+    const q = contactSearch.trim().toLowerCase();
+    if (!q) return savedContacts.slice(0, 25);
+    return savedContacts
+      .filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q))
+      .slice(0, 25);
+  }, [savedContacts, contactSearch]);
+
+  const handleQuickVcfImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const parsed = parseVCardText(String(reader.result ?? ''));
+      if (parsed.length > 0) {
+        saveImportedContacts(parsed);
+        setSavedContacts(parsed);
+        setShowContactPicker(true);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,37 +195,111 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
         {/* Person Selection (unless opened directly from a person's page) */}
         {!lockedPerson && (
           <div className="card list-stack" style={{ gap: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
               <span className="field-label">Person</span>
-              {members.length > 0 && (
-                <button
-                  type="button"
-                  className="section-action"
-                  onClick={() => setCreatingNewPerson((v) => !v)}
-                >
-                  <UserPlus size={14} />
-                  {creatingNewPerson ? 'Pick Existing' : 'New Person'}
-                </button>
-              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {creatingNewPerson && (
+                  <button
+                    type="button"
+                    className="section-action"
+                    onClick={() => {
+                      if (savedContacts.length > 0) {
+                        setShowContactPicker((v) => !v);
+                      } else {
+                        vcfInputRef.current?.click();
+                      }
+                    }}
+                  >
+                    <Contact size={14} />
+                    {savedContacts.length > 0 ? 'Pick Contact' : 'Import .vcf'}
+                  </button>
+                )}
+                {members.length > 0 && (
+                  <button
+                    type="button"
+                    className="section-action"
+                    onClick={() => setCreatingNewPerson((v) => !v)}
+                  >
+                    <UserPlus size={14} />
+                    {creatingNewPerson ? 'Pick Existing' : 'New Person'}
+                  </button>
+                )}
+              </div>
+              <input
+                ref={vcfInputRef}
+                type="file"
+                accept=".vcf,text/vcard,text/x-vcard"
+                style={{ display: 'none' }}
+                onChange={handleQuickVcfImport}
+              />
             </div>
 
             {creatingNewPerson ? (
-              <div className="field-row-2">
-                <input
-                  className="field-input"
-                  placeholder="Person name"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  required
-                />
-                <input
-                  className="field-input"
-                  type="tel"
-                  placeholder="WhatsApp phone"
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
-                />
-              </div>
+              <>
+                {showContactPicker && savedContacts.length > 0 && (
+                  <div
+                    className="list-stack"
+                    style={{
+                      gap: 6,
+                      background: 'var(--bg-subtle)',
+                      borderRadius: 12,
+                      padding: 8,
+                    }}
+                  >
+                    <div className="search-box" style={{ background: '#fff' }}>
+                      <Search size={14} />
+                      <input
+                        type="search"
+                        value={contactSearch}
+                        onChange={(e) => setContactSearch(e.target.value)}
+                        placeholder={`Search ${savedContacts.length} phone contacts...`}
+                      />
+                    </div>
+                    <div style={{ maxHeight: 150, overflowY: 'auto', display: 'grid', gap: 4 }}>
+                      {filteredContacts.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          style={{
+                            justifyContent: 'space-between',
+                            background: '#fff',
+                            padding: '6px 10px',
+                            minHeight: 34,
+                          }}
+                          onClick={() => {
+                            setNewName(c.name);
+                            setNewPhone(c.phone);
+                            setShowContactPicker(false);
+                          }}
+                        >
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</span>
+                          <span className="num" style={{ color: 'var(--ink-muted)', fontSize: 12 }}>
+                            {c.phone}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="field-row-2">
+                  <input
+                    className="field-input"
+                    placeholder="Person name"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    required
+                  />
+                  <input
+                    className="field-input"
+                    type="tel"
+                    placeholder="WhatsApp phone"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                  />
+                </div>
+              </>
             ) : (
               <select
                 className="field-select"

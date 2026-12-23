@@ -3,6 +3,7 @@ import {
   Award,
   Check,
   ChevronRight,
+  Contact,
   Download,
   MessageCircle,
   Phone,
@@ -20,10 +21,12 @@ import {
   getChitLifetimeSummary,
   getChitMonthState,
 } from '../utils/chitMath';
+import { loadSavedContacts, type ImportedPhoneContact } from '../utils/contacts';
 import { getLoanLiveSummary } from '../utils/interestMath';
 import { exportAllChitsCsv } from '../utils/storage';
 import { composeCombinedMemberReminderMessage, openWhatsApp } from '../utils/whatsapp';
 import { BottomSheet } from './BottomSheet';
+import { ImportContactsSheet } from './ImportContactsSheet';
 
 interface PeopleViewProps {
   data: AppData;
@@ -55,11 +58,15 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   const [phone, setPhone] = useState('');
   const [referredBy, setReferredBy] = useState('');
   const [notes, setNotes] = useState('');
+  const [showContactPickInAdd, setShowContactPickInAdd] = useState(false);
+  const [contactPickQuery, setContactPickQuery] = useState('');
 
-  // Bulk Phone Entry modal
+  // Bulk Phone Entry & iPhone Contacts Import modals
   const [showBulkPhones, setShowBulkPhones] = useState(false);
   const [bulkMissingOnly, setBulkMissingOnly] = useState(true);
   const [phoneDrafts, setPhoneDrafts] = useState<Record<string, string>>({});
+  const [showImportContacts, setShowImportContacts] = useState(false);
+  const [savedContacts, setSavedContacts] = useState<ImportedPhoneContact[]>(() => loadSavedContacts());
 
   const memberMap = useMemo(() => new Map(data.members.map((m) => [m.id, m])), [data.members]);
 
@@ -214,14 +221,23 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         <button
           type="button"
           className="icon-btn"
+          title="Import iPhone Contacts (.vcf)"
+          aria-label="Import iPhone Contacts"
+          onClick={() => setShowImportContacts(true)}
+          style={
+            missingPhonesCount > 0
+              ? { borderColor: 'rgba(14,77,58,0.35)', background: 'var(--brand-primary-soft)', color: 'var(--brand-primary)' }
+              : undefined
+          }
+        >
+          <Contact size={16} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
           title={`Bulk Edit Phones (${missingPhonesCount} missing)`}
           aria-label="Bulk add phone numbers"
           onClick={openBulkPhones}
-          style={
-            missingPhonesCount > 0
-              ? { borderColor: 'rgba(184,134,45,0.45)', background: 'var(--brand-gold-soft)', color: '#8f6215' }
-              : undefined
-          }
         >
           <Phone size={16} />
         </button>
@@ -241,12 +257,50 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
           type="button"
           className="btn btn-primary btn-sm"
           style={{ minHeight: 40, padding: '0 10px' }}
-          onClick={() => setShowAdd(true)}
+          onClick={() => {
+            setShowContactPickInAdd(false);
+            setContactPickQuery('');
+            setShowAdd(true);
+          }}
         >
           <Plus size={16} />
           Add
         </button>
       </div>
+
+      {/* Quick iPhone Contacts Auto-Fill Banner when numbers are missing */}
+      {missingPhonesCount > 0 && viewMode === 'people' && (
+        <div
+          className="card"
+          style={{
+            background: 'var(--brand-primary-soft)',
+            borderColor: 'rgba(14, 77, 58, 0.2)',
+            padding: '10px 12px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <p className="row-title" style={{ fontSize: 13.5, color: 'var(--brand-primary)' }}>
+              {missingPhonesCount} {missingPhonesCount === 1 ? 'person missing' : 'people missing'} WhatsApp #
+            </p>
+            <p className="helper-text">
+              Import iPhone Contacts (.vcf) to auto-fill numbers in 1 tap.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ flexShrink: 0 }}
+            onClick={() => setShowImportContacts(true)}
+          >
+            <Contact size={14} />
+            Import
+          </button>
+        </div>
+      )}
 
       {/* VIEW 1: BY PERSON */}
       {viewMode === 'people' && (
@@ -459,6 +513,23 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         title="Bulk Add WhatsApp Numbers"
       >
         <form onSubmit={handleSaveBulkPhones} className="list-stack" style={{ gap: 12 }}>
+          <button
+            type="button"
+            className="btn btn-outline btn-full btn-sm"
+            style={{
+              background: 'var(--brand-primary-soft)',
+              borderColor: 'rgba(14, 77, 58, 0.25)',
+              color: 'var(--brand-primary)',
+            }}
+            onClick={() => {
+              setShowBulkPhones(false);
+              setShowImportContacts(true);
+            }}
+          >
+            <Contact size={15} />
+            Auto-Fill from iPhone Contacts (.vcf)
+          </button>
+
           <div className="segmented">
             <button
               type="button"
@@ -509,6 +580,87 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
       {/* Add Person Bottom Sheet */}
       <BottomSheet open={showAdd} onClose={() => setShowAdd(false)} title="Add Person">
         <form onSubmit={handleAddPerson} className="list-stack" style={{ gap: 12 }}>
+          <button
+            type="button"
+            className="btn btn-outline btn-full btn-sm"
+            style={{
+              background: 'var(--brand-primary-soft)',
+              borderColor: 'rgba(14, 77, 58, 0.25)',
+              color: 'var(--brand-primary)',
+            }}
+            onClick={() => {
+              const latest = loadSavedContacts();
+              setSavedContacts(latest);
+              if (latest.length > 0) {
+                setShowContactPickInAdd((v) => !v);
+              } else {
+                setShowAdd(false);
+                setShowImportContacts(true);
+              }
+            }}
+          >
+            <Contact size={15} />
+            {savedContacts.length > 0
+              ? showContactPickInAdd
+                ? 'Hide Phone Contacts'
+                : `Pick from Phone Contacts (${savedContacts.length})`
+              : 'Import from iPhone Contacts (.vcf)'}
+          </button>
+
+          {showContactPickInAdd && savedContacts.length > 0 && (
+            <div
+              className="list-stack"
+              style={{
+                gap: 6,
+                background: 'var(--bg-subtle)',
+                borderRadius: 12,
+                padding: 8,
+              }}
+            >
+              <div className="search-box" style={{ background: '#fff' }}>
+                <Search size={14} />
+                <input
+                  type="search"
+                  value={contactPickQuery}
+                  onChange={(e) => setContactPickQuery(e.target.value)}
+                  placeholder="Search imported contacts..."
+                />
+              </div>
+              <div style={{ maxHeight: 160, overflowY: 'auto', display: 'grid', gap: 4 }}>
+                {savedContacts
+                  .filter((c) => {
+                    const q = contactPickQuery.trim().toLowerCase();
+                    if (!q) return true;
+                    return c.name.toLowerCase().includes(q) || c.phone.includes(q);
+                  })
+                  .slice(0, 25)
+                  .map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      style={{
+                        justifyContent: 'space-between',
+                        background: '#fff',
+                        padding: '6px 10px',
+                        minHeight: 34,
+                      }}
+                      onClick={() => {
+                        setName(c.name);
+                        setPhone(c.phone);
+                        setShowContactPickInAdd(false);
+                      }}
+                    >
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</span>
+                      <span className="num" style={{ color: 'var(--ink-muted)', fontSize: 12 }}>
+                        {c.phone}
+                      </span>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+
           <div className="field-group">
             <label className="field-label" htmlFor="p-name">Full Name</label>
             <input
@@ -556,6 +708,17 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
           </button>
         </form>
       </BottomSheet>
+
+      {/* iPhone Contacts (.vcf) Import & Smart Auto-Match Sheet */}
+      <ImportContactsSheet
+        open={showImportContacts}
+        members={data.members}
+        onClose={() => setShowImportContacts(false)}
+        onBulkUpdatePhones={onBulkUpdatePhones}
+        onAddPerson={onAddPerson}
+        onContactsUpdated={(list) => setSavedContacts(list)}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 };
