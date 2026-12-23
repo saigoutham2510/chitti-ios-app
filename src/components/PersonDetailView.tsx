@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
+  Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -18,6 +19,7 @@ import {
   getChitDisplayName,
   getChitLifetimeSummary,
   getChitMonthState,
+  getEndMonthLabel,
   getMonthPayout,
   todayISO,
 } from '../utils/chitMath';
@@ -319,22 +321,38 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                   <div>
                     <p className="row-title" style={{ fontSize: 16 }}>
+                      {chit.ledgerNo && <span className="badge badge-upcoming">{chit.ledgerNo}</span>}
                       {getChitDisplayName(chit)}
                       {chit.status === 'completed' && (
-                        <span className="badge badge-paid">Completed</span>
+                        <span className="badge badge-paid">Settled</span>
                       )}
                     </p>
-                    <p className="row-meta num">
-                      Base {formatINR(chit.baseInstallment)}/mo • +{formatINR(chit.postLiftExtra)} after lift •{' '}
-                      Paid {life.monthsPaidCount}/{chit.durationMonths}m
+                    <p className="row-meta num" style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                      <Calendar size={12} />
+                      <span>
+                        {getCalendarMonthLabel(chit.startMonth, 1)} →{' '}
+                        {getEndMonthLabel(chit.startMonth, chit.durationMonths)}
+                      </span>
+                      <span>•</span>
+                      <span>
+                        {formatINR(chit.baseInstallment)}/mo
+                        {chit.postLiftExtra > 0 ? ` (+${formatINR(chit.postLiftExtra)} post-lift)` : ''}
+                      </span>
                     </p>
+                    {chit.scheduledPayoutMonth && !chit.payoutDisbursed && (
+                      <p className="row-meta" style={{ color: 'var(--brand-primary)', fontWeight: 600 }}>
+                        Scheduled Payout: {getCalendarMonthLabel(chit.scheduledPayoutMonth, 1)}
+                      </p>
+                    )}
                   </div>
-                  {chit.liftMonth ? (
+                  {chit.payoutDisbursed ? (
                     <span className="badge badge-gold num">
-                      <Award size={12} /> Lifted M{chit.liftMonth}
+                      <Award size={12} /> Paid Out{chit.liftMonth ? ` (M${chit.liftMonth})` : ''}
                     </span>
+                  ) : chit.liftMonth ? (
+                    <span className="badge badge-partial num">Lifted M{chit.liftMonth}</span>
                   ) : (
-                    <span className="badge badge-upcoming">Not Lifted</span>
+                    <span className="badge badge-upcoming">Active</span>
                   )}
                 </div>
 
@@ -544,10 +562,13 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                             gap: 1,
                           }}
                         >
-                          <span className="num" style={{ fontSize: 12, fontWeight: 700 }}>
+                          <span className="num" style={{ fontSize: 11.5, fontWeight: 700 }}>
                             M{m}{isLift ? '★' : ''}
                           </span>
-                          <span className="num" style={{ fontSize: 10, fontWeight: 600 }}>
+                          <span style={{ fontSize: 9, opacity: 0.85, lineHeight: 1.1 }}>
+                            {getCalendarMonthLabel(chit.startMonth, m).replace(' 20', ' ')}
+                          </span>
+                          <span className="num" style={{ fontSize: 9.5, fontWeight: 700 }}>
                             {st.status === 'paid'
                               ? 'Paid'
                               : st.status === 'partial'

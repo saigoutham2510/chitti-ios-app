@@ -234,9 +234,12 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                     <span className="helper-text">No active chits — tap to add</span>
                   ) : (
                     row.activeChits.map((c) => (
-                      <span key={c.id} className="badge badge-brand num">
-                        {formatCompactINR(c.chitValue)} • M{c.currentMonth}/{c.durationMonths}
-                        {c.liftMonth ? ` ★L${c.liftMonth}` : ''}
+                      <span
+                        key={c.id}
+                        className={`badge ${c.payoutDisbursed ? 'badge-gold' : 'badge-brand'} num`}
+                      >
+                        {formatCompactINR(c.chitValue)} • {c.startMonth}
+                        {c.payoutDisbursed ? ' ✓ Paid Out' : ''}
                       </span>
                     ))
                   )}

@@ -130,6 +130,20 @@ export function getCalendarMonthLabel(startMonth: string, monthIndex: number): s
   return d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
 }
 
+export function getEndMonthLabel(startMonth: string, durationMonths: number): string {
+  return getCalendarMonthLabel(startMonth, durationMonths);
+}
+
+export function getRealtimeCurrentMonth(startMonth: string, durationMonths: number): number {
+  const [yStr, mStr] = startMonth.split('-');
+  const year = Number(yStr);
+  const startM = Number(mStr);
+  if (!year || !startM) return 1;
+  const now = new Date();
+  const diff = (now.getFullYear() - year) * 12 + (now.getMonth() + 1 - startM) + 1;
+  return Math.max(1, Math.min(durationMonths, diff));
+}
+
 export interface ChitLifetimeSummary {
   totalPayableFullTerm: number;
   totalDueTillCurrent: number;

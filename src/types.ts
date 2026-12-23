@@ -12,6 +12,7 @@ export interface PaymentEntry {
 export interface PersonChit {
   id: string;
   memberId: string;
+  ledgerNo?: string; // Notebook entry number e.g. "#26"
   label?: string; // Optional note/tag e.g. "2nd Chit"
   presetKey: '1L' | '2L' | '5L' | '10L' | 'custom';
   chitValue: number;
@@ -28,6 +29,7 @@ export interface PersonChit {
   payoutDisbursed: boolean;
   payoutDate?: string;
   payoutMode?: PaymentMode;
+  scheduledPayoutMonth?: string; // Optional planned payout month e.g. "2026-09"
   suretyNote?: string;
   status: 'active' | 'completed';
   /** Payments keyed by month number (1..durationMonths) */

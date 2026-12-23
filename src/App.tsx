@@ -25,6 +25,8 @@ import { SettingsView } from './components/SettingsView';
 import { AddChitSheet } from './components/AddChitSheet';
 import { PaymentSheet } from './components/PaymentSheet';
 import { PasscodeLock } from './components/PasscodeLock';
+import { BottomSheet } from './components/BottomSheet';
+import { decodeImportFromHash } from './utils/importLink';
 import appIcon from './assets/app-icon.png';
 
 type MainTab = 'home' | 'people' | 'interest' | 'charts' | 'settings';
@@ -33,6 +35,7 @@ export const App: React.FC = () => {
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<AppData | null>(null);
   const [addChitModal, setAddChitModal] = useState<{ open: boolean; memberId?: string | null }>({
     open: false,
   });
@@ -55,6 +58,20 @@ export const App: React.FC = () => {
     const t = setTimeout(() => setToast(null), 2600);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // Detect 1-tap private data import link (#importgz=... or #import=...)
+  useEffect(() => {
+    const checkHash = async () => {
+      if (!window.location.hash.includes('import')) return;
+      const decoded = await decodeImportFromHash(window.location.hash);
+      if (decoded) {
+        setPendingImport(decoded);
+      }
+    };
+    void checkHash();
+    window.addEventListener('hashchange', checkHash);
+    return () => window.removeEventListener('hashchange', checkHash);
+  }, []);
 
   // Persist every data change automatically
   useEffect(() => {
@@ -382,6 +399,57 @@ export const App: React.FC = () => {
         onAddPayment={handleAddPayment}
         onDeletePayment={handleDeletePayment}
       />
+
+      {/* 1-Tap Private Data Import Confirmation Sheet */}
+      <BottomSheet
+        open={Boolean(pendingImport)}
+        onClose={() => {
+          setPendingImport(null);
+          window.history.replaceState(null, '', window.location.pathname);
+        }}
+        title="Load Your Real Ledger"
+      >
+        {pendingImport && (
+          <div className="list-stack" style={{ gap: 14 }}>
+            <div className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: 'rgba(14,77,58,0.18)' }}>
+              <p className="row-title" style={{ color: 'var(--brand-primary)', marginBottom: 6 }}>
+                Ready to Import Private Data
+              </p>
+              <p className="row-meta num" style={{ color: 'var(--ink-primary)' }}>
+                • <strong>{pendingImport.members.length}</strong> People<br />
+                • <strong>{pendingImport.chits.length}</strong> Chits (with Start Dates & Paid Out flags)<br />
+                • <strong>{pendingImport.loans.length}</strong> Money Interest entries
+              </p>
+              <p className="helper-text" style={{ marginTop: 8 }}>
+                This saves privately on your iPhone only (never stored publicly on GitHub) and clears the link from your address bar.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-full"
+              onClick={() => {
+                setData({
+                  ...pendingImport,
+                  settings: {
+                    ...data.settings,
+                    ...pendingImport.settings,
+                    gistToken: data.settings.gistToken,
+                  },
+                });
+                setPendingImport(null);
+                setSelectedPersonId(null);
+                setActiveTab('people');
+                window.history.replaceState(null, '', window.location.pathname);
+                showToast(
+                  `Loaded ${pendingImport.members.length} people & ${pendingImport.chits.length} chits!`
+                );
+              }}
+            >
+              Load Into My iPhone Now
+            </button>
+          </div>
+        )}
+      </BottomSheet>
     </div>
   );
 };
