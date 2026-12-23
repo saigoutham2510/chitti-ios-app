@@ -38,7 +38,8 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
   const sim = useMemo(() => simulateLift(plan, safeSimMonth), [plan, safeSimMonth]);
 
   const lastMonthPayout = getMonthPayout(plan, plan.durationMonths);
-  const lastMonthNetGain = lastMonthPayout - plan.baseInstallment * plan.durationMonths;
+  const fullBaseTotal = plan.baseInstallment * plan.durationMonths;
+  const waitingBonus = lastMonthPayout - fullBaseTotal;
   const postLiftMonthly = plan.baseInstallment + plan.postLiftExtra;
   const sampleLiftMonth = Math.min(4, Math.max(1, plan.durationMonths - 1));
 
@@ -64,7 +65,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
           Payout Charts & Process
         </h1>
         <p className="helper-text">
-          Select any chit amount to view the full process, simulate lifts, or share complete details on WhatsApp in 1 click.
+          Pick any chit amount to view the exact monthly payout chart or share a simple step-by-step explanation on WhatsApp in 1 click.
         </p>
       </div>
 
@@ -102,10 +103,10 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
       >
         <div>
           <p className="row-title" style={{ color: 'var(--whatsapp)', fontSize: 14.5 }}>
-            Share {formatINR(plan.chitValue)} Chit Plan & Full Process
+            Share {formatINR(plan.chitValue)} Chit Plan on WhatsApp
           </p>
           <p className="helper-text" style={{ color: '#24663c' }}>
-            Sends complete rules, step-by-step process, post-lift payment example, and full {plan.durationMonths}-month payout chart in one WhatsApp message.
+            One-click message with simple rules, real-life examples, and the full {plan.durationMonths}-month payout chart.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -208,11 +209,11 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
         </div>
       )}
 
-      {/* Detailed Step-by-Step Process Card for Selected Amount */}
-      <section className="card list-stack" style={{ gap: 10 }}>
+      {/* Clear Step-by-Step Guide Card */}
+      <section className="card list-stack" style={{ gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Info size={17} color="var(--brand-primary)" />
-          <h2 className="section-title" style={{ fontSize: 15 }}>
+          <h2 className="section-title" style={{ fontSize: 15.5 }}>
             How the {formatINR(plan.chitValue)} Chit Works
           </h2>
         </div>
@@ -224,74 +225,96 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
             gap: 8,
             background: 'var(--bg-subtle)',
             borderRadius: 12,
-            padding: '10px 12px',
+            padding: '11px 12px',
           }}
         >
           <div>
-            <p className="kpi-label">Before Lift</p>
-            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14 }}>
+            <p className="kpi-label">Before Lifting</p>
+            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14.5 }}>
               {formatINR(plan.baseInstallment)} / mo
             </p>
           </div>
           <div>
-            <p className="kpi-label">After Lift (Next Mo)</p>
-            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14, color: 'var(--brand-primary)' }}>
-              {formatINR(postLiftMonthly)} / mo (+{formatINR(plan.postLiftExtra)})
+            <p className="kpi-label">After Lifting (Next Mo)</p>
+            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14.5, color: 'var(--brand-primary)' }}>
+              {formatINR(postLiftMonthly)} / mo
             </p>
           </div>
           <div>
-            <p className="kpi-label">Month 1 Payout</p>
-            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14 }}>
+            <p className="kpi-label">Starts At (Month 1)</p>
+            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14.5 }}>
               {formatINR(getMonthPayout(plan, 1))}
             </p>
           </div>
           <div>
-            <p className="kpi-label">Month {plan.durationMonths} Payout</p>
-            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14, color: 'var(--status-paid)' }}>
+            <p className="kpi-label">Grows To (Month {plan.durationMonths})</p>
+            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14.5, color: 'var(--status-paid)' }}>
               {formatINR(lastMonthPayout)}
             </p>
           </div>
         </div>
 
-        <ol
-          style={{
-            margin: 0,
-            paddingLeft: 18,
-            fontSize: 13,
-            color: 'var(--ink-secondary)',
-            display: 'grid',
-            gap: 7,
-          }}
-        >
-          <li>
-            <strong>Monthly Payment:</strong> Every member pays{' '}
-            <strong className="num">{formatINR(plan.baseInstallment)}</strong> every month for{' '}
-            <strong className="num">{plan.durationMonths} months</strong>.
-          </li>
-          <li>
-            <strong>Fixed Monthly Payout:</strong> One member lifts the chit each month at the fixed chart amount. Payout rises by{' '}
-            <strong className="num">+{formatINR(plan.monthlyIncrement)}</strong> every month.
-          </li>
-          <li>
-            <strong>Post-Lift Rule:</strong> If you lift in Month {sampleLiftMonth}, you receive{' '}
-            <strong className="num">{formatINR(getMonthPayout(plan, sampleLiftMonth))}</strong>, pay{' '}
-            <strong className="num">{formatINR(plan.baseInstallment)}</strong> in Month {sampleLiftMonth}, and pay{' '}
-            <strong className="num">{formatINR(postLiftMonthly)}/mo</strong> from Month {sampleLiftMonth + 1} to Month {plan.durationMonths}.
-          </li>
-          <li>
-            <strong>Savings Benefit:</strong> Waiting until Month {plan.durationMonths} means you pay{' '}
-            <strong className="num">{formatINR(plan.baseInstallment * plan.durationMonths)}</strong> total and receive{' '}
-            <strong className="num">{formatINR(lastMonthPayout)}</strong> (
-            <strong className="num" style={{ color: 'var(--status-paid)' }}>
-              {lastMonthNetGain >= 0 ? '+' : ''}
-              {formatINR(lastMonthNetGain)}
-            </strong>{' '}
-            net gain).
-          </li>
-        </ol>
+        <div className="list-stack" style={{ gap: 9, fontSize: 13.2, color: 'var(--ink-secondary)' }}>
+          <div>
+            <strong style={{ color: 'var(--ink-primary)' }}>1. Simple Monthly Saving</strong>
+            <p style={{ margin: '2px 0 0' }}>
+              {plan.durationMonths} members join together for {plan.durationMonths} months. Every member pays{' '}
+              <strong className="num">{formatINR(plan.baseInstallment)}</strong> each month on time.
+            </p>
+          </div>
+
+          <div>
+            <strong style={{ color: 'var(--ink-primary)' }}>2. Fixed Monthly Payout (No Bidding)</strong>
+            <p style={{ margin: '2px 0 0' }}>
+              Every month, one member lifts the chit at the exact amount shown in the table below. No auction or confusion—the payout increases by{' '}
+              <strong className="num">+{formatINR(plan.monthlyIncrement)}</strong> every single month.
+            </p>
+          </div>
+
+          <div>
+            <strong style={{ color: 'var(--ink-primary)' }}>3. Simple Rule After You Lift</strong>
+            <p style={{ margin: '2px 0 0' }}>
+              • Before lifting: pay <strong className="num">{formatINR(plan.baseInstallment)}/mo</strong>.<br />
+              • In your lift month: pay regular <strong className="num">{formatINR(plan.baseInstallment)}</strong>.<br />
+              • From the <strong>next month onwards</strong>: pay{' '}
+              <strong className="num">{formatINR(postLiftMonthly)}/mo</strong> (+{formatINR(plan.postLiftExtra)} extra) until Month {plan.durationMonths}.
+            </p>
+          </div>
+
+          <div
+            style={{
+              background: 'var(--brand-primary-soft)',
+              borderRadius: 12,
+              padding: '10px 12px',
+              fontSize: 12.8,
+              color: 'var(--ink-primary)',
+            }}
+          >
+            <strong style={{ color: 'var(--brand-primary)' }}>Two Quick Examples:</strong>
+            <p style={{ margin: '4px 0 0' }}>
+              • <strong>Early need (Month {sampleLiftMonth}):</strong> Receive{' '}
+              <strong className="num">{formatINR(getMonthPayout(plan, sampleLiftMonth))}</strong>. Pay{' '}
+              <span className="num">{formatINR(plan.baseInstallment)}</span> in Months 1–{sampleLiftMonth}, then{' '}
+              <span className="num">{formatINR(postLiftMonthly)}/mo</span> in Months {sampleLiftMonth + 1}–{plan.durationMonths}.
+            </p>
+            <p style={{ margin: '4px 0 0' }}>
+              • <strong>Save till end (Month {plan.durationMonths}):</strong> Pay{' '}
+              <span className="num">{formatINR(plan.baseInstallment)}/mo</span> all {plan.durationMonths} months (
+              <strong className="num">{formatINR(fullBaseTotal)}</strong> total) and take home{' '}
+              <strong className="num">{formatINR(lastMonthPayout)}</strong>
+              {waitingBonus > 0 ? (
+                <>
+                  {' '}— an extra <strong className="num" style={{ color: 'var(--status-paid)' }}>{formatINR(waitingBonus)}</strong> bonus for waiting!
+                </>
+              ) : (
+                '.'
+              )}
+            </p>
+          </div>
+        </div>
       </section>
 
-      {/* Interactive Lift Simulator */}
+      {/* Interactive Lift Estimator (Clean — No Net column) */}
       <div className="hero-card" style={{ padding: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <span className="hero-eyebrow" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -314,81 +337,66 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
 
         <div className="hero-metrics" style={{ paddingTop: 10 }}>
           <div>
-            <p className="hero-metric-label">Payout Received</p>
+            <p className="hero-metric-label">Payout You Get</p>
             <p className="hero-metric-val num" style={{ color: '#f5dfa2' }}>
               {formatINR(sim.payout)}
             </p>
           </div>
           <div>
-            <p className="hero-metric-label">Total Paid ({plan.durationMonths}m)</p>
-            <p className="hero-metric-val num">{formatINR(sim.totalPaid)}</p>
+            <p className="hero-metric-label">Before Lift</p>
+            <p className="hero-metric-val num">{formatINR(sim.baseInstallment)}/mo</p>
           </div>
           <div>
-            <p className="hero-metric-label">{sim.netDifference >= 0 ? 'Net Profit' : 'Net Cost'}</p>
-            <p
-              className="hero-metric-val num"
-              style={{ color: sim.netDifference >= 0 ? '#86efac' : '#fca5a5' }}
-            >
-              {sim.netDifference >= 0 ? '+' : ''}
-              {formatINR(sim.netDifference)}
+            <p className="hero-metric-label">After Lift</p>
+            <p className="hero-metric-val num">
+              {sim.monthsAtExtra > 0 ? `${formatINR(sim.postLiftInstallment)}/mo` : 'Done'}
             </p>
           </div>
         </div>
 
-        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.78)', margin: '10px 0 0' }} className="num">
+        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.82)', margin: '10px 0 0' }} className="num">
           Months 1–{sim.liftMonth}: {formatINR(sim.baseInstallment)}/mo ({sim.monthsAtBase}×)
           {sim.monthsAtExtra > 0
             ? ` • Months ${sim.liftMonth + 1}–${plan.durationMonths}: ${formatINR(sim.postLiftInstallment)}/mo (${sim.monthsAtExtra}×)`
-            : ' • Final month (no extra payments)'}
+            : ' • Final month (no extra installments)'}
         </p>
       </div>
 
-      {/* Full Fixed Payout Chart */}
+      {/* Full Fixed Payout Chart (3 Clean Columns — No Net) */}
       <div className="table-wrap">
         <table className="data-table">
           <thead>
             <tr>
-              <th>Mo</th>
-              <th>Payout</th>
-              <th>Base</th>
-              <th>Net</th>
+              <th>Month</th>
+              <th>Payout (You Get)</th>
+              <th>Monthly Base</th>
             </tr>
           </thead>
           <tbody>
-            {Array.from({ length: plan.durationMonths }, (_, i) => i + 1).map((m) => {
-              const rowSim = simulateLift(plan, m);
-              return (
-                <tr
-                  key={m}
-                  className={`clickable-row ${m === safeSimMonth ? 'highlight-row' : ''}`}
-                  onClick={() => setSimMonth(m)}
-                >
-                  <td className="num" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                    M{m}
-                  </td>
-                  <td className="num" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                    {formatINR(getMonthPayout(plan, m))}
-                  </td>
-                  <td className="num" style={{ color: 'var(--ink-secondary)', whiteSpace: 'nowrap' }}>
-                    {formatINR(plan.baseInstallment)}
-                  </td>
-                  <td
-                    className="num"
-                    style={{
-                      fontWeight: 700,
-                      whiteSpace: 'nowrap',
-                      color: rowSim.netDifference >= 0 ? 'var(--status-paid)' : 'var(--status-pending)',
-                    }}
-                  >
-                    {rowSim.netDifference >= 0 ? '+' : ''}
-                    {formatINR(rowSim.netDifference)}
-                  </td>
-                </tr>
-              );
-            })}
+            {Array.from({ length: plan.durationMonths }, (_, i) => i + 1).map((m) => (
+              <tr
+                key={m}
+                className={`clickable-row ${m === safeSimMonth ? 'highlight-row' : ''}`}
+                onClick={() => setSimMonth(m)}
+              >
+                <td className="num" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                  Month {m}
+                </td>
+                <td className="num" style={{ fontWeight: 700, whiteSpace: 'nowrap', color: 'var(--brand-primary)' }}>
+                  {formatINR(getMonthPayout(plan, m))}
+                </td>
+                <td className="num" style={{ color: 'var(--ink-secondary)', whiteSpace: 'nowrap' }}>
+                  {formatINR(plan.baseInstallment)}
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
+      <p className="helper-text" style={{ textAlign: 'center' }}>
+        Note: After lifting the chit, pay an extra {formatINR(plan.postLiftExtra)}/month (total{' '}
+        {formatINR(postLiftMonthly)}/month) starting from the next month.
+      </p>
     </div>
   );
 };
