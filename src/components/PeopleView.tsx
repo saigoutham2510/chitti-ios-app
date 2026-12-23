@@ -20,6 +20,7 @@ import {
   getChitDisplayName,
   getChitLifetimeSummary,
   getChitMonthState,
+  getChitPayoutMonthLabel,
 } from '../utils/chitMath';
 import { loadSavedContacts, type ImportedPhoneContact } from '../utils/contacts';
 import { getLoanLiveSummary } from '../utils/interestMath';
@@ -401,15 +402,20 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                           {row.chits.length > 0 ? 'All chits settled' : 'No active chits — tap to add'}
                         </span>
                       ) : (
-                        row.activeChits.map((c) => (
-                          <span
-                            key={c.id}
-                            className={`badge ${c.payoutDisbursed ? 'badge-gold' : 'badge-brand'} num`}
-                          >
-                            {formatCompactINR(c.chitValue)} • {c.startMonth}
-                            {c.payoutDisbursed ? ' ✓' : ''}
-                          </span>
-                        ))
+                        row.activeChits.map((c) => {
+                          const payoutMo = c.payoutDisbursed ? getChitPayoutMonthLabel(c) : null;
+                          return (
+                            <span
+                              key={c.id}
+                              className={`badge ${c.payoutDisbursed ? 'badge-gold' : 'badge-brand'} num`}
+                            >
+                              {formatCompactINR(c.chitValue)} •{' '}
+                              {payoutMo
+                                ? `Paid ${payoutMo.replace(' 20', ' ')}`
+                                : getCalendarMonthLabel(c.startMonth, 1).replace(' 20', ' ')}
+                            </span>
+                          );
+                        })
                       )}
                     </div>
                     <ChevronRight size={16} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
@@ -454,6 +460,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
               {filteredChits.map((c) => {
                 const mem = memberMap.get(c.memberId);
                 const cur = getChitMonthState(c, c.currentMonth);
+                const payoutMo = c.payoutDisbursed ? getChitPayoutMonthLabel(c) : null;
                 return (
                   <button
                     key={c.id}
@@ -468,7 +475,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                         <span className="badge badge-brand num">{formatCompactINR(c.chitValue)}</span>
                       </p>
                       <p className="row-meta num">
-                        {getCalendarMonthLabel(c.startMonth, 1)} • M{c.currentMonth}/{c.durationMonths} •{' '}
+                        Start {getCalendarMonthLabel(c.startMonth, 1)} • M{c.currentMonth}/{c.durationMonths} •{' '}
                         {formatINR(cur.due)}/mo
                         {c.scheduledPayoutMonth && !c.payoutDisbursed
                           ? ` • Sched ${getCalendarMonthLabel(c.scheduledPayoutMonth, 1)}`
@@ -479,8 +486,8 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                       {c.status === 'completed' ? (
                         <span className="badge badge-paid">Settled</span>
                       ) : c.payoutDisbursed ? (
-                        <span className="badge badge-gold">
-                          <Award size={11} /> Paid Out
+                        <span className="badge badge-gold num">
+                          <Award size={11} /> {payoutMo ? `Paid ${payoutMo.replace(' 20', ' ')}` : 'Paid Out'}
                         </span>
                       ) : (
                         <span className="badge badge-upcoming">Active</span>

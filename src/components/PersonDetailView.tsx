@@ -19,9 +19,11 @@ import type { Member, MoneyLoan, PaymentMode, PersonChit } from '../types';
 import {
   formatINR,
   getCalendarMonthLabel,
+  getCalendarYearMonth,
   getChitDisplayName,
   getChitLifetimeSummary,
   getChitMonthState,
+  getChitPayoutMonthLabel,
   getEndMonthLabel,
   getMonthPayout,
   todayISO,
@@ -99,6 +101,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   const [markDeductedPaid, setMarkDeductedPaid] = useState<boolean>(false);
   const [extraDeductionStr, setExtraDeductionStr] = useState<string>('0');
   const [payoutDisbursed, setPayoutDisbursed] = useState(false);
+  const [payoutMonth, setPayoutMonth] = useState(() => todayISO().slice(0, 7));
   const [payoutDate, setPayoutDate] = useState(todayISO());
   const [payoutMode, setPayoutMode] = useState<PaymentMode>('Bank');
   const [suretyNote, setSuretyNote] = useState('');
@@ -177,6 +180,11 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
 
   const openLiftModal = (c: PersonChit) => {
     const initialM = c.liftMonth ? c.liftMonth : c.currentMonth;
+    const defaultYM = c.payoutDate?.slice(0, 7) || getCalendarYearMonth(c.startMonth, initialM);
+    const todayStr = todayISO();
+    const defaultDate =
+      c.payoutDate ||
+      (defaultYM === todayStr.slice(0, 7) ? todayStr : `${defaultYM}-15`);
     setLiftChitId(c.id);
     setLiftMonthVal(String(initialM));
     setGrossPayoutStr(String(getMonthPayout(c, initialM)));
@@ -184,7 +192,8 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     setMarkDeductedPaid(false);
     setExtraDeductionStr('0');
     setPayoutDisbursed(c.payoutDisbursed);
-    setPayoutDate(c.payoutDate ?? todayISO());
+    setPayoutMonth(defaultYM);
+    setPayoutDate(defaultDate);
     setPayoutMode(c.payoutMode ?? 'Bank');
     setSuretyNote(c.suretyNote ?? '');
   };
@@ -213,23 +222,33 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       );
     }
 
+    const finalPayoutDate =
+      m && payoutDisbursed
+        ? payoutDate || (payoutMonth ? `${payoutMonth}-15` : todayISO())
+        : undefined;
+
     onUpdateChit({
       ...liftChit,
       liftMonth: m,
       customPayouts: Object.keys(updatedCustomPayouts).length > 0 ? updatedCustomPayouts : undefined,
       payoutDisbursed: m ? payoutDisbursed : false,
-      payoutDate: m && payoutDisbursed ? payoutDate : undefined,
+      payoutDate: finalPayoutDate,
       payoutMode: m && payoutDisbursed ? payoutMode : undefined,
       suretyNote: m && settlementNoteParts.length > 0 ? settlementNoteParts.join(' • ') : undefined,
     });
 
     if (m && payoutDisbursed && deductPendingDues && markDeductedPaid && totals.totalDue > 0) {
-      onSettlePersonDuesFromPayout(member.id, payoutDate, payoutMode);
+      onSettlePersonDuesFromPayout(member.id, finalPayoutDate ?? todayISO(), payoutMode);
     }
 
+    const pMonthText = payoutMonth
+      ? getCalendarMonthLabel(payoutMonth, 1)
+      : m
+      ? getCalendarMonthLabel(liftChit.startMonth, m)
+      : '';
     onShowToast(
       m
-        ? `Saved Month ${m} lift${payoutDisbursed ? ` (Net ${formatINR(netHandoverAmount)})` : ''}.`
+        ? `Saved ${pMonthText} (M${m}) payout${payoutDisbursed ? ` • Net ${formatINR(netHandoverAmount)}` : ''}`
         : 'Cleared lift status'
     );
     setLiftChitId(null);
@@ -455,10 +474,16 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
                     {chit.payoutDisbursed ? (
                       <span className="badge badge-gold num">
-                        <Award size={12} /> Paid Out{chit.liftMonth ? ` (M${chit.liftMonth})` : ''}
+                        <Award size={12} />{' '}
+                        {(() => {
+                          const pMo = getChitPayoutMonthLabel(chit);
+                          return pMo ? `Paid Out • ${pMo}` : `Paid Out${chit.liftMonth ? ` (M${chit.liftMonth})` : ''}`;
+                        })()}
                       </span>
                     ) : chit.liftMonth ? (
-                      <span className="badge badge-partial num">Lifted M{chit.liftMonth}</span>
+                      <span className="badge badge-partial num">
+                        Lifted {getCalendarMonthLabel(chit.startMonth, chit.liftMonth)} (M{chit.liftMonth})
+                      </span>
                     ) : (
                       <span className="badge badge-upcoming">Active</span>
                     )}
@@ -597,14 +622,37 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   </div>
                 </div>
 
-                {/* Lift Info Note if lifted */}
+                {/* Clear Payout Month Summary Strip if lifted */}
                 {chit.liftMonth && (
-                  <p className="helper-text num" style={{ color: '#6b4b12' }}>
-                    <strong>Lifted M{chit.liftMonth}:</strong> Payout{' '}
-                    <strong>{formatINR(getMonthPayout(chit, chit.liftMonth))}</strong> (
-                    {chit.payoutDisbursed ? `Paid Out ${chit.payoutDate ?? ''}` : 'Not disbursed yet'})
-                    {chit.suretyNote ? ` • ${chit.suretyNote}` : ''}
-                  </p>
+                  <div
+                    className="num"
+                    style={{
+                      background: 'var(--brand-gold-soft)',
+                      border: '1px solid rgba(184, 134, 45, 0.25)',
+                      borderRadius: 11,
+                      padding: '8px 11px',
+                      fontSize: 12.2,
+                      color: '#6b4b12',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 2,
+                    }}
+                  >
+                    <div>
+                      <strong>
+                        Payout Month: {getChitPayoutMonthLabel(chit)} (M{chit.liftMonth})
+                      </strong>{' '}
+                      • <strong>{formatINR(getMonthPayout(chit, chit.liftMonth))}</strong>
+                    </div>
+                    <div style={{ fontSize: 11.5, opacity: 0.9 }}>
+                      {chit.payoutDisbursed
+                        ? `Paid Out${chit.payoutDate ? ` on ${chit.payoutDate}` : ''}${
+                            chit.payoutMode ? ` (${chit.payoutMode})` : ''
+                          }`
+                        : 'Lift recorded — Payout not disbursed yet'}
+                      {chit.suretyNote ? ` • ${chit.suretyNote}` : ''}
+                    </div>
+                  </div>
                 )}
 
                 {/* Toggle All 20 Months Grid */}
@@ -873,7 +921,12 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   const val = e.target.value;
                   setLiftMonthVal(val);
                   if (val) {
-                    setGrossPayoutStr(String(getMonthPayout(liftChit, Number(val))));
+                    const mNum = Number(val);
+                    setGrossPayoutStr(String(getMonthPayout(liftChit, mNum)));
+                    const calYM = getCalendarYearMonth(liftChit.startMonth, mNum);
+                    setPayoutMonth(calYM);
+                    const dayPart = payoutDate.slice(8, 10) || '15';
+                    setPayoutDate(`${calYM}-${dayPart}`);
                   }
                 }}
               >
@@ -998,18 +1051,40 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 </label>
 
                 {payoutDisbursed && (
-                  <div className="field-row-2">
-                    <div className="field-group">
-                      <label className="field-label">Paid Out Date</label>
-                      <input
-                        type="date"
-                        className="field-input"
-                        value={payoutDate}
-                        onChange={(e) => setPayoutDate(e.target.value)}
-                      />
+                  <div className="list-stack" style={{ gap: 10 }}>
+                    <div className="field-row-2">
+                      <div className="field-group">
+                        <label className="field-label">Payout Month</label>
+                        <input
+                          type="month"
+                          className="field-input"
+                          value={payoutMonth}
+                          onChange={(e) => {
+                            const ym = e.target.value;
+                            setPayoutMonth(ym);
+                            if (ym) {
+                              const dayPart = payoutDate.slice(8, 10) || '15';
+                              setPayoutDate(`${ym}-${dayPart}`);
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label className="field-label">Exact Paid Date</label>
+                        <input
+                          type="date"
+                          className="field-input"
+                          value={payoutDate}
+                          onChange={(e) => {
+                            const d = e.target.value;
+                            setPayoutDate(d);
+                            if (d.length >= 7) setPayoutMonth(d.slice(0, 7));
+                          }}
+                        />
+                      </div>
                     </div>
                     <div className="field-group">
-                      <label className="field-label">Mode</label>
+                      <label className="field-label">Payout Mode</label>
                       <select
                         className="field-select"
                         value={payoutMode}

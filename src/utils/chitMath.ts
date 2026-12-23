@@ -122,12 +122,32 @@ export function getChitMonthState(chit: PersonChit, month: number): ChitMonthSta
   return { due, paid, remaining, status, isPostLiftRate };
 }
 
+export function getCalendarYearMonth(startMonth: string, monthIndex: number): string {
+  const [yStr, mStr] = startMonth.split('-');
+  const year = Number(yStr) || new Date().getFullYear();
+  const startM = (Number(mStr) || 1) - 1;
+  const d = new Date(year, startM + (monthIndex - 1), 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
 export function getCalendarMonthLabel(startMonth: string, monthIndex: number): string {
   const [yStr, mStr] = startMonth.split('-');
   const year = Number(yStr) || new Date().getFullYear();
   const startM = (Number(mStr) || 1) - 1;
   const d = new Date(year, startM + (monthIndex - 1), 1);
   return d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+}
+
+export function getChitPayoutMonthLabel(
+  chit: Pick<PersonChit, 'startMonth' | 'liftMonth' | 'payoutDisbursed' | 'payoutDate'>
+): string | null {
+  if (chit.payoutDate && /^\d{4}-\d{2}/.test(chit.payoutDate)) {
+    return getCalendarMonthLabel(chit.payoutDate.slice(0, 7), 1);
+  }
+  if (chit.liftMonth != null) {
+    return getCalendarMonthLabel(chit.startMonth, chit.liftMonth);
+  }
+  return null;
 }
 
 export function getEndMonthLabel(startMonth: string, durationMonths: number): string {

@@ -3,6 +3,7 @@ import {
   getChitDisplayName,
   getChitDueForMonth,
   getChitPaidForMonth,
+  getChitPayoutMonthLabel,
   getMonthPayout,
 } from './chitMath';
 
@@ -473,6 +474,7 @@ export function exportAllChitsCsv(data: AppData): void {
     'Start Month',
     'Current Month',
     'Lift Month',
+    'Payout Month',
     'Payout',
     ...Array.from({ length: maxMonths }, (_, i) => `M${i + 1}`),
     'Total Paid',
@@ -489,6 +491,7 @@ export function exportAllChitsCsv(data: AppData): void {
       totalPaid += paid;
       return `${paid}/${due}`;
     });
+    const payoutMo = chit.payoutDisbursed ? getChitPayoutMonthLabel(chit) ?? '-' : '-';
     return [
       `"${(m?.name ?? 'Unknown').replace(/"/g, '""')}"`,
       m?.phone ?? '',
@@ -497,6 +500,7 @@ export function exportAllChitsCsv(data: AppData): void {
       chit.startMonth,
       chit.currentMonth,
       chit.liftMonth ?? '-',
+      `"${payoutMo}"`,
       chit.liftMonth ? getMonthPayout(chit, chit.liftMonth) : '-',
       ...monthCells,
       totalPaid,
