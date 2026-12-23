@@ -77,7 +77,6 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
 
   // Edit Chit Modal
   const [editChitId, setEditChitId] = useState<string | null>(null);
-  const [ecLedgerNo, setEcLedgerNo] = useState('');
   const [ecLabel, setEcLabel] = useState('');
   const [ecValue, setEcValue] = useState('');
   const [ecDuration, setEcDuration] = useState('');
@@ -138,7 +137,6 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
 
   const openEditChit = (c: PersonChit) => {
     setEditChitId(c.id);
-    setEcLedgerNo(c.ledgerNo ?? '');
     setEcLabel(c.label ?? '');
     setEcValue(String(c.chitValue));
     setEcDuration(String(c.durationMonths));
@@ -159,7 +157,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     const cur = Math.max(1, Math.min(dur, Number(ecCurrentMonth) || editingChit.currentMonth));
     onUpdateChit({
       ...editingChit,
-      ledgerNo: ecLedgerNo.trim() || undefined,
+      ledgerNo: undefined,
       label: ecLabel.trim() || undefined,
       chitValue: Math.max(1, Math.round(Number(ecValue) || editingChit.chitValue)),
       durationMonths: dur,
@@ -418,7 +416,6 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <p className="row-title" style={{ fontSize: 16 }}>
-                      {chit.ledgerNo && <span className="badge badge-upcoming">{chit.ledgerNo}</span>}
                       {getChitDisplayName(chit)}
                       {chit.status === 'completed' && (
                         <span className="badge badge-paid">Settled</span>
@@ -735,25 +732,14 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       >
         {editingChit && (
           <form onSubmit={handleSaveEditChit} className="list-stack" style={{ gap: 11 }}>
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label">Ledger # (Opt.)</label>
-                <input
-                  className="field-input"
-                  value={ecLedgerNo}
-                  onChange={(e) => setEcLedgerNo(e.target.value)}
-                  placeholder="#38"
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label">Label (Opt.)</label>
-                <input
-                  className="field-input"
-                  value={ecLabel}
-                  onChange={(e) => setEcLabel(e.target.value)}
-                  placeholder="2nd Chit"
-                />
-              </div>
+            <div className="field-group">
+              <label className="field-label">Label (Opt.)</label>
+              <input
+                className="field-input"
+                value={ecLabel}
+                onChange={(e) => setEcLabel(e.target.value)}
+                placeholder="e.g., 2nd Chit"
+              />
             </div>
             <div className="field-row-2">
               <div className="field-group">

@@ -19,7 +19,6 @@ import {
   getChitDisplayName,
   getChitLifetimeSummary,
   getChitMonthState,
-  parseLedgerNumber,
 } from '../utils/chitMath';
 import { getLoanLiveSummary } from '../utils/interestMath';
 import { exportAllChitsCsv } from '../utils/storage';
@@ -110,15 +109,16 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
     );
   });
 
-  // Flat "All Chits" list sorted by Ledger #
+  // Flat "All Chits" list sorted by start date (newest first) then person name
   const sortedChits = useMemo(() => {
     return [...data.chits].sort((a, b) => {
-      const na = parseLedgerNumber(a.ledgerNo);
-      const nb = parseLedgerNumber(b.ledgerNo);
-      if (na !== nb) return na - nb;
-      return a.startMonth.localeCompare(b.startMonth);
+      const dateCmp = b.startMonth.localeCompare(a.startMonth);
+      if (dateCmp !== 0) return dateCmp;
+      const na = memberMap.get(a.memberId)?.name ?? '';
+      const nb = memberMap.get(b.memberId)?.name ?? '';
+      return na.localeCompare(nb);
     });
-  }, [data.chits]);
+  }, [data.chits, memberMap]);
 
   const filteredChits = sortedChits.filter((c) => {
     if (chitFilter === 'paid_out' && !(c.status === 'active' && c.payoutDisbursed)) return false;
@@ -128,12 +128,9 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
     const q = query.trim().toLowerCase();
     if (!q) return true;
     const mem = memberMap.get(c.memberId);
-    const qDigits = q.replace('#', '');
     return (
       (mem?.name.toLowerCase().includes(q) ?? false) ||
       (mem?.phone.includes(q) ?? false) ||
-      (c.ledgerNo?.toLowerCase().includes(q) ?? false) ||
-      (c.ledgerNo?.replace('#', '') === qDigits) ||
       getChitDisplayName(c).toLowerCase().includes(q) ||
       c.startMonth.includes(q)
     );
@@ -211,7 +208,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search name, phone, or #38..."
+            placeholder="Search name or phone..."
           />
         </div>
         <button
@@ -355,7 +352,6 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                             key={c.id}
                             className={`badge ${c.payoutDisbursed ? 'badge-gold' : 'badge-brand'} num`}
                           >
-                            {c.ledgerNo ? `${c.ledgerNo} ` : ''}
                             {formatCompactINR(c.chitValue)} • {c.startMonth}
                             {c.payoutDisbursed ? ' ✓' : ''}
                           </span>
@@ -371,7 +367,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         </>
       )}
 
-      {/* VIEW 2: ALL CHITS FLAT LIST BY LEDGER # */}
+      {/* VIEW 2: ALL CHITS FLAT LIST */}
       {viewMode === 'all_chits' && (
         <>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -414,7 +410,6 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                   >
                     <div className="row-main">
                       <p className="row-title">
-                        {c.ledgerNo && <span className="badge badge-upcoming">{c.ledgerNo}</span>}
                         <span>{mem?.name ?? 'Unknown'}</span>
                         <span className="badge badge-brand num">{formatCompactINR(c.chitValue)}</span>
                       </p>

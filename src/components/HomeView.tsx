@@ -331,7 +331,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="row-main">
                     <p className="row-title" style={{ fontSize: 14 }}>
                       {item.memberName}
-                      {item.ledgerNo && <span className="badge badge-upcoming">{item.ledgerNo}</span>}
                     </p>
                     <p className="row-meta num">
                       {item.chitName} • Est. {formatINR(item.estimatedPayout)}
