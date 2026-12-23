@@ -333,7 +333,7 @@ export const App: React.FC = () => {
             onShowToast={showToast}
           />
         ) : activeTab === 'charts' ? (
-          <ChartsView />
+          <ChartsView onShowToast={showToast} />
         ) : (
           <SettingsView
             data={data}

@@ -22,6 +22,7 @@ import {
 } from '../utils/chitMath';
 import { exportGroupCsv } from '../utils/storage';
 import {
+  composeChitPlanExplanationMessage,
   composeCombinedMemberReminderMessage,
   composeLiftMessage,
   composeReminderMessage,
@@ -672,6 +673,14 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
               </tbody>
             </table>
           </div>
+          <button
+            type="button"
+            className="btn btn-whatsapp btn-full"
+            onClick={() => openWhatsApp('', composeChitPlanExplanationMessage(group))}
+          >
+            <MessageCircle size={16} />
+            Share Plan & Process on WhatsApp
+          </button>
           <button
             type="button"
             className="btn btn-outline btn-full"

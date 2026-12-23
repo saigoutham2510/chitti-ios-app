@@ -1,8 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Calculator } from 'lucide-react';
+import { Calculator, Copy, Info, MessageCircle } from 'lucide-react';
 import { PRESET_PLANS, formatINR, getMonthPayout, simulateLift } from '../utils/chitMath';
+import { composeChitPlanExplanationMessage, openWhatsApp } from '../utils/whatsapp';
 
-export const ChartsView: React.FC = () => {
+interface ChartsViewProps {
+  onShowToast?: (msg: string) => void;
+}
+
+export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
   const [selectedKey, setSelectedKey] = useState<'1L' | '2L' | '5L' | '10L' | 'custom'>('1L');
   const [customValue, setCustomValue] = useState(300000);
   const [customDuration, setCustomDuration] = useState(20);
@@ -32,14 +37,34 @@ export const ChartsView: React.FC = () => {
   const safeSimMonth = Math.min(simMonth, plan.durationMonths);
   const sim = useMemo(() => simulateLift(plan, safeSimMonth), [plan, safeSimMonth]);
 
+  const lastMonthPayout = getMonthPayout(plan, plan.durationMonths);
+  const lastMonthNetGain = lastMonthPayout - plan.baseInstallment * plan.durationMonths;
+  const postLiftMonthly = plan.baseInstallment + plan.postLiftExtra;
+  const sampleLiftMonth = Math.min(4, Math.max(1, plan.durationMonths - 1));
+
+  const handleSharePlanWhatsApp = () => {
+    const msg = composeChitPlanExplanationMessage(plan);
+    openWhatsApp('', msg);
+  };
+
+  const handleCopyPlan = async () => {
+    const msg = composeChitPlanExplanationMessage(plan);
+    try {
+      await navigator.clipboard.writeText(msg);
+      onShowToast?.(`${plan.label} details copied!`);
+    } catch {
+      onShowToast?.('Could not copy automatically — tap Share on WhatsApp.');
+    }
+  };
+
   return (
     <div className="list-stack" style={{ gap: 14 }}>
       <div>
         <h1 className="section-title" style={{ fontSize: 19, marginBottom: 4 }}>
-          Payout Charts & Calculator
+          Payout Charts & Process
         </h1>
         <p className="helper-text">
-          Exact schedules from your Chitti sheet — tap any month to simulate total payment vs payout.
+          Select any chit amount to view the full process, simulate lifts, or share complete details on WhatsApp in 1 click.
         </p>
       </div>
 
@@ -62,6 +87,47 @@ export const ChartsView: React.FC = () => {
         >
           Custom
         </button>
+      </div>
+
+      {/* 1-Click Share Full Plan & Process on WhatsApp */}
+      <div
+        className="card"
+        style={{
+          background: 'var(--whatsapp-bg)',
+          borderColor: 'rgba(27, 143, 72, 0.22)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10,
+        }}
+      >
+        <div>
+          <p className="row-title" style={{ color: 'var(--whatsapp)', fontSize: 14.5 }}>
+            Share {formatINR(plan.chitValue)} Chit Plan & Full Process
+          </p>
+          <p className="helper-text" style={{ color: '#24663c' }}>
+            Sends complete rules, step-by-step process, post-lift payment example, and full {plan.durationMonths}-month payout chart in one WhatsApp message.
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ flex: 1, background: 'var(--whatsapp)', minHeight: 40 }}
+            onClick={handleSharePlanWhatsApp}
+          >
+            <MessageCircle size={16} />
+            Share on WhatsApp
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            style={{ background: '#fff', minHeight: 40 }}
+            onClick={handleCopyPlan}
+          >
+            <Copy size={15} />
+            Copy
+          </button>
+        </div>
       </div>
 
       {selectedKey === 'custom' && (
@@ -142,11 +208,94 @@ export const ChartsView: React.FC = () => {
         </div>
       )}
 
+      {/* Detailed Step-by-Step Process Card for Selected Amount */}
+      <section className="card list-stack" style={{ gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Info size={17} color="var(--brand-primary)" />
+          <h2 className="section-title" style={{ fontSize: 15 }}>
+            How the {formatINR(plan.chitValue)} Chit Works
+          </h2>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, 1fr)',
+            gap: 8,
+            background: 'var(--bg-subtle)',
+            borderRadius: 12,
+            padding: '10px 12px',
+          }}
+        >
+          <div>
+            <p className="kpi-label">Before Lift</p>
+            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14 }}>
+              {formatINR(plan.baseInstallment)} / mo
+            </p>
+          </div>
+          <div>
+            <p className="kpi-label">After Lift (Next Mo)</p>
+            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14, color: 'var(--brand-primary)' }}>
+              {formatINR(postLiftMonthly)} / mo (+{formatINR(plan.postLiftExtra)})
+            </p>
+          </div>
+          <div>
+            <p className="kpi-label">Month 1 Payout</p>
+            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14 }}>
+              {formatINR(getMonthPayout(plan, 1))}
+            </p>
+          </div>
+          <div>
+            <p className="kpi-label">Month {plan.durationMonths} Payout</p>
+            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14, color: 'var(--status-paid)' }}>
+              {formatINR(lastMonthPayout)}
+            </p>
+          </div>
+        </div>
+
+        <ol
+          style={{
+            margin: 0,
+            paddingLeft: 18,
+            fontSize: 13,
+            color: 'var(--ink-secondary)',
+            display: 'grid',
+            gap: 7,
+          }}
+        >
+          <li>
+            <strong>Monthly Payment:</strong> Every member pays{' '}
+            <strong className="num">{formatINR(plan.baseInstallment)}</strong> every month for{' '}
+            <strong className="num">{plan.durationMonths} months</strong>.
+          </li>
+          <li>
+            <strong>Fixed Monthly Payout:</strong> One member lifts the chit each month at the fixed chart amount. Payout rises by{' '}
+            <strong className="num">+{formatINR(plan.monthlyIncrement)}</strong> every month.
+          </li>
+          <li>
+            <strong>Post-Lift Rule:</strong> If you lift in Month {sampleLiftMonth}, you receive{' '}
+            <strong className="num">{formatINR(getMonthPayout(plan, sampleLiftMonth))}</strong>, pay{' '}
+            <strong className="num">{formatINR(plan.baseInstallment)}</strong> in Month {sampleLiftMonth}, and pay{' '}
+            <strong className="num">{formatINR(postLiftMonthly)}/mo</strong> from Month {sampleLiftMonth + 1} to Month {plan.durationMonths}.
+          </li>
+          <li>
+            <strong>Savings Benefit:</strong> Waiting until Month {plan.durationMonths} means you pay{' '}
+            <strong className="num">{formatINR(plan.baseInstallment * plan.durationMonths)}</strong> total and receive{' '}
+            <strong className="num">{formatINR(lastMonthPayout)}</strong> (
+            <strong className="num" style={{ color: 'var(--status-paid)' }}>
+              {lastMonthNetGain >= 0 ? '+' : ''}
+              {formatINR(lastMonthNetGain)}
+            </strong>{' '}
+            net gain).
+          </li>
+        </ol>
+      </section>
+
       {/* Interactive Lift Simulator */}
       <div className="hero-card" style={{ padding: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <span className="hero-eyebrow" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <Calculator size={13} /> If a member lifts in Month {safeSimMonth}
+            <Calculator size={13} /> If lifted in Month {safeSimMonth}
           </span>
           <span className="badge" style={{ background: 'rgba(255,255,255,0.16)', color: '#fff' }}>
             {plan.label}
