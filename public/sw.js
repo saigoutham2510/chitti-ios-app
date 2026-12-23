@@ -1,5 +1,5 @@
-const CACHE_NAME = 'chitti-pwa-v1';
-const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png'];
+const CACHE_NAME = 'chitti-pwa-v2';
+const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest?v=2', './icons/icon-180.png?v=2', './icons/icon-192.png?v=2'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
