@@ -1,15 +1,19 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  BarChart3,
   Calendar,
   Check,
+  CheckCheck,
   CheckCircle2,
   Download,
+  Flag,
   MessageCircle,
   Percent,
   Plus,
   RefreshCw,
+  Search,
   ShieldAlert,
   Sparkles,
   Users,
@@ -19,12 +23,17 @@ import {
   formatCompactINR,
   formatINR,
   getChitLifetimeSummary,
+  getCurrentYearMonth,
+  getFinishingSoonChits,
+  getMonthlyCashFlowReport,
   getOutOfSyncChitsCount,
   getOwnerDashboard,
   getUpcomingPayouts,
 } from '../utils/chitMath';
 import { getInterestPortfolio } from '../utils/interestMath';
 import { composeCombinedMemberReminderMessage, openWhatsApp } from '../utils/whatsapp';
+import { ReminderQueueSheet } from './ReminderQueueSheet';
+import { MonthlyReportSheet } from './MonthlyReportSheet';
 
 interface HomeViewProps {
   data: AppData;
@@ -34,9 +43,12 @@ interface HomeViewProps {
   onOpenInterest: () => void;
   onQuickCollect: (chitId: string, month: number) => void;
   onQuickPayFull: (chitId: string, month: number) => void;
+  onQuickPayAllForPerson: (memberId: string) => void;
+  onMarkChitSettled: (chitId: string) => void;
   onSyncAllMonths: () => void;
   onQuickBackup: () => void;
   onClearSampleData: () => void;
+  onShowToast: (msg: string) => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -47,14 +59,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenInterest,
   onQuickCollect,
   onQuickPayFull,
+  onQuickPayAllForPerson,
+  onMarkChitSettled,
   onSyncAllMonths,
   onQuickBackup,
   onClearSampleData,
+  onShowToast,
 }) => {
-  const metrics = getOwnerDashboard(data);
-  const interest = getInterestPortfolio(data.loans);
-  const payouts = getUpcomingPayouts(data);
-  const outOfSyncCount = getOutOfSyncChitsCount(data.chits);
+  const [showAllPending, setShowAllPending] = useState(false);
+  const [pendingSearch, setPendingSearch] = useState('');
+  const [showAllFinishing, setShowAllFinishing] = useState(false);
+  const [showReminderQueue, setShowReminderQueue] = useState(false);
+  const [showMonthlyReport, setShowMonthlyReport] = useState(false);
+
+  const metrics = useMemo(() => getOwnerDashboard(data), [data]);
+  const interest = useMemo(() => getInterestPortfolio(data.loans), [data.loans]);
+  const payouts = useMemo(() => getUpcomingPayouts(data), [data]);
+  const finishingChits = useMemo(() => getFinishingSoonChits(data), [data]);
+  const outOfSyncCount = useMemo(() => getOutOfSyncChitsCount(data.chits), [data.chits]);
+  const currentMonthReport = useMemo(
+    () => getMonthlyCashFlowReport(data, getCurrentYearMonth()),
+    [data]
+  );
 
   const progressPct =
     metrics.currentMonthExpected > 0
@@ -69,6 +95,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
     !data.isSampleData && data.members.length > 0 && (backupAgeDays === null || backupAgeDays >= 7);
 
   const netCashThisMonth = metrics.currentMonthExpected - payouts.thisMonthTotal;
+
+  const filteredPending = useMemo(() => {
+    const q = pendingSearch.trim().toLowerCase();
+    if (!q) return metrics.pendingByPerson;
+    return metrics.pendingByPerson.filter(
+      (p) => p.memberName.toLowerCase().includes(q) || p.memberPhone.includes(q)
+    );
+  }, [metrics.pendingByPerson, pendingSearch]);
+
+  const visiblePending =
+    showAllPending || pendingSearch.trim().length > 0
+      ? filteredPending
+      : filteredPending.slice(0, 12);
+
+  const visibleFinishing = showAllFinishing ? finishingChits : finishingChits.slice(0, 4);
 
   return (
     <div className="list-stack" style={{ gap: 15 }}>
@@ -196,13 +237,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Cash-Flow Snapshot */}
       <section className="kpi-grid-2" aria-label="Cash flow overview">
-        <div className="kpi-tile">
+        <button
+          type="button"
+          className="kpi-tile"
+          style={{ textAlign: 'left' }}
+          onClick={() => setShowMonthlyReport(true)}
+        >
           <p className="kpi-label">Total Collected</p>
           <p className="kpi-value num">{formatCompactINR(metrics.allTimeCollected)}</p>
           <p className="kpi-sub num">
             Payouts Paid: {formatCompactINR(metrics.allTimeDisbursed)}
           </p>
-        </div>
+        </button>
         <div className="kpi-tile">
           <p className="kpi-label">Total Pending Due</p>
           <p
@@ -222,6 +268,50 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </p>
         </div>
       </section>
+
+      {/* Monthly Cash-Flow & Mode Breakdown Card */}
+      <button
+        type="button"
+        className="card card-interactive"
+        style={{
+          textAlign: 'left',
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+        onClick={() => setShowMonthlyReport(true)}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
+          <span
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              background: 'var(--brand-primary-soft)',
+              color: 'var(--brand-primary)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <BarChart3 size={18} />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <p className="row-title">
+              {currentMonthReport.label} Report & Cash/UPI Split
+            </p>
+            <p className="row-meta num">
+              UPI {formatCompactINR(currentMonthReport.inflowByMode.UPI)} • Cash{' '}
+              {formatCompactINR(currentMonthReport.inflowByMode.Cash)} • Bank{' '}
+              {formatCompactINR(currentMonthReport.inflowByMode.Bank)}
+            </p>
+          </div>
+        </div>
+        <ArrowRight size={16} color="var(--brand-primary)" style={{ flexShrink: 0 }} />
+      </button>
 
       {/* Money Interest Quick Summary */}
       <button
@@ -266,6 +356,63 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
         <ArrowRight size={16} color="var(--brand-primary)" style={{ flexShrink: 0 }} />
       </button>
+
+      {/* Finishing at Month 20 (1-Tap Mark Settled) */}
+      {finishingChits.length > 0 && (
+        <section>
+          <div className="section-header">
+            <h2 className="section-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Flag size={15} color="var(--brand-primary)" />
+              Finishing at Month 20 ({finishingChits.length})
+            </h2>
+            {finishingChits.length > 4 && (
+              <button
+                type="button"
+                className="section-action"
+                onClick={() => setShowAllFinishing((v) => !v)}
+              >
+                {showAllFinishing ? 'Show Less' : `Show All (${finishingChits.length})`}
+              </button>
+            )}
+          </div>
+
+          <div className="list-card">
+            {visibleFinishing.map((item) => (
+              <div key={item.chitId} className="list-row" style={{ padding: '11px 13px' }}>
+                <button
+                  type="button"
+                  className="row-main"
+                  style={{ textAlign: 'left' }}
+                  onClick={() => onOpenPerson(item.memberId)}
+                >
+                  <p className="row-title" style={{ fontSize: 14 }}>
+                    {item.memberName}
+                    <span className="badge badge-gold num">M20/20</span>
+                  </p>
+                  <p className="row-meta num">
+                    {item.chitName} • Ends {item.endLabel} •{' '}
+                    {item.isFullyPaid ? (
+                      <strong style={{ color: 'var(--status-paid)' }}>All 20 paid</strong>
+                    ) : (
+                      <strong style={{ color: 'var(--status-pending)' }}>
+                        {formatINR(item.remainingDue)} left
+                      </strong>
+                    )}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${item.isFullyPaid ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => onMarkChitSettled(item.chitId)}
+                >
+                  <CheckCircle2 size={14} />
+                  Settle
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Upcoming Payouts Calendar & Monthly Cash-Flow Check */}
       {payouts.items.length > 0 && (
@@ -354,18 +501,43 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
       )}
 
-      {/* Pending Dues — Strictly By Person (with 1-tap Quick-Pay ✓) */}
+      {/* Pending Dues — Strictly By Person (with 1-tap Pay All + Reminder Queue + Show All) */}
       <section>
-        <div className="section-header">
+        <div className="section-header" style={{ flexWrap: 'wrap', gap: 6 }}>
           <h2 className="section-title">
             Pending Dues ({metrics.pendingByPerson.length}{' '}
             {metrics.pendingByPerson.length === 1 ? 'person' : 'people'})
           </h2>
-          <button type="button" className="section-action" onClick={onOpenAddChit}>
-            <Plus size={15} />
-            Add Chit
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {metrics.pendingByPerson.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-whatsapp btn-sm"
+                style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+                onClick={() => setShowReminderQueue(true)}
+              >
+                <MessageCircle size={13} />
+                Remind Queue
+              </button>
+            )}
+            <button type="button" className="section-action" onClick={onOpenAddChit}>
+              <Plus size={15} />
+              Add
+            </button>
+          </div>
         </div>
+
+        {metrics.pendingByPerson.length > 8 && (
+          <div className="search-box" style={{ marginBottom: 8 }}>
+            <Search size={15} />
+            <input
+              type="search"
+              value={pendingSearch}
+              onChange={(e) => setPendingSearch(e.target.value)}
+              placeholder="Filter pending people..."
+            />
+          </div>
+        )}
 
         {metrics.pendingByPerson.length === 0 ? (
           <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -376,88 +548,122 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="list-card">
-            {metrics.pendingByPerson.slice(0, 15).map((entry) => (
-              <div key={entry.memberId} className="list-row">
-                <button
-                  type="button"
-                  className="row-main"
-                  style={{ textAlign: 'left' }}
-                  onClick={() => onOpenPerson(entry.memberId)}
-                >
-                  <p className="row-title">
-                    {entry.memberName}
-                    {entry.pendingChitsCount > 1 && (
-                      <span className="badge badge-brand">
-                        {entry.pendingChitsCount} chits
-                      </span>
-                    )}
-                    {entry.hasPastMonthOverdue && (
-                      <span className="badge badge-pending">
-                        <AlertCircle size={11} /> Overdue
-                      </span>
-                    )}
-                  </p>
-                  <p className="row-meta">
-                    {entry.pendingMonthsCount > 1
-                      ? `${entry.pendingMonthsCount} pending payments • Tap person`
-                      : `${entry.firstPending.chitName} • M${entry.firstPending.month} (${entry.firstPending.monthLabel})`}
-                  </p>
-                </button>
-                <div className="row-right">
-                  <span
-                    className="num"
-                    style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--status-pending)' }}
-                  >
-                    {formatINR(entry.totalDue)}
-                  </span>
-                  <div style={{ display: 'flex', gap: 5 }}>
+          <div className="list-stack" style={{ gap: 8 }}>
+            <div className="list-card">
+              {visiblePending.map((entry) => {
+                const isMulti = entry.pendingMonthsCount > 1;
+                return (
+                  <div key={entry.memberId} className="list-row">
                     <button
                       type="button"
-                      className="btn btn-whatsapp btn-sm"
-                      aria-label={`Remind ${entry.memberName}`}
-                      onClick={() => {
-                        const msg = composeCombinedMemberReminderMessage({
-                          memberName: entry.memberName,
-                          totalDue: entry.totalDue,
-                          organizerName: data.settings.organizerName,
-                        });
-                        openWhatsApp(entry.memberPhone, msg);
-                      }}
+                      className="row-main"
+                      style={{ textAlign: 'left' }}
+                      onClick={() => onOpenPerson(entry.memberId)}
                     >
-                      <MessageCircle size={14} />
+                      <p className="row-title">
+                        {entry.memberName}
+                        {entry.pendingChitsCount > 1 && (
+                          <span className="badge badge-brand">
+                            {entry.pendingChitsCount} chits
+                          </span>
+                        )}
+                        {entry.hasPastMonthOverdue && (
+                          <span className="badge badge-pending">
+                            <AlertCircle size={11} /> Overdue
+                          </span>
+                        )}
+                      </p>
+                      <p className="row-meta">
+                        {isMulti
+                          ? `${entry.pendingMonthsCount} pending payments • Tap person`
+                          : `${entry.firstPending.chitName} • M${entry.firstPending.month} (${entry.firstPending.monthLabel})`}
+                      </p>
                     </button>
-                    {entry.pendingMonthsCount === 1 && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{
-                          background: 'var(--status-paid-bg)',
-                          color: 'var(--status-paid)',
-                          padding: '0 9px',
-                        }}
-                        title="1-Tap Mark Paid in Full"
-                        aria-label={`Mark ${entry.memberName} paid in full`}
-                        onClick={() =>
-                          onQuickPayFull(entry.firstPending.chitId, entry.firstPending.month)
-                        }
+                    <div className="row-right">
+                      <span
+                        className="num"
+                        style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--status-pending)' }}
                       >
-                        <Check size={14} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() =>
-                        onQuickCollect(entry.firstPending.chitId, entry.firstPending.month)
-                      }
-                    >
-                      Collect
-                    </button>
+                        {formatINR(entry.totalDue)}
+                      </span>
+                      <div style={{ display: 'flex', gap: 5 }}>
+                        <button
+                          type="button"
+                          className="btn btn-whatsapp btn-sm"
+                          aria-label={`Remind ${entry.memberName}`}
+                          onClick={() => {
+                            const msg = composeCombinedMemberReminderMessage({
+                              memberName: entry.memberName,
+                              totalDue: entry.totalDue,
+                              organizerName: data.settings.organizerName,
+                            });
+                            openWhatsApp(entry.memberPhone, msg);
+                          }}
+                        >
+                          <MessageCircle size={14} />
+                        </button>
+                        {isMulti ? (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{
+                              background: 'var(--status-paid-bg)',
+                              color: 'var(--status-paid)',
+                              padding: '0 9px',
+                              fontWeight: 700,
+                            }}
+                            title={`1-Tap Pay All (${formatINR(entry.totalDue)})`}
+                            aria-label={`Mark all dues paid for ${entry.memberName}`}
+                            onClick={() => onQuickPayAllForPerson(entry.memberId)}
+                          >
+                            <CheckCheck size={14} />
+                            All
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{
+                              background: 'var(--status-paid-bg)',
+                              color: 'var(--status-paid)',
+                              padding: '0 9px',
+                            }}
+                            title="1-Tap Mark Paid in Full"
+                            aria-label={`Mark ${entry.memberName} paid in full`}
+                            onClick={() =>
+                              onQuickPayFull(entry.firstPending.chitId, entry.firstPending.month)
+                            }
+                          >
+                            <Check size={14} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() =>
+                            onQuickCollect(entry.firstPending.chitId, entry.firstPending.month)
+                          }
+                        >
+                          Collect
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-            ))}
+                );
+              })}
+            </div>
+
+            {filteredPending.length > 12 && !pendingSearch.trim() && (
+              <button
+                type="button"
+                className="btn btn-outline btn-full btn-sm"
+                onClick={() => setShowAllPending((v) => !v)}
+              >
+                {showAllPending
+                  ? 'Show Fewer Pending'
+                  : `Show All ${filteredPending.length} Pending People`}
+              </button>
+            )}
           </div>
         )}
       </section>
@@ -518,6 +724,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Guided WhatsApp Reminder Queue Sheet */}
+      <ReminderQueueSheet
+        open={showReminderQueue}
+        pendingPeople={metrics.pendingByPerson}
+        organizerName={data.settings.organizerName}
+        onClose={() => setShowReminderQueue(false)}
+        onShowToast={onShowToast}
+      />
+
+      {/* Monthly Cash-Flow & Mode Breakdown Sheet */}
+      <MonthlyReportSheet
+        open={showMonthlyReport}
+        data={data}
+        onClose={() => setShowMonthlyReport(false)}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 };

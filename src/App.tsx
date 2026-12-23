@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import {
   Calculator,
   Home,
+  MessageCircle,
   Percent,
   Plus,
+  RotateCcw,
   Settings,
   Users,
 } from 'lucide-react';
@@ -24,6 +26,7 @@ import {
   todayISO,
 } from './utils/chitMath';
 import { createEmptyData, exportJsonBackup, loadAppData, saveAppData } from './utils/storage';
+import { composeSimpleReceiptMessage, openWhatsApp } from './utils/whatsapp';
 import { HomeView } from './components/HomeView';
 import { PeopleView } from './components/PeopleView';
 import { PersonDetailView } from './components/PersonDetailView';
@@ -38,6 +41,14 @@ import { decodeImportFromHash } from './utils/importLink';
 import appIcon from './assets/app-icon.png';
 
 type MainTab = 'home' | 'people' | 'interest' | 'charts' | 'settings';
+
+interface ToastState {
+  id: number;
+  message: string;
+  durationMs: number;
+  undoAction?: () => void;
+  receiptAction?: () => void;
+}
 
 export const App: React.FC = () => {
   const [data, setData] = useState<AppData>(() => loadAppData());
@@ -57,13 +68,29 @@ export const App: React.FC = () => {
   // Local PIN lock state
   const [unlocked, setUnlocked] = useState<boolean>(() => !loadAppData().settings.passcodeEnabled);
 
-  // Toast feedback
-  const [toast, setToast] = useState<string | null>(null);
-  const showToast = (msg: string) => setToast(msg);
+  // Interactive Toast feedback (supports 5-second Undo & 1-tap WhatsApp Receipt)
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  const showToast = (
+    message: string,
+    options?: {
+      durationMs?: number;
+      undoAction?: () => void;
+      receiptAction?: () => void;
+    }
+  ) => {
+    setToast({
+      id: Date.now(),
+      message,
+      durationMs: options?.durationMs ?? (options?.undoAction || options?.receiptAction ? 5500 : 2600),
+      undoAction: options?.undoAction,
+      receiptAction: options?.receiptAction,
+    });
+  };
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2600);
+    const t = setTimeout(() => setToast(null), toast.durationMs);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -100,6 +127,24 @@ export const App: React.FC = () => {
     setData((prev) => updater(prev));
   };
 
+  const removePaymentBatch = (added: Array<{ chitId: string; month: number; entryId: string }>) => {
+    const idSet = new Set(added.map((a) => a.entryId));
+    updateData((prev) => ({
+      ...prev,
+      chits: prev.chits.map((c) => {
+        const touchesChit = added.some((a) => a.chitId === c.id);
+        if (!touchesChit) return c;
+        const nextPayments: Record<number, PaymentEntry[]> = { ...c.payments };
+        for (const a of added) {
+          if (a.chitId !== c.id) continue;
+          const existing = nextPayments[a.month] ?? [];
+          nextPayments[a.month] = existing.filter((e) => !idSet.has(e.id));
+        }
+        return { ...c, payments: nextPayments };
+      }),
+    }));
+  };
+
   const handleCreateChits = (createdChits: PersonChit[], newMember?: Member) => {
     updateData((prev) => ({
       ...prev,
@@ -120,6 +165,24 @@ export const App: React.FC = () => {
       ...prev,
       chits: prev.chits.map((c) => (c.id === updated.id ? updated : c)),
     }));
+  };
+
+  const handleMarkChitSettled = (chitId: string) => {
+    const target = data.chits.find((c) => c.id === chitId);
+    if (!target || target.status === 'completed') return;
+    updateData((prev) => ({
+      ...prev,
+      chits: prev.chits.map((c) => (c.id === chitId ? { ...c, status: 'completed' } : c)),
+    }));
+    showToast('Marked chit settled ✓', {
+      undoAction: () => {
+        updateData((prev) => ({
+          ...prev,
+          chits: prev.chits.map((c) => (c.id === chitId ? { ...c, status: 'active' } : c)),
+        }));
+        showToast('Reopened chit');
+      },
+    });
   };
 
   const handleDeleteChit = (chitId: string) => {
@@ -187,7 +250,91 @@ export const App: React.FC = () => {
     showToast('Interest entry deleted');
   };
 
-  const handleAddPayment = (chitId: string, month: number, entry: PaymentEntry) => {
+  const handleAddMultiMonthPayment = (
+    chitId: string,
+    splits: Array<{ month: number; amount: number }>,
+    meta: { date: string; mode: PaymentMode; note?: string }
+  ) => {
+    if (splits.length === 0) return;
+    const target = data.chits.find((c) => c.id === chitId);
+    const member = target ? data.members.find((m) => m.id === target.memberId) : null;
+
+    const added: Array<{ chitId: string; month: number; entryId: string }> = [];
+    const entriesByMonth = new Map<number, PaymentEntry>();
+    let totalAmount = 0;
+
+    for (const s of splits) {
+      if (s.amount <= 0) continue;
+      const entryId = generateId('pay');
+      totalAmount += s.amount;
+      added.push({ chitId, month: s.month, entryId });
+      entriesByMonth.set(s.month, {
+        id: entryId,
+        amount: Math.round(s.amount),
+        date: meta.date,
+        mode: meta.mode,
+        note:
+          meta.note ||
+          (splits.length > 1 ? `Multi-month payment (${splits.length} mos)` : undefined),
+      });
+    }
+
+    if (added.length === 0) return;
+
+    updateData((prev) => ({
+      ...prev,
+      chits: prev.chits.map((c) => {
+        if (c.id !== chitId) return c;
+        const nextPayments = { ...c.payments };
+        for (const [m, entry] of entriesByMonth.entries()) {
+          const existing = nextPayments[m] ?? [];
+          nextPayments[m] = [...existing, entry];
+        }
+        return { ...c, payments: nextPayments };
+      }),
+    }));
+
+    showToast(
+      splits.length > 1
+        ? `Recorded ${formatINR(totalAmount)} across ${splits.length} months ✓`
+        : `Recorded ${formatINR(totalAmount)} ✓`,
+      {
+        undoAction: () => {
+          removePaymentBatch(added);
+          showToast('Payment undone');
+        },
+        receiptAction: member
+          ? () => {
+              const msg = composeSimpleReceiptMessage({
+                memberName: member.name,
+                amount: totalAmount,
+                mode: meta.mode,
+                date: meta.date,
+              });
+              openWhatsApp(member.phone, msg);
+            }
+          : undefined,
+      }
+    );
+  };
+
+  const handleQuickPayFull = (chitId: string, month: number) => {
+    const target = data.chits.find((c) => c.id === chitId);
+    if (!target) return;
+    const st = getChitMonthState(target, month);
+    if (st.remaining <= 0) return;
+
+    const member = data.members.find((m) => m.id === target.memberId);
+    const entryId = generateId('pay');
+    const payDate = todayISO();
+    const entry: PaymentEntry = {
+      id: entryId,
+      amount: st.remaining,
+      date: payDate,
+      mode: 'UPI',
+      note: 'Quick Paid',
+    };
+
     updateData((prev) => ({
       ...prev,
       chits: prev.chits.map((c) => {
@@ -202,24 +349,89 @@ export const App: React.FC = () => {
         };
       }),
     }));
-    showToast('Payment recorded');
+
+    showToast(`Paid ${formatINR(st.remaining)} ✓`, {
+      undoAction: () => {
+        removePaymentBatch([{ chitId, month, entryId }]);
+        showToast('Payment undone');
+      },
+      receiptAction: member
+        ? () => {
+            const msg = composeSimpleReceiptMessage({
+              memberName: member.name,
+              amount: st.remaining,
+              mode: 'UPI',
+              date: payDate,
+            });
+            openWhatsApp(member.phone, msg);
+          }
+        : undefined,
+    });
   };
 
-  const handleQuickPayFull = (chitId: string, month: number) => {
-    const target = data.chits.find((c) => c.id === chitId);
-    if (!target) return;
-    const st = getChitMonthState(target, month);
-    if (st.remaining <= 0) return;
+  const handleQuickPayAllForPerson = (memberId: string) => {
+    const member = data.members.find((m) => m.id === memberId);
+    const payDate = todayISO();
+    const added: Array<{ chitId: string; month: number; entryId: string }> = [];
+    const additionsByChit = new Map<string, Map<number, PaymentEntry>>();
+    let totalPaidNow = 0;
 
-    const entry: PaymentEntry = {
-      id: generateId('pay'),
-      amount: st.remaining,
-      date: todayISO(),
-      mode: 'UPI',
-      note: 'Quick Paid',
-    };
-    handleAddPayment(chitId, month, entry);
-    showToast(`Marked ${formatINR(st.remaining)} Paid ✓`);
+    for (const c of data.chits) {
+      if (c.memberId !== memberId || c.status !== 'active') continue;
+      for (let m = 1; m <= c.currentMonth; m++) {
+        const st = getChitMonthState(c, m);
+        if (st.remaining > 0) {
+          const entryId = generateId('pay');
+          totalPaidNow += st.remaining;
+          added.push({ chitId: c.id, month: m, entryId });
+          if (!additionsByChit.has(c.id)) additionsByChit.set(c.id, new Map());
+          additionsByChit.get(c.id)!.set(m, {
+            id: entryId,
+            amount: st.remaining,
+            date: payDate,
+            mode: 'UPI',
+            note: 'Quick Paid All',
+          });
+        }
+      }
+    }
+
+    if (added.length === 0) {
+      showToast('No pending dues for this person.');
+      return;
+    }
+
+    updateData((prev) => ({
+      ...prev,
+      chits: prev.chits.map((c) => {
+        const monthMap = additionsByChit.get(c.id);
+        if (!monthMap) return c;
+        const nextPayments = { ...c.payments };
+        for (const [m, entry] of monthMap.entries()) {
+          const existing = nextPayments[m] ?? [];
+          nextPayments[m] = [...existing, entry];
+        }
+        return { ...c, payments: nextPayments };
+      }),
+    }));
+
+    showToast(`Paid all ${formatINR(totalPaidNow)} ✓`, {
+      undoAction: () => {
+        removePaymentBatch(added);
+        showToast('Undid Pay All');
+      },
+      receiptAction: member
+        ? () => {
+            const msg = composeSimpleReceiptMessage({
+              memberName: member.name,
+              amount: totalPaidNow,
+              mode: 'UPI',
+              date: payDate,
+            });
+            openWhatsApp(member.phone, msg);
+          }
+        : undefined,
+    });
   };
 
   const handleSettlePersonDuesFromPayout = (
@@ -339,8 +551,35 @@ export const App: React.FC = () => {
   return (
     <div className="app-shell">
       {toast && (
-        <div className="toast" role="status" aria-live="polite">
-          {toast}
+        <div key={toast.id} className="toast" role="status" aria-live="polite">
+          <span>{toast.message}</span>
+          {toast.receiptAction && (
+            <button
+              type="button"
+              className="toast-btn toast-btn-wa"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+              onClick={() => {
+                toast.receiptAction?.();
+                setToast(null);
+              }}
+            >
+              <MessageCircle size={12} />
+              Receipt
+            </button>
+          )}
+          {toast.undoAction && (
+            <button
+              type="button"
+              className="toast-btn"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+              onClick={() => {
+                toast.undoAction?.();
+              }}
+            >
+              <RotateCcw size={12} />
+              Undo
+            </button>
+          )}
         </div>
       )}
 
@@ -392,6 +631,7 @@ export const App: React.FC = () => {
             onDeleteChit={handleDeleteChit}
             onOpenCollect={(chitId, month) => setCollectTarget({ chitId, month })}
             onQuickPayFull={handleQuickPayFull}
+            onQuickPayAllForPerson={handleQuickPayAllForPerson}
             onSettlePersonDuesFromPayout={handleSettlePersonDuesFromPayout}
             onOpenInterestTab={() => {
               setSelectedPersonId(null);
@@ -411,9 +651,12 @@ export const App: React.FC = () => {
             onOpenInterest={() => setActiveTab('interest')}
             onQuickCollect={(chitId, month) => setCollectTarget({ chitId, month })}
             onQuickPayFull={handleQuickPayFull}
+            onQuickPayAllForPerson={handleQuickPayAllForPerson}
+            onMarkChitSettled={handleMarkChitSettled}
             onSyncAllMonths={handleSyncAllMonths}
             onQuickBackup={handleQuickBackup}
             onClearSampleData={handleClearSampleData}
+            onShowToast={showToast}
           />
         ) : activeTab === 'people' ? (
           <PeopleView
@@ -496,7 +739,7 @@ export const App: React.FC = () => {
         month={collectTarget?.month ?? 1}
         organizerName={data.settings.organizerName}
         onClose={() => setCollectTarget(null)}
-        onAddPayment={handleAddPayment}
+        onAddMultiMonthPayment={handleAddMultiMonthPayment}
         onDeletePayment={handleDeletePayment}
       />
 

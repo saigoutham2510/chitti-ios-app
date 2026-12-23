@@ -1,16 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { Check, MessageCircle, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, Layers, MessageCircle, Trash2 } from 'lucide-react';
 import type { Member, PaymentEntry, PaymentMode, PersonChit } from '../types';
 import {
+  computeMultiMonthSplit,
   formatINR,
-  generateId,
   getCalendarMonthLabel,
   getChitDisplayName,
   getChitMonthState,
   getChitPaymentsForMonth,
   todayISO,
 } from '../utils/chitMath';
-import { composeReceiptMessage, openWhatsApp } from '../utils/whatsapp';
+import { composeSimpleReceiptMessage, openWhatsApp } from '../utils/whatsapp';
 import { BottomSheet } from './BottomSheet';
 
 interface PaymentSheetProps {
@@ -20,7 +20,11 @@ interface PaymentSheetProps {
   month: number;
   organizerName: string;
   onClose: () => void;
-  onAddPayment: (chitId: string, month: number, entry: PaymentEntry) => void;
+  onAddMultiMonthPayment: (
+    chitId: string,
+    splits: Array<{ month: number; amount: number }>,
+    meta: { date: string; mode: PaymentMode; note?: string }
+  ) => void;
   onDeletePayment: (chitId: string, month: number, entryId: string) => void;
 }
 
@@ -29,16 +33,21 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
   chit,
   member,
   month,
-  organizerName,
   onClose,
-  onAddPayment,
+  onAddMultiMonthPayment,
   onDeletePayment,
 }) => {
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<PaymentMode>('UPI');
   const [date, setDate] = useState(todayISO());
   const [note, setNote] = useState('');
-  const [lastSaved, setLastSaved] = useState<PaymentEntry | null>(null);
+  const [autoSplit, setAutoSplit] = useState(true);
+  const [lastSaved, setLastSaved] = useState<{
+    totalAmount: number;
+    mode: PaymentMode;
+    date: string;
+    monthsCount: number;
+  } | null>(null);
 
   const state = chit ? getChitMonthState(chit, month) : null;
   const entries = chit ? getChitPaymentsForMonth(chit, month) : [];
@@ -48,47 +57,85 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
       setAmount(state.remaining > 0 ? String(state.remaining) : '');
       setDate(todayISO());
       setNote('');
+      setAutoSplit(true);
       setLastSaved(null);
     }
   }, [open, chit?.id, month]);
+
+  const numericAmount = Math.max(0, Math.round(Number(amount) || 0));
+
+  const splitPreview = useMemo(() => {
+    if (!chit || !state || numericAmount <= 0) return [];
+    if (!autoSplit || numericAmount <= state.remaining || month >= chit.durationMonths) {
+      return [
+        {
+          month,
+          monthLabel: getCalendarMonthLabel(chit.startMonth, month),
+          amount: numericAmount,
+          due: state.due,
+          remainingBefore: state.remaining,
+        },
+      ];
+    }
+    return computeMultiMonthSplit(chit, month, numericAmount);
+  }, [chit, state, month, numericAmount, autoSplit]);
+
+  // Quick 2-month and 3-month advance amounts
+  const multiMonthPresets = useMemo(() => {
+    if (!chit || !state || state.remaining <= 0) return [];
+    const presets: Array<{ label: string; total: number }> = [];
+    let running = state.remaining;
+    for (let count = 2; count <= 3; count++) {
+      const m = month + count - 1;
+      if (m > chit.durationMonths) break;
+      const nextSt = getChitMonthState(chit, m);
+      if (nextSt.remaining <= 0) break;
+      running += nextSt.remaining;
+      presets.push({ label: `${count} Mos`, total: running });
+    }
+    return presets;
+  }, [chit, state, month]);
 
   if (!chit || !state) return null;
 
   const monthLabel = getCalendarMonthLabel(chit.startMonth, month);
   const chitName = getChitDisplayName(chit);
+  const canAutoSplit = numericAmount > state.remaining && month < chit.durationMonths;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const numeric = Number(amount);
-    if (!numeric || numeric <= 0) return;
+    if (numericAmount <= 0) return;
 
-    const entry: PaymentEntry = {
-      id: generateId('pay'),
-      amount: Math.round(numeric),
+    const finalSplits =
+      autoSplit && canAutoSplit
+        ? splitPreview.map((s) => ({ month: s.month, amount: s.amount }))
+        : [{ month, amount: numericAmount }];
+
+    onAddMultiMonthPayment(chit.id, finalSplits, {
       date,
       mode,
       note: note.trim() || undefined,
-    };
-    onAddPayment(chit.id, month, entry);
-    setLastSaved(entry);
-    const nextRemaining = Math.max(0, state.remaining - entry.amount);
+    });
+
+    setLastSaved({
+      totalAmount: numericAmount,
+      mode,
+      date,
+      monthsCount: finalSplits.length,
+    });
+
+    const appliedToCurrent = finalSplits.find((s) => s.month === month)?.amount ?? 0;
+    const nextRemaining = Math.max(0, state.remaining - appliedToCurrent);
     setAmount(nextRemaining > 0 ? String(nextRemaining) : '');
     setNote('');
   };
 
-  const handleSendReceipt = (entry: PaymentEntry) => {
-    const msg = composeReceiptMessage({
+  const handleSendSimpleReceipt = (amt: number, payMode: PaymentMode, payDate: string) => {
+    const msg = composeSimpleReceiptMessage({
       memberName: member?.name ?? 'Member',
-      groupName: chitName,
-      slotNumber: 1,
-      month,
-      monthLabel,
-      amountJustPaid: entry.amount,
-      mode: entry.mode,
-      date: entry.date,
-      totalPaidForMonth: state.paid,
-      dueForMonth: state.due,
-      organizerName,
+      amount: amt,
+      mode: payMode,
+      date: payDate,
     });
     openWhatsApp(member?.phone ?? '', msg);
   };
@@ -169,14 +216,17 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
         >
           <div>
             <p style={{ margin: 0, fontWeight: 700, color: 'var(--status-paid)', fontSize: 13.5 }}>
-              Saved {formatINR(lastSaved.amount)} ({lastSaved.mode})
+              Saved {formatINR(lastSaved.totalAmount)} ({lastSaved.mode})
+              {lastSaved.monthsCount > 1 ? ` • ${lastSaved.monthsCount} mos` : ''}
             </p>
             <p className="helper-text">Tap to send WhatsApp receipt</p>
           </div>
           <button
             type="button"
             className="btn btn-whatsapp btn-sm"
-            onClick={() => handleSendReceipt(lastSaved)}
+            onClick={() =>
+              handleSendSimpleReceipt(lastSaved.totalAmount, lastSaved.mode, lastSaved.date)
+            }
           >
             <MessageCircle size={15} />
             Receipt
@@ -199,7 +249,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
               className="field-input num"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              placeholder={`Up to ${state.remaining}`}
+              placeholder={`Balance ${state.remaining} (or enter multi-month total)`}
               required
             />
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -208,7 +258,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                 className="btn btn-secondary btn-sm"
                 onClick={() => setAmount(String(state.remaining))}
               >
-                Full Balance ({formatINR(state.remaining)})
+                Full ({formatINR(state.remaining)})
               </button>
               {state.remaining >= 2000 && (
                 <button
@@ -219,8 +269,82 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                   Half ({formatINR(Math.round(state.remaining / 2))})
                 </button>
               )}
+              {multiMonthPresets.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{
+                    background: 'var(--brand-primary-soft)',
+                    color: 'var(--brand-primary)',
+                  }}
+                  onClick={() => {
+                    setAmount(String(p.total));
+                    setAutoSplit(true);
+                  }}
+                >
+                  {p.label} ({formatINR(p.total)})
+                </button>
+              ))}
             </div>
           </div>
+
+          {/* Multi-Month Auto-Split Live Preview */}
+          {canAutoSplit && (
+            <div
+              className="card list-stack"
+              style={{
+                background: 'var(--brand-primary-soft)',
+                borderColor: 'rgba(14, 77, 58, 0.22)',
+                padding: '10px 12px',
+                gap: 8,
+              }}
+            >
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  cursor: 'pointer',
+                }}
+              >
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: 'var(--brand-primary)',
+                  }}
+                >
+                  <Layers size={14} />
+                  Auto-split across {splitPreview.length} months
+                </span>
+                <input
+                  type="checkbox"
+                  checked={autoSplit}
+                  onChange={(e) => setAutoSplit(e.target.checked)}
+                  style={{ width: 18, height: 18, accentColor: 'var(--brand-primary)' }}
+                />
+              </label>
+
+              {autoSplit && splitPreview.length > 1 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                  {splitPreview.map((s) => (
+                    <span
+                      key={s.month}
+                      className="badge num"
+                      style={{ background: '#fff', color: 'var(--brand-primary)', fontWeight: 700 }}
+                    >
+                      M{s.month} ({s.monthLabel.replace(' 20', ' ')}): {formatINR(s.amount)}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="field-group">
             <span className="field-label">Payment Mode</span>
@@ -262,14 +386,16 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                 className="field-input"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Ref, cash..."
+                placeholder="Ref, advance..."
               />
             </div>
           </div>
 
           <button type="submit" className="btn btn-primary btn-full">
             <Check size={18} />
-            Record Payment
+            {autoSplit && splitPreview.length > 1
+              ? `Record Across ${splitPreview.length} Months`
+              : 'Record Payment'}
           </button>
         </form>
       )}
@@ -280,7 +406,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
             Recorded Entries ({entries.length})
           </p>
           <div className="list-card">
-            {entries.map((entry) => (
+            {entries.map((entry: PaymentEntry) => (
               <div key={entry.id} className="list-row">
                 <div className="row-main">
                   <p className="row-title num">
@@ -297,7 +423,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                     type="button"
                     className="btn btn-whatsapp btn-sm"
                     title="Send WhatsApp Receipt"
-                    onClick={() => handleSendReceipt(entry)}
+                    onClick={() => handleSendSimpleReceipt(entry.amount, entry.mode, entry.date)}
                   >
                     <MessageCircle size={14} />
                   </button>

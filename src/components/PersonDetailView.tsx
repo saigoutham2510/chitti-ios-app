@@ -5,6 +5,7 @@ import {
   Calculator,
   Calendar,
   Check,
+  CheckCheck,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -46,6 +47,7 @@ interface PersonDetailViewProps {
   onDeleteChit: (chitId: string) => void;
   onOpenCollect: (chitId: string, month: number) => void;
   onQuickPayFull: (chitId: string, month: number) => void;
+  onQuickPayAllForPerson: (memberId: string) => void;
   onSettlePersonDuesFromPayout: (memberId: string, date: string, mode: PaymentMode) => void;
   onOpenInterestTab: () => void;
   onShowToast: (msg: string) => void;
@@ -64,6 +66,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   onDeleteChit,
   onOpenCollect,
   onQuickPayFull,
+  onQuickPayAllForPerson,
   onSettlePersonDuesFromPayout,
   onOpenInterestTab,
   onShowToast,
@@ -312,15 +315,26 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
             </p>
           </div>
           {totals.totalDue > 0 && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{ background: '#1b8f48', color: '#fff' }}
-              onClick={handleSendTotalReminder}
-            >
-              <MessageCircle size={15} />
-              Remind
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ background: '#1b8f48', color: '#fff' }}
+                onClick={handleSendTotalReminder}
+              >
+                <MessageCircle size={14} />
+                Remind
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ background: 'rgba(255,255,255,0.18)', color: '#f5dfa2' }}
+                onClick={() => onQuickPayAllForPerson(member.id)}
+              >
+                <CheckCheck size={14} />
+                Pay All
+              </button>
+            </div>
           )}
         </div>
 

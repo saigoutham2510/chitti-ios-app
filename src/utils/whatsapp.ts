@@ -64,6 +64,22 @@ export function composeCombinedMemberReminderMessage(params: {
   });
 }
 
+export function composeSimpleReceiptMessage(params: {
+  memberName: string;
+  amount: number;
+  mode?: string;
+  date: string;
+}): string {
+  const modePart = params.mode ? ` (${params.mode})` : '';
+  return [
+    `Namaste ${params.memberName} garu,`,
+    ``,
+    `Received *${formatINR(params.amount)}*${modePart} on ${params.date}.`,
+    ``,
+    `Thank you!`,
+  ].join('\n');
+}
+
 export function composeReceiptMessage(params: {
   memberName: string;
   groupName: string;
@@ -77,12 +93,12 @@ export function composeReceiptMessage(params: {
   dueForMonth: number;
   organizerName: string;
 }): string {
-  return [
-    `Namaste ${params.memberName} garu,`,
-    ``,
-    `Received *${formatINR(params.amountJustPaid)}* (${params.mode}) on ${params.date}.`,
-    `Thank you!`,
-  ].join('\n');
+  return composeSimpleReceiptMessage({
+    memberName: params.memberName,
+    amount: params.amountJustPaid,
+    mode: params.mode,
+    date: params.date,
+  });
 }
 
 export function composeLiftMessage(params: {

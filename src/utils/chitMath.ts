@@ -427,6 +427,231 @@ export function parseLedgerNumber(ledgerNo?: string): number {
   return digits ? Number(digits) : Number.MAX_SAFE_INTEGER;
 }
 
+export interface FinishingChitItem {
+  chitId: string;
+  memberId: string;
+  memberName: string;
+  chitName: string;
+  chitValue: number;
+  startMonth: string;
+  endLabel: string;
+  currentMonth: number;
+  durationMonths: number;
+  remainingDue: number;
+  isFullyPaid: boolean;
+}
+
+export function getFinishingSoonChits(data: AppData): FinishingChitItem[] {
+  const memberMap = new Map(data.members.map((m) => [m.id, m]));
+  const items: FinishingChitItem[] = [];
+
+  for (const chit of data.chits) {
+    if (chit.status !== 'active') continue;
+    if (chit.currentMonth < chit.durationMonths) continue;
+    const life = getChitLifetimeSummary(chit);
+    items.push({
+      chitId: chit.id,
+      memberId: chit.memberId,
+      memberName: memberMap.get(chit.memberId)?.name ?? 'Unknown',
+      chitName: getChitDisplayName(chit),
+      chitValue: chit.chitValue,
+      startMonth: chit.startMonth,
+      endLabel: getEndMonthLabel(chit.startMonth, chit.durationMonths),
+      currentMonth: chit.currentMonth,
+      durationMonths: chit.durationMonths,
+      remainingDue: life.overdueTillCurrent,
+      isFullyPaid: life.overdueTillCurrent <= 0,
+    });
+  }
+
+  // Fully paid first (ready to close in 1 tap), then by name
+  items.sort((a, b) => {
+    if (a.isFullyPaid !== b.isFullyPaid) return a.isFullyPaid ? -1 : 1;
+    return a.memberName.localeCompare(b.memberName);
+  });
+  return items;
+}
+
+export interface MonthlyModeBreakdown {
+  UPI: number;
+  Cash: number;
+  Bank: number;
+}
+
+export interface MonthlyReportTransaction {
+  id: string;
+  date: string;
+  personName: string;
+  title: string;
+  amount: number;
+  mode: 'UPI' | 'Cash' | 'Bank';
+  kind: 'chit_in' | 'interest_in' | 'principal_in' | 'payout_out';
+}
+
+export interface MonthlyCashFlowReport {
+  yearMonth: string;
+  label: string;
+  chitCollected: number;
+  interestCollected: number;
+  principalReturned: number;
+  totalInflow: number;
+  payoutsDisbursed: number;
+  payoutsCount: number;
+  netCashFlow: number;
+  inflowByMode: MonthlyModeBreakdown;
+  payoutByMode: MonthlyModeBreakdown;
+  transactions: MonthlyReportTransaction[];
+}
+
+export function getMonthlyCashFlowReport(
+  data: AppData,
+  yearMonth: string
+): MonthlyCashFlowReport {
+  const memberMap = new Map(data.members.map((m) => [m.id, m]));
+  let chitCollected = 0;
+  let interestCollected = 0;
+  let principalReturned = 0;
+  let payoutsDisbursed = 0;
+  let payoutsCount = 0;
+
+  const inflowByMode: MonthlyModeBreakdown = { UPI: 0, Cash: 0, Bank: 0 };
+  const payoutByMode: MonthlyModeBreakdown = { UPI: 0, Cash: 0, Bank: 0 };
+  const transactions: MonthlyReportTransaction[] = [];
+
+  for (const chit of data.chits) {
+    const personName = memberMap.get(chit.memberId)?.name ?? 'Unknown';
+    const chitName = getChitDisplayName(chit);
+
+    for (const [mKey, entries] of Object.entries(chit.payments)) {
+      if (!Array.isArray(entries)) continue;
+      for (const p of entries) {
+        if (p.date?.startsWith(yearMonth)) {
+          chitCollected += p.amount;
+          inflowByMode[p.mode] = (inflowByMode[p.mode] ?? 0) + p.amount;
+          transactions.push({
+            id: p.id,
+            date: p.date,
+            personName,
+            title: `${chitName} • M${mKey}`,
+            amount: p.amount,
+            mode: p.mode,
+            kind: 'chit_in',
+          });
+        }
+      }
+    }
+
+    if (chit.liftMonth && chit.payoutDisbursed && chit.payoutDate?.startsWith(yearMonth)) {
+      const payout = getMonthPayout(chit, chit.liftMonth);
+      const pMode = chit.payoutMode ?? 'Bank';
+      payoutsDisbursed += payout;
+      payoutsCount += 1;
+      payoutByMode[pMode] = (payoutByMode[pMode] ?? 0) + payout;
+      transactions.push({
+        id: `payout_${chit.id}`,
+        date: chit.payoutDate,
+        personName,
+        title: `Payout • ${chitName} (M${chit.liftMonth})`,
+        amount: payout,
+        mode: pMode,
+        kind: 'payout_out',
+      });
+    }
+  }
+
+  for (const loan of data.loans) {
+    for (const lp of loan.payments) {
+      if (lp.date?.startsWith(yearMonth)) {
+        if (lp.kind === 'interest') {
+          interestCollected += lp.amount;
+        } else {
+          principalReturned += lp.amount;
+        }
+        inflowByMode[lp.mode] = (inflowByMode[lp.mode] ?? 0) + lp.amount;
+        transactions.push({
+          id: lp.id,
+          date: lp.date,
+          personName: loan.borrowerName,
+          title: lp.kind === 'interest' ? 'Interest Payment' : 'Principal Returned',
+          amount: lp.amount,
+          mode: lp.mode,
+          kind: lp.kind === 'interest' ? 'interest_in' : 'principal_in',
+        });
+      }
+    }
+  }
+
+  transactions.sort((a, b) => b.date.localeCompare(a.date));
+
+  const totalInflow = chitCollected + interestCollected + principalReturned;
+  return {
+    yearMonth,
+    label: getCalendarMonthLabel(yearMonth, 1),
+    chitCollected,
+    interestCollected,
+    principalReturned,
+    totalInflow,
+    payoutsDisbursed,
+    payoutsCount,
+    netCashFlow: totalInflow - payoutsDisbursed,
+    inflowByMode,
+    payoutByMode,
+    transactions,
+  };
+}
+
+export interface MultiMonthSplitItem {
+  month: number;
+  monthLabel: string;
+  amount: number;
+  due: number;
+  remainingBefore: number;
+}
+
+/**
+ * Auto-splits a larger payment across `startMonth`, `startMonth + 1`, ... up to `durationMonths`.
+ * Example: Paying ₹20,000 on a ₹10,000/mo chit in M7 splits cleanly into M7 (₹10,000) + M8 (₹10,000).
+ */
+export function computeMultiMonthSplit(
+  chit: PersonChit,
+  startMonth: number,
+  totalAmount: number
+): MultiMonthSplitItem[] {
+  const splits: MultiMonthSplitItem[] = [];
+  let left = Math.round(totalAmount);
+  if (left <= 0) return splits;
+
+  for (let m = startMonth; m <= chit.durationMonths && left > 0; m++) {
+    const st = getChitMonthState(chit, m);
+    if (st.remaining <= 0 && m > startMonth) continue;
+    const alloc = m === chit.durationMonths ? left : Math.min(left, Math.max(st.remaining, 0));
+    if (alloc > 0) {
+      splits.push({
+        month: m,
+        monthLabel: getCalendarMonthLabel(chit.startMonth, m),
+        amount: alloc,
+        due: st.due,
+        remainingBefore: st.remaining,
+      });
+      left -= alloc;
+    }
+  }
+
+  // Fallback if startMonth was already fully paid
+  if (splits.length === 0 && totalAmount > 0) {
+    const st = getChitMonthState(chit, startMonth);
+    splits.push({
+      month: startMonth,
+      monthLabel: getCalendarMonthLabel(chit.startMonth, startMonth),
+      amount: Math.round(totalAmount),
+      due: st.due,
+      remainingBefore: st.remaining,
+    });
+  }
+
+  return splits;
+}
+
 export function formatINR(amount: number): string {
   const sign = amount < 0 ? '-' : '';
   const abs = Math.round(Math.abs(amount));
