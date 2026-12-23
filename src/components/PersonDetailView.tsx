@@ -9,7 +9,10 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Edit3,
+  FileText,
+  GitMerge,
   MessageCircle,
   Percent,
   Plus,
@@ -32,6 +35,7 @@ import { getLoanLiveSummary } from '../utils/interestMath';
 import {
   composeCombinedMemberReminderMessage,
   composeLiftMessage,
+  composePersonChitSummaryMessage,
   openWhatsApp,
 } from '../utils/whatsapp';
 import { BottomSheet } from './BottomSheet';
@@ -45,6 +49,7 @@ interface PersonDetailViewProps {
   onUpdateMember: (member: Member) => void;
   onDeleteMember: (memberId: string) => void;
   onAddChitForPerson: () => void;
+  onOpenMerge: () => void;
   onUpdateChit: (chit: PersonChit) => void;
   onDeleteChit: (chitId: string) => void;
   onOpenCollect: (chitId: string, month: number) => void;
@@ -64,6 +69,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   onUpdateMember,
   onDeleteMember,
   onAddChitForPerson,
+  onOpenMerge,
   onUpdateChit,
   onDeleteChit,
   onOpenCollect,
@@ -281,10 +287,33 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     openWhatsApp(member.phone, msg);
   };
 
+  const handleSendChitDetails = (targetChits: PersonChit[]) => {
+    if (targetChits.length === 0) return;
+    const msg = composePersonChitSummaryMessage({
+      memberName: member.name,
+      chits: targetChits,
+    });
+    openWhatsApp(member.phone, msg);
+  };
+
+  const handleCopyChitDetails = async (targetChits: PersonChit[]) => {
+    if (targetChits.length === 0) return;
+    const msg = composePersonChitSummaryMessage({
+      memberName: member.name,
+      chits: targetChits,
+    });
+    try {
+      await navigator.clipboard.writeText(msg);
+      onShowToast('Copied chit explanation text ✓');
+    } catch {
+      onShowToast('Tap WhatsApp to share details.');
+    }
+  };
+
   return (
     <div className="list-stack" style={{ gap: 14 }}>
       {/* Top Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
         <button type="button" className="btn btn-outline btn-sm" onClick={onBack} style={{ padding: '0 10px' }}>
           <ArrowLeft size={16} />
           People
@@ -305,20 +334,31 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           </h1>
           <p className="helper-text">{member.phone || 'No phone number'}</p>
         </div>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Edit person"
-          onClick={() => {
-            setEditName(member.name);
-            setEditPhone(member.phone);
-            setEditRef(member.referredBy ?? '');
-            setEditNotes(member.notes ?? '');
-            setShowEditPerson(true);
-          }}
-        >
-          <Edit3 size={16} />
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Merge another person into this profile"
+            aria-label="Merge person"
+            onClick={onOpenMerge}
+          >
+            <GitMerge size={16} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Edit person"
+            onClick={() => {
+              setEditName(member.name);
+              setEditPhone(member.phone);
+              setEditRef(member.referredBy ?? '');
+              setEditNotes(member.notes ?? '');
+              setShowEditPerson(true);
+            }}
+          >
+            <Edit3 size={16} />
+          </button>
+        </div>
       </div>
 
       {/* Person Overview Hero Card */}
@@ -374,6 +414,52 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Send Detailed Chit Status Explanation on WhatsApp */}
+      {chits.length > 0 && (
+        <div
+          className="card"
+          style={{
+            background: 'var(--whatsapp-bg)',
+            borderColor: 'rgba(27, 143, 72, 0.24)',
+            padding: '11px 13px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <p className="row-title" style={{ fontSize: 13.5, color: 'var(--whatsapp)' }}>
+              <FileText size={14} /> Send Chit Status Details
+            </p>
+            <p className="helper-text" style={{ color: '#24663c' }}>
+              Explains amount, start month, current month &amp; paid-out status.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ background: 'var(--whatsapp)', color: '#fff', padding: '0 10px' }}
+              onClick={() => handleSendChitDetails(chits)}
+            >
+              <MessageCircle size={14} />
+              Send
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              style={{ background: '#fff', padding: '0 9px' }}
+              title="Copy text message"
+              aria-label="Copy chit details text"
+              onClick={() => handleCopyChitDetails(chits)}
+            >
+              <Copy size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Active Money Interest Card (if linked to this person) */}
       {totals.activeLoans.length > 0 && (
@@ -487,15 +573,28 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     ) : (
                       <span className="badge badge-upcoming">Active</span>
                     )}
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      style={{ minHeight: 28, padding: '0 8px', fontSize: 11.5 }}
-                      onClick={() => openEditChit(chit)}
-                    >
-                      <Edit3 size={12} />
-                      Edit
-                    </button>
+                    <div style={{ display: 'flex', gap: 5 }}>
+                      <button
+                        type="button"
+                        className="btn btn-whatsapp btn-sm"
+                        style={{ minHeight: 28, padding: '0 8px', fontSize: 11.5 }}
+                        title="Send this chit's details on WhatsApp"
+                        aria-label={`Send ${getChitDisplayName(chit)} details on WhatsApp`}
+                        onClick={() => handleSendChitDetails([chit])}
+                      >
+                        <MessageCircle size={12} />
+                        Text
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ minHeight: 28, padding: '0 8px', fontSize: 11.5 }}
+                        onClick={() => openEditChit(chit)}
+                      >
+                        <Edit3 size={12} />
+                        Edit
+                      </button>
+                    </div>
                   </div>
                 </div>
 

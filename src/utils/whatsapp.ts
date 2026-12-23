@@ -1,4 +1,14 @@
-import { formatINR } from './chitMath';
+import type { PersonChit } from '../types';
+import {
+  formatINR,
+  getCalendarMonthLabel,
+  getChitDisplayName,
+  getChitLifetimeSummary,
+  getChitMonthState,
+  getChitPayoutMonthLabel,
+  getEndMonthLabel,
+  getMonthPayout,
+} from './chitMath';
 
 export function normalizeIndianPhone(phone: string): string {
   const digits = phone.replace(/\D/g, '');
@@ -202,6 +212,94 @@ export function composeChitPlanExplanationMessage(plan: {
     `_Note: Once you lift the chit, from the next month onwards you pay an extra ${formatINR(plan.postLiftExtra)}/month (total ${formatINR(postLiftMonthly)}/month)._`,
   ];
 
+  return lines.join('\n');
+}
+
+/**
+ * Detailed, friendly WhatsApp status message explaining a person's chit(s):
+ * chit amount, start date, current month, whether paid out (with payout month & post-lift rule),
+ * monthly amount, and current pending/paid status.
+ */
+export function composePersonChitSummaryMessage(params: {
+  memberName: string;
+  chits: PersonChit[];
+}): string {
+  const activeChits = params.chits.filter((c) => c.status === 'active');
+  const targetChits = activeChits.length > 0 ? activeChits : params.chits;
+
+  const lines: string[] = [
+    `Namaste ${params.memberName} garu,`,
+    ``,
+    targetChits.length === 1
+      ? `Here are your chit details:`
+      : `Here is a summary of your *${targetChits.length} chits*:`,
+    ``,
+  ];
+
+  let grandPending = 0;
+
+  targetChits.forEach((chit, idx) => {
+    const startLabel = getCalendarMonthLabel(chit.startMonth, 1);
+    const endLabel = getEndMonthLabel(chit.startMonth, chit.durationMonths);
+    const curLabel = getCalendarMonthLabel(chit.startMonth, chit.currentMonth);
+    const curState = getChitMonthState(chit, chit.currentMonth);
+    const life = getChitLifetimeSummary(chit);
+    const payoutMo = getChitPayoutMonthLabel(chit);
+    const payoutAmt = chit.liftMonth ? getMonthPayout(chit, chit.liftMonth) : null;
+
+    grandPending += life.overdueTillCurrent;
+
+    const prefix = targetChits.length > 1 ? `${idx + 1}) ` : '';
+    lines.push(`${prefix}*${getChitDisplayName(chit)}*`);
+    lines.push(`• Chit Amount: *${formatINR(chit.chitValue)}* (${chit.durationMonths} Months)`);
+    lines.push(`• Started: *${startLabel}* (Ends ${endLabel})`);
+    lines.push(`• Current Month: *Month ${chit.currentMonth} of ${chit.durationMonths}* (${curLabel})`);
+
+    if (chit.payoutDisbursed) {
+      const monthPart = payoutMo
+        ? `${payoutMo}${chit.liftMonth ? ` (Month ${chit.liftMonth})` : ''}`
+        : chit.liftMonth
+        ? `Month ${chit.liftMonth}`
+        : '';
+      const amtPart = payoutAmt ? ` — Payout *${formatINR(payoutAmt)}*` : '';
+      lines.push(`• Payout Status: *Paid Out*${monthPart ? ` in *${monthPart}*` : ''}${amtPart}`);
+      if (chit.postLiftExtra > 0) {
+        lines.push(
+          `• Monthly Payment: *${formatINR(curState.due)}/month* (${formatINR(chit.baseInstallment)} base + ${formatINR(chit.postLiftExtra)} after payout)`
+        );
+      } else {
+        lines.push(`• Monthly Payment: *${formatINR(curState.due)}/month*`);
+      }
+    } else if (chit.liftMonth) {
+      const monthPart = payoutMo ? `${payoutMo} (Month ${chit.liftMonth})` : `Month ${chit.liftMonth}`;
+      const amtPart = payoutAmt ? ` — *${formatINR(payoutAmt)}*` : '';
+      lines.push(`• Payout Status: Lifted in *${monthPart}*${amtPart} (Payout pending)`);
+      lines.push(`• Monthly Payment: *${formatINR(curState.due)}/month*`);
+    } else {
+      const schedPart = chit.scheduledPayoutMonth
+        ? ` (Scheduled: *${getCalendarMonthLabel(chit.scheduledPayoutMonth, 1)}*)`
+        : '';
+      lines.push(`• Payout Status: *Not Paid Out yet*${schedPart}`);
+      lines.push(`• Monthly Payment: *${formatINR(chit.baseInstallment)}/month*`);
+    }
+
+    if (chit.status === 'completed') {
+      lines.push(`• Account Status: *Settled / Completed*`);
+    } else if (life.overdueTillCurrent > 0) {
+      lines.push(`• Pending Due: *${formatINR(life.overdueTillCurrent)}*`);
+    } else {
+      lines.push(`• Payment Status: *Paid up to Month ${chit.currentMonth}*`);
+    }
+
+    lines.push(``);
+  });
+
+  if (targetChits.length > 1 && grandPending > 0) {
+    lines.push(`*Total Pending Across All Chits: ${formatINR(grandPending)}*`);
+    lines.push(``);
+  }
+
+  lines.push(`Thank you!`);
   return lines.join('\n');
 }
 

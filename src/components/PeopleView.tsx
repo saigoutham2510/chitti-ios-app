@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Contact,
   Download,
+  GitMerge,
   MessageCircle,
   Phone,
   Plus,
@@ -34,6 +35,7 @@ interface PeopleViewProps {
   onOpenPerson: (memberId: string) => void;
   onAddPerson: (member: Member) => void;
   onBulkUpdatePhones: (phoneMap: Record<string, string>) => void;
+  onOpenMerge: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -46,6 +48,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   onOpenPerson,
   onAddPerson,
   onBulkUpdatePhones,
+  onOpenMerge,
   onShowToast,
 }) => {
   const [viewMode, setViewMode] = useState<ViewMode>('people');
@@ -299,6 +302,22 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
           >
             <Contact size={14} />
             Import
+          </button>
+        </div>
+      )}
+
+      {/* Quick Action Bar: Merge Same Person */}
+      {viewMode === 'people' && data.members.length >= 2 && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <span className="helper-text">Same person listed twice on paper?</span>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            style={{ minHeight: 32, padding: '0 10px', fontSize: 12.5 }}
+            onClick={onOpenMerge}
+          >
+            <GitMerge size={14} />
+            Merge People
           </button>
         </div>
       )}

@@ -37,6 +37,7 @@ import { AddChitSheet } from './components/AddChitSheet';
 import { PaymentSheet } from './components/PaymentSheet';
 import { PasscodeLock } from './components/PasscodeLock';
 import { BottomSheet } from './components/BottomSheet';
+import { MergePeopleSheet, type MergePeoplePayload } from './components/MergePeopleSheet';
 import { decodeImportFromHash } from './utils/importLink';
 import appIcon from './assets/app-icon.png';
 
@@ -58,6 +59,10 @@ export const App: React.FC = () => {
   const [addChitModal, setAddChitModal] = useState<{ open: boolean; memberId?: string | null }>({
     open: false,
   });
+  const [mergeModal, setMergeModal] = useState<{
+    open: boolean;
+    preselectedMemberId?: string | null;
+  }>({ open: false });
 
   // Payment sheet state
   const [collectTarget, setCollectTarget] = useState<{
@@ -225,6 +230,87 @@ export const App: React.FC = () => {
     }));
     setSelectedPersonId(null);
     showToast('Person deleted');
+  };
+
+  const handleMergePeople = (payload: MergePeoplePayload) => {
+    const secondaryIds = payload.mergeMemberIds.filter((id) => id !== payload.primaryMemberId);
+    if (secondaryIds.length === 0) return;
+
+    const secondarySet = new Set(secondaryIds);
+    const snapshotMembers = data.members;
+    const snapshotChits = data.chits;
+    const snapshotLoans = data.loans;
+    const oldNamesById = new Map(data.members.map((m) => [m.id, m.name]));
+
+    const combinedNotes = payload.mergeMemberIds
+      .map((id) => data.members.find((m) => m.id === id)?.notes?.trim() ?? '')
+      .filter(Boolean)
+      .filter((n, i, arr) => arr.indexOf(n) === i)
+      .join(' • ');
+
+    updateData((prev) => ({
+      ...prev,
+      members: prev.members
+        .filter((m) => !secondarySet.has(m.id))
+        .map((m) =>
+          m.id === payload.primaryMemberId
+            ? {
+                ...m,
+                name: payload.primaryName,
+                phone: payload.primaryPhone,
+                notes: combinedNotes || m.notes,
+              }
+            : m
+        ),
+      chits: prev.chits.map((c) => {
+        if (!secondarySet.has(c.memberId)) return c;
+        const oldName = oldNamesById.get(c.memberId);
+        const nextLabel =
+          payload.keepOldNameAsLabel && oldName
+            ? c.label
+              ? `${oldName} — ${c.label}`
+              : oldName
+            : c.label;
+        return {
+          ...c,
+          memberId: payload.primaryMemberId,
+          label: nextLabel,
+        };
+      }),
+      loans: prev.loans.map((l) => {
+        if (l.memberId && secondarySet.has(l.memberId)) {
+          return {
+            ...l,
+            memberId: payload.primaryMemberId,
+            borrowerName: payload.primaryName,
+            borrowerPhone: payload.primaryPhone || l.borrowerPhone,
+          };
+        }
+        if (l.memberId === payload.primaryMemberId) {
+          return {
+            ...l,
+            borrowerName: payload.primaryName,
+            borrowerPhone: payload.primaryPhone || l.borrowerPhone,
+          };
+        }
+        return l;
+      }),
+    }));
+
+    setActiveTab('people');
+    setSelectedPersonId(payload.primaryMemberId);
+
+    showToast(`Merged ${payload.mergeMemberIds.length} entries into ${payload.primaryName} ✓`, {
+      undoAction: () => {
+        updateData((prev) => ({
+          ...prev,
+          members: snapshotMembers,
+          chits: snapshotChits,
+          loans: snapshotLoans,
+        }));
+        showToast('Merge undone');
+      },
+    });
   };
 
   const handleAddLoan = (loan: MoneyLoan) => {
@@ -632,6 +718,7 @@ export const App: React.FC = () => {
             onUpdateMember={handleUpdateMember}
             onDeleteMember={handleDeleteMember}
             onAddChitForPerson={() => setAddChitModal({ open: true, memberId: selectedPerson.id })}
+            onOpenMerge={() => setMergeModal({ open: true, preselectedMemberId: selectedPerson.id })}
             onUpdateChit={handleUpdateChit}
             onDeleteChit={handleDeleteChit}
             onOpenCollect={(chitId, month) => setCollectTarget({ chitId, month })}
@@ -669,6 +756,7 @@ export const App: React.FC = () => {
             onOpenPerson={(id) => setSelectedPersonId(id)}
             onAddPerson={handleAddMember}
             onBulkUpdatePhones={handleBulkUpdatePhones}
+            onOpenMerge={() => setMergeModal({ open: true, preselectedMemberId: null })}
             onShowToast={showToast}
           />
         ) : activeTab === 'interest' ? (
@@ -735,6 +823,16 @@ export const App: React.FC = () => {
         defaultMemberId={addChitModal.memberId}
         onClose={() => setAddChitModal({ open: false })}
         onCreateChits={handleCreateChits}
+      />
+
+      <MergePeopleSheet
+        open={mergeModal.open}
+        members={data.members}
+        chits={data.chits}
+        loans={data.loans}
+        preselectedMemberId={mergeModal.preselectedMemberId}
+        onClose={() => setMergeModal({ open: false })}
+        onConfirmMerge={handleMergePeople}
       />
 
       <PaymentSheet
