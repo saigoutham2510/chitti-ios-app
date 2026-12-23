@@ -15,12 +15,14 @@ import {
   generateId,
   getCalendarMonthLabel,
   getGroupMonthSummary,
+  getMemberPendingSummary,
   getMonthPayout,
   getSlotMonthState,
   todayISO,
 } from '../utils/chitMath';
 import { exportGroupCsv } from '../utils/storage';
 import {
+  composeCombinedMemberReminderMessage,
   composeLiftMessage,
   composeReminderMessage,
   openWhatsApp,
@@ -28,6 +30,7 @@ import {
 
 interface GroupDetailViewProps {
   group: ChitGroup;
+  allGroups: ChitGroup[];
   members: Member[];
   organizerName: string;
   organizerUpi: string;
@@ -43,6 +46,7 @@ type DetailTab = 'collect' | 'lift' | 'schedule' | 'slots';
 
 export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
   group,
+  allGroups,
   members,
   organizerName,
   organizerUpi,
@@ -399,6 +403,18 @@ export const GroupDetailView: React.FC<GroupDetailViewProps> = ({
                 const multiCount = memberSlotCounts.get(slot.memberId) ?? 1;
 
                 const sendReminder = () => {
+                  const memberPending = getMemberPendingSummary(allGroups, slot.memberId);
+                  if (memberPending.totalGroupsEnrolled > 1 || memberPending.pendingItemsCount > 1) {
+                    const msg = composeCombinedMemberReminderMessage({
+                      memberName: mem?.name ?? 'Member',
+                      totalDue: Math.max(memberPending.totalDue, st.remaining),
+                      organizerName,
+                      organizerUpi,
+                    });
+                    openWhatsApp(mem?.phone ?? '', msg);
+                    return;
+                  }
+
                   const msg = composeReminderMessage({
                     memberName: mem?.name ?? 'Member',
                     groupName: group.name,

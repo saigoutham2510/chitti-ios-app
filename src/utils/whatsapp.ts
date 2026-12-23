@@ -128,13 +128,6 @@ export function composeLiftMessage(params: {
 
 export function composeCombinedMemberReminderMessage(params: {
   memberName: string;
-  items: Array<{
-    groupName: string;
-    slotNumber: number;
-    month: number;
-    monthLabel: string;
-    remaining: number;
-  }>;
   totalDue: number;
   organizerName: string;
   organizerUpi?: string;
@@ -142,20 +135,14 @@ export function composeCombinedMemberReminderMessage(params: {
   const lines = [
     `Namaste ${params.memberName} garu,`,
     ``,
-    `Here is your combined Chitti pending summary across all batches:`,
+    `Friendly reminder: Your total pending Chitti amount is *${formatINR(params.totalDue)}*.`,
   ];
-  for (const item of params.items) {
-    lines.push(
-      `• ${item.groupName} (Slot #${item.slotNumber}, M${item.month} ${item.monthLabel}): *${formatINR(item.remaining)}*`
-    );
-  }
-  lines.push(``);
-  lines.push(`*Total Payable: ${formatINR(params.totalDue)}*`);
   if (params.organizerUpi) {
+    lines.push(``);
     lines.push(`UPI ID: ${params.organizerUpi}`);
   }
   lines.push(``);
-  lines.push(`Please share screenshot once paid. Thank you!`);
+  lines.push(`Please pay at your convenience and share the screenshot. Thank you!`);
   if (params.organizerName) {
     lines.push(`— ${params.organizerName}`);
   }

@@ -276,6 +276,7 @@ export const App: React.FC = () => {
         {selectedGroup ? (
           <GroupDetailView
             group={selectedGroup}
+            allGroups={data.groups}
             members={data.members}
             organizerName={data.settings.organizerName}
             organizerUpi={data.settings.organizerUpi}

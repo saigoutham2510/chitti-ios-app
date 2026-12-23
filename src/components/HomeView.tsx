@@ -15,9 +15,15 @@ import {
   formatINR,
   getForemanDashboard,
   getGroupMonthSummary,
+  getMemberPendingSummary,
+  type PendingItem,
 } from '../utils/chitMath';
 import { getInterestPortfolio } from '../utils/interestMath';
-import { composeReminderMessage, openWhatsApp } from '../utils/whatsapp';
+import {
+  composeCombinedMemberReminderMessage,
+  composeReminderMessage,
+  openWhatsApp,
+} from '../utils/whatsapp';
 
 interface HomeViewProps {
   data: AppData;
@@ -45,7 +51,67 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const activeGroups = data.groups.filter((g) => g.status === 'active');
 
-  const handleRemindPending = (item: (typeof metrics.pendingItems)[number]) => {
+  // Group pending dues by member so people in multiple chits get ONE consolidated row & generic reminder
+  const groupedPending = React.useMemo(() => {
+    const byMember = new Map<
+      string,
+      {
+        memberId: string;
+        memberName: string;
+        memberPhone: string;
+        totalRemaining: number;
+        hasPastMonth: boolean;
+        groupCount: number;
+        items: PendingItem[];
+      }
+    >();
+
+    for (const item of metrics.pendingItems) {
+      let bucket = byMember.get(item.memberId);
+      if (!bucket) {
+        bucket = {
+          memberId: item.memberId,
+          memberName: item.memberName,
+          memberPhone: item.memberPhone,
+          totalRemaining: 0,
+          hasPastMonth: false,
+          groupCount: 0,
+          items: [],
+        };
+        byMember.set(item.memberId, bucket);
+      }
+      bucket.totalRemaining += item.remaining;
+      if (item.isPastMonth) bucket.hasPastMonth = true;
+      bucket.items.push(item);
+    }
+
+    const list = Array.from(byMember.values()).map((b) => ({
+      ...b,
+      groupCount: new Set(b.items.map((i) => i.groupId)).size,
+    }));
+
+    list.sort((a, b) => {
+      if (a.hasPastMonth !== b.hasPastMonth) return a.hasPastMonth ? -1 : 1;
+      return b.totalRemaining - a.totalRemaining;
+    });
+    return list;
+  }, [metrics.pendingItems]);
+
+  const handleRemindMember = (entry: (typeof groupedPending)[number]) => {
+    const summary = getMemberPendingSummary(data.groups, entry.memberId);
+    // If member is enrolled in multiple chits OR has multiple pending entries, send one clean generic total reminder
+    if (summary.totalGroupsEnrolled > 1 || entry.items.length > 1) {
+      const msg = composeCombinedMemberReminderMessage({
+        memberName: entry.memberName,
+        totalDue: entry.totalRemaining,
+        organizerName: data.settings.organizerName,
+        organizerUpi: data.settings.organizerUpi,
+      });
+      openWhatsApp(entry.memberPhone, msg);
+      return;
+    }
+
+    const item = entry.items[0];
     const group = data.groups.find((g) => g.id === item.groupId);
     const msg = composeReminderMessage({
       memberName: item.memberName,
@@ -262,15 +328,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
       </section>
 
-      {/* Pending / Defaulters Action List */}
+      {/* Pending / Defaulters Action List (Grouped by Member) */}
       <section>
         <div className="section-header">
           <h2 className="section-title">
-            Pending Dues ({metrics.pendingItems.length})
+            Pending Dues ({groupedPending.length} {groupedPending.length === 1 ? 'person' : 'people'})
           </h2>
         </div>
 
-        {metrics.pendingItems.length === 0 ? (
+        {groupedPending.length === 0 ? (
           <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <CheckCircle2 size={24} color="var(--status-paid)" />
             <div>
@@ -280,47 +346,62 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         ) : (
           <div className="list-card">
-            {metrics.pendingItems.slice(0, 10).map((item) => (
-              <div key={`${item.groupId}-${item.slotId}-${item.month}`} className="list-row">
-                <div className="row-main">
-                  <p className="row-title">
-                    {item.memberName}
-                    <span className="badge badge-upcoming">#{item.slotNumber}</span>
-                    {item.isPastMonth && (
-                      <span className="badge badge-pending">
-                        <AlertCircle size={11} /> Overdue M{item.month}
-                      </span>
-                    )}
-                  </p>
-                  <p className="row-meta">
-                    {item.groupName} • M{item.month} ({item.monthLabel})
-                    {item.paid > 0 ? ` • Paid ${formatINR(item.paid)}` : ''}
-                  </p>
-                </div>
-                <div className="row-right">
-                  <span className="num" style={{ fontWeight: 700, fontSize: 14, color: 'var(--status-pending)' }}>
-                    {formatINR(item.remaining)}
-                  </span>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                      type="button"
-                      className="btn btn-whatsapp btn-sm"
-                      aria-label={`Remind ${item.memberName} on WhatsApp`}
-                      onClick={() => handleRemindPending(item)}
-                    >
-                      <MessageCircle size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => onQuickCollect(item.groupId, item.slotId, item.month)}
-                    >
-                      Collect
-                    </button>
+            {groupedPending.slice(0, 12).map((entry) => {
+              const first = entry.items[0];
+              const isMulti = entry.items.length > 1;
+              return (
+                <div key={entry.memberId} className="list-row">
+                  <div className="row-main">
+                    <p className="row-title">
+                      {entry.memberName}
+                      {isMulti ? (
+                        <span className="badge badge-brand">
+                          {entry.groupCount > 1
+                            ? `${entry.groupCount} chits • ${entry.items.length} due`
+                            : `${entry.items.length} due`}
+                        </span>
+                      ) : (
+                        <span className="badge badge-upcoming">#{first.slotNumber}</span>
+                      )}
+                      {entry.hasPastMonth && (
+                        <span className="badge badge-pending">
+                          <AlertCircle size={11} /> Overdue
+                        </span>
+                      )}
+                    </p>
+                    <p className="row-meta">
+                      {isMulti
+                        ? `Combined total across ${entry.items.length} pending installments`
+                        : `${first.groupName} • M${first.month} (${first.monthLabel})${
+                            first.paid > 0 ? ` • Paid ${formatINR(first.paid)}` : ''
+                          }`}
+                    </p>
+                  </div>
+                  <div className="row-right">
+                    <span className="num" style={{ fontWeight: 700, fontSize: 14, color: 'var(--status-pending)' }}>
+                      {formatINR(entry.totalRemaining)}
+                    </span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-whatsapp btn-sm"
+                        aria-label={`Remind ${entry.memberName} on WhatsApp`}
+                        onClick={() => handleRemindMember(entry)}
+                      >
+                        <MessageCircle size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => onQuickCollect(first.groupId, first.slotId, first.month)}
+                      >
+                        Collect
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

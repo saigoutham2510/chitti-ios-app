@@ -377,6 +377,46 @@ export function getForemanDashboard(data: AppData): ForemanDashboardMetrics {
   };
 }
 
+export interface MemberPendingSummary {
+  totalDue: number;
+  groupsCount: number;
+  pendingSlotsCount: number;
+  pendingItemsCount: number;
+  totalGroupsEnrolled: number;
+}
+
+export function getMemberPendingSummary(groups: ChitGroup[], memberId: string): MemberPendingSummary {
+  let totalDue = 0;
+  let pendingItemsCount = 0;
+  const pendingGroupIds = new Set<string>();
+  const pendingSlotIds = new Set<string>();
+  const enrolledGroupIds = new Set<string>();
+
+  for (const g of groups) {
+    for (const slot of g.slots) {
+      if (slot.memberId !== memberId) continue;
+      enrolledGroupIds.add(g.id);
+      for (let m = 1; m <= g.currentMonth; m++) {
+        const st = getSlotMonthState(g, slot, m);
+        if (st.remaining > 0) {
+          totalDue += st.remaining;
+          pendingItemsCount += 1;
+          pendingGroupIds.add(g.id);
+          pendingSlotIds.add(slot.id);
+        }
+      }
+    }
+  }
+
+  return {
+    totalDue,
+    groupsCount: pendingGroupIds.size,
+    pendingSlotsCount: pendingSlotIds.size,
+    pendingItemsCount,
+    totalGroupsEnrolled: enrolledGroupIds.size,
+  };
+}
+
 export function formatINR(amount: number): string {
   const sign = amount < 0 ? '-' : '';
   const abs = Math.round(Math.abs(amount));

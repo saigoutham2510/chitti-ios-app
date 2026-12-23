@@ -219,10 +219,9 @@ export const MembersView: React.FC<MembersViewProps> = ({
 
   const handleCombinedWhatsAppReminder = (member: Member) => {
     const st = memberStats.get(member.id);
-    if (!st || st.pendingRows.length === 0) return;
+    if (!st || st.totalOverdue <= 0) return;
     const msg = composeCombinedMemberReminderMessage({
       memberName: member.name,
-      items: st.pendingRows,
       totalDue: st.totalOverdue,
       organizerName: data.settings.organizerName,
       organizerUpi: data.settings.organizerUpi,
