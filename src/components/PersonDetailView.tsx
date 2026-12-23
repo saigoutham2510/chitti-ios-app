@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
+  Calculator,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -43,6 +45,8 @@ interface PersonDetailViewProps {
   onUpdateChit: (chit: PersonChit) => void;
   onDeleteChit: (chitId: string) => void;
   onOpenCollect: (chitId: string, month: number) => void;
+  onQuickPayFull: (chitId: string, month: number) => void;
+  onSettlePersonDuesFromPayout: (memberId: string, date: string, mode: PaymentMode) => void;
   onOpenInterestTab: () => void;
   onShowToast: (msg: string) => void;
 }
@@ -59,6 +63,8 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   onUpdateChit,
   onDeleteChit,
   onOpenCollect,
+  onQuickPayFull,
+  onSettlePersonDuesFromPayout,
   onOpenInterestTab,
   onShowToast,
 }) => {
@@ -69,9 +75,28 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   const [editRef, setEditRef] = useState(member.referredBy ?? '');
   const [editNotes, setEditNotes] = useState(member.notes ?? '');
 
-  // Lift Modal for a specific chit
+  // Edit Chit Modal
+  const [editChitId, setEditChitId] = useState<string | null>(null);
+  const [ecLedgerNo, setEcLedgerNo] = useState('');
+  const [ecLabel, setEcLabel] = useState('');
+  const [ecValue, setEcValue] = useState('');
+  const [ecDuration, setEcDuration] = useState('');
+  const [ecBase, setEcBase] = useState('');
+  const [ecExtra, setEcExtra] = useState('');
+  const [ecM1Payout, setEcM1Payout] = useState('');
+  const [ecIncrement, setEcIncrement] = useState('');
+  const [ecStartMonth, setEcStartMonth] = useState('');
+  const [ecCurrentMonth, setEcCurrentMonth] = useState('');
+  const [ecScheduledPayout, setEcScheduledPayout] = useState('');
+  const [ecNotes, setEcNotes] = useState('');
+
+  // Lift & Payout Settlement Modal
   const [liftChitId, setLiftChitId] = useState<string | null>(null);
   const [liftMonthVal, setLiftMonthVal] = useState<string>('');
+  const [grossPayoutStr, setGrossPayoutStr] = useState<string>('');
+  const [deductPendingDues, setDeductPendingDues] = useState<boolean>(false);
+  const [markDeductedPaid, setMarkDeductedPaid] = useState<boolean>(false);
+  const [extraDeductionStr, setExtraDeductionStr] = useState<string>('0');
   const [payoutDisbursed, setPayoutDisbursed] = useState(false);
   const [payoutDate, setPayoutDate] = useState(todayISO());
   const [payoutMode, setPayoutMode] = useState<PaymentMode>('Bank');
@@ -81,6 +106,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   const [expandedChits, setExpandedChits] = useState<Record<string, boolean>>({});
 
   const liftChit = chits.find((c) => c.id === liftChitId) ?? null;
+  const editingChit = chits.find((c) => c.id === editChitId) ?? null;
 
   const totals = useMemo(() => {
     let totalDue = 0;
@@ -110,30 +136,101 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     };
   }, [chits, loans]);
 
+  const openEditChit = (c: PersonChit) => {
+    setEditChitId(c.id);
+    setEcLedgerNo(c.ledgerNo ?? '');
+    setEcLabel(c.label ?? '');
+    setEcValue(String(c.chitValue));
+    setEcDuration(String(c.durationMonths));
+    setEcBase(String(c.baseInstallment));
+    setEcExtra(String(c.postLiftExtra));
+    setEcM1Payout(String(c.month1Payout));
+    setEcIncrement(String(c.monthlyIncrement));
+    setEcStartMonth(c.startMonth);
+    setEcCurrentMonth(String(c.currentMonth));
+    setEcScheduledPayout(c.scheduledPayoutMonth ?? '');
+    setEcNotes(c.notes ?? '');
+  };
+
+  const handleSaveEditChit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingChit) return;
+    const dur = Math.max(2, Math.min(60, Number(ecDuration) || editingChit.durationMonths));
+    const cur = Math.max(1, Math.min(dur, Number(ecCurrentMonth) || editingChit.currentMonth));
+    onUpdateChit({
+      ...editingChit,
+      ledgerNo: ecLedgerNo.trim() || undefined,
+      label: ecLabel.trim() || undefined,
+      chitValue: Math.max(1, Math.round(Number(ecValue) || editingChit.chitValue)),
+      durationMonths: dur,
+      baseInstallment: Math.max(0, Math.round(Number(ecBase) || 0)),
+      postLiftExtra: Math.max(0, Math.round(Number(ecExtra) || 0)),
+      month1Payout: Math.max(0, Math.round(Number(ecM1Payout) || 0)),
+      monthlyIncrement: Math.max(0, Math.round(Number(ecIncrement) || 0)),
+      startMonth: ecStartMonth || editingChit.startMonth,
+      currentMonth: cur,
+      scheduledPayoutMonth: ecScheduledPayout || undefined,
+      notes: ecNotes.trim() || undefined,
+    });
+    setEditChitId(null);
+    onShowToast('Chit updated');
+  };
+
   const openLiftModal = (c: PersonChit) => {
+    const initialM = c.liftMonth ? c.liftMonth : c.currentMonth;
     setLiftChitId(c.id);
-    setLiftMonthVal(c.liftMonth ? String(c.liftMonth) : String(c.currentMonth));
+    setLiftMonthVal(String(initialM));
+    setGrossPayoutStr(String(getMonthPayout(c, initialM)));
+    setDeductPendingDues(totals.totalDue > 0 && !c.payoutDisbursed);
+    setMarkDeductedPaid(false);
+    setExtraDeductionStr('0');
     setPayoutDisbursed(c.payoutDisbursed);
     setPayoutDate(c.payoutDate ?? todayISO());
     setPayoutMode(c.payoutMode ?? 'Bank');
     setSuretyNote(c.suretyNote ?? '');
   };
 
+  const grossPayoutNum = Math.max(0, Math.round(Number(grossPayoutStr) || 0));
+  const pendingDeductionNum = deductPendingDues ? totals.totalDue : 0;
+  const extraDeductionNum = Math.max(0, Math.round(Number(extraDeductionStr) || 0));
+  const netHandoverAmount = Math.max(0, grossPayoutNum - pendingDeductionNum - extraDeductionNum);
+
   const handleSaveLift = (e: React.FormEvent) => {
     e.preventDefault();
     if (!liftChit) return;
     const m = liftMonthVal ? Number(liftMonthVal) : null;
+    const updatedCustomPayouts = { ...(liftChit.customPayouts ?? {}) };
+    if (m && grossPayoutNum > 0 && grossPayoutNum !== getMonthPayout({ ...liftChit, customPayouts: undefined }, m)) {
+      updatedCustomPayouts[m] = grossPayoutNum;
+    }
+
+    const settlementNoteParts: string[] = [];
+    if (suretyNote.trim()) settlementNoteParts.push(suretyNote.trim());
+    if (m && payoutDisbursed && (pendingDeductionNum > 0 || extraDeductionNum > 0)) {
+      settlementNoteParts.push(
+        `Net paid ${formatINR(netHandoverAmount)} (Gross ${formatINR(grossPayoutNum)}${
+          pendingDeductionNum > 0 ? ` − Dues ${formatINR(pendingDeductionNum)}` : ''
+        }${extraDeductionNum > 0 ? ` − Adj ${formatINR(extraDeductionNum)}` : ''})`
+      );
+    }
+
     onUpdateChit({
       ...liftChit,
       liftMonth: m,
+      customPayouts: Object.keys(updatedCustomPayouts).length > 0 ? updatedCustomPayouts : undefined,
       payoutDisbursed: m ? payoutDisbursed : false,
       payoutDate: m && payoutDisbursed ? payoutDate : undefined,
       payoutMode: m && payoutDisbursed ? payoutMode : undefined,
-      suretyNote: m && suretyNote.trim() ? suretyNote.trim() : undefined,
+      suretyNote: m && settlementNoteParts.length > 0 ? settlementNoteParts.join(' • ') : undefined,
     });
+
+    if (m && payoutDisbursed && deductPendingDues && markDeductedPaid && totals.totalDue > 0) {
+      onSettlePersonDuesFromPayout(member.id, payoutDate, payoutMode);
+    }
+
     onShowToast(
       m
-        ? `Marked lifted in Month ${m}. Extra ${formatINR(liftChit.postLiftExtra)}/mo applies from Month ${m + 1}.`
+        ? `Saved Month ${m} lift${payoutDisbursed ? ` (Net ${formatINR(netHandoverAmount)})` : ''}.`
         : 'Cleared lift status'
     );
     setLiftChitId(null);
@@ -319,7 +416,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
               <div key={chit.id} className="card list-stack" style={{ gap: 12 }}>
                 {/* Chit Card Header */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                  <div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
                     <p className="row-title" style={{ fontSize: 16 }}>
                       {chit.ledgerNo && <span className="badge badge-upcoming">{chit.ledgerNo}</span>}
                       {getChitDisplayName(chit)}
@@ -344,16 +441,28 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         Scheduled Payout: {getCalendarMonthLabel(chit.scheduledPayoutMonth, 1)}
                       </p>
                     )}
+                    {chit.notes && <p className="row-meta">{chit.notes}</p>}
                   </div>
-                  {chit.payoutDisbursed ? (
-                    <span className="badge badge-gold num">
-                      <Award size={12} /> Paid Out{chit.liftMonth ? ` (M${chit.liftMonth})` : ''}
-                    </span>
-                  ) : chit.liftMonth ? (
-                    <span className="badge badge-partial num">Lifted M{chit.liftMonth}</span>
-                  ) : (
-                    <span className="badge badge-upcoming">Active</span>
-                  )}
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
+                    {chit.payoutDisbursed ? (
+                      <span className="badge badge-gold num">
+                        <Award size={12} /> Paid Out{chit.liftMonth ? ` (M${chit.liftMonth})` : ''}
+                      </span>
+                    ) : chit.liftMonth ? (
+                      <span className="badge badge-partial num">Lifted M{chit.liftMonth}</span>
+                    ) : (
+                      <span className="badge badge-upcoming">Active</span>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      style={{ minHeight: 28, padding: '0 8px', fontSize: 11.5 }}
+                      onClick={() => openEditChit(chit)}
+                    >
+                      <Edit3 size={12} />
+                      Edit
+                    </button>
+                  </div>
                 </div>
 
                 {/* Active Month Stepper & Current Month Payment */}
@@ -442,7 +551,23 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {cur.remaining > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{
+                          background: 'var(--status-paid-bg)',
+                          color: 'var(--status-paid)',
+                          fontWeight: 700,
+                        }}
+                        title="1-Tap Mark Full Month Paid"
+                        onClick={() => onQuickPayFull(chit.id, chit.currentMonth)}
+                      >
+                        <Check size={14} />
+                        Paid
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
@@ -458,7 +583,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       onClick={() => openLiftModal(chit)}
                     >
                       <Award size={14} />
-                      {chit.liftMonth ? `Lift (M${chit.liftMonth})` : 'Mark Lifted'}
+                      {chit.liftMonth ? `Payout` : 'Lift / Pay'}
                     </button>
                   </div>
                 </div>
@@ -468,8 +593,8 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   <p className="helper-text num" style={{ color: '#6b4b12' }}>
                     <strong>Lifted M{chit.liftMonth}:</strong> Payout{' '}
                     <strong>{formatINR(getMonthPayout(chit, chit.liftMonth))}</strong> (
-                    {chit.payoutDisbursed ? `Disbursed ${chit.payoutDate ?? ''}` : 'Not disbursed yet'})
-                    {chit.suretyNote ? ` • Surety: ${chit.suretyNote}` : ''}
+                    {chit.payoutDisbursed ? `Paid Out ${chit.payoutDate ?? ''}` : 'Not disbursed yet'})
+                    {chit.suretyNote ? ` • ${chit.suretyNote}` : ''}
                   </p>
                 )}
 
@@ -496,7 +621,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         onShowToast(`Marked chit ${nextStatus}`);
                       }}
                     >
-                      {chit.status === 'active' ? 'Complete' : 'Reopen'}
+                      {chit.status === 'active' ? 'Mark Settled' : 'Reopen'}
                     </button>
                     <button
                       type="button"
@@ -602,11 +727,155 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
         Delete Person
       </button>
 
-      {/* Lift Bottom Sheet */}
+      {/* Edit Chit Inline Modal */}
+      <BottomSheet
+        open={Boolean(editingChit)}
+        onClose={() => setEditChitId(null)}
+        title="Edit Chit Details"
+      >
+        {editingChit && (
+          <form onSubmit={handleSaveEditChit} className="list-stack" style={{ gap: 11 }}>
+            <div className="field-row-2">
+              <div className="field-group">
+                <label className="field-label">Ledger # (Opt.)</label>
+                <input
+                  className="field-input"
+                  value={ecLedgerNo}
+                  onChange={(e) => setEcLedgerNo(e.target.value)}
+                  placeholder="#38"
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Label (Opt.)</label>
+                <input
+                  className="field-input"
+                  value={ecLabel}
+                  onChange={(e) => setEcLabel(e.target.value)}
+                  placeholder="2nd Chit"
+                />
+              </div>
+            </div>
+            <div className="field-row-2">
+              <div className="field-group">
+                <label className="field-label">Chit Value (₹)</label>
+                <input
+                  type="number"
+                  className="field-input num"
+                  value={ecValue}
+                  onChange={(e) => setEcValue(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Duration (Months)</label>
+                <input
+                  type="number"
+                  min={2}
+                  max={60}
+                  className="field-input num"
+                  value={ecDuration}
+                  onChange={(e) => setEcDuration(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="field-row-2">
+              <div className="field-group">
+                <label className="field-label">Base Monthly (₹)</label>
+                <input
+                  type="number"
+                  className="field-input num"
+                  value={ecBase}
+                  onChange={(e) => setEcBase(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Extra After Lift (₹)</label>
+                <input
+                  type="number"
+                  className="field-input num"
+                  value={ecExtra}
+                  onChange={(e) => setEcExtra(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="field-row-2">
+              <div className="field-group">
+                <label className="field-label">Start Month</label>
+                <input
+                  type="month"
+                  className="field-input"
+                  value={ecStartMonth}
+                  onChange={(e) => setEcStartMonth(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Current Month</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  className="field-input num"
+                  value={ecCurrentMonth}
+                  onChange={(e) => setEcCurrentMonth(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="field-row-2">
+              <div className="field-group">
+                <label className="field-label">Month 1 Payout (₹)</label>
+                <input
+                  type="number"
+                  className="field-input num"
+                  value={ecM1Payout}
+                  onChange={(e) => setEcM1Payout(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Step / Month (₹)</label>
+                <input
+                  type="number"
+                  className="field-input num"
+                  value={ecIncrement}
+                  onChange={(e) => setEcIncrement(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="field-group">
+              <label className="field-label">Scheduled Payout Month (Optional)</label>
+              <input
+                type="month"
+                className="field-input"
+                value={ecScheduledPayout}
+                onChange={(e) => setEcScheduledPayout(e.target.value)}
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label">Notes</label>
+              <input
+                className="field-input"
+                value={ecNotes}
+                onChange={(e) => setEcNotes(e.target.value)}
+                placeholder="Any notes"
+              />
+            </div>
+            <button type="submit" className="btn btn-primary btn-full">
+              <Check size={16} />
+              Save Chit Changes
+            </button>
+          </form>
+        )}
+      </BottomSheet>
+
+      {/* Lift & Payout Settlement Calculator Modal */}
       <BottomSheet
         open={Boolean(liftChit)}
         onClose={() => setLiftChitId(null)}
-        title={liftChit ? `Lift Status — ${getChitDisplayName(liftChit)}` : 'Lift Status'}
+        title={liftChit ? `Lift & Payout Settlement` : 'Lift Status'}
       >
         {liftChit && (
           <form onSubmit={handleSaveLift} className="list-stack" style={{ gap: 12 }}>
@@ -616,28 +885,113 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 id="lift-m"
                 className="field-select"
                 value={liftMonthVal}
-                onChange={(e) => setLiftMonthVal(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setLiftMonthVal(val);
+                  if (val) {
+                    setGrossPayoutStr(String(getMonthPayout(liftChit, Number(val))));
+                  }
+                }}
               >
                 <option value="">— Not Lifted Yet —</option>
                 {Array.from({ length: liftChit.durationMonths }, (_, i) => i + 1).map((m) => (
                   <option key={m} value={m}>
-                    Month {m} ({getCalendarMonthLabel(liftChit.startMonth, m)}) — Payout{' '}
+                    Month {m} ({getCalendarMonthLabel(liftChit.startMonth, m)}) — Chart{' '}
                     {formatINR(getMonthPayout(liftChit, m))}
                   </option>
                 ))}
               </select>
-              {liftMonthVal && (
-                <p className="helper-text num">
-                  Payout: <strong>{formatINR(getMonthPayout(liftChit, Number(liftMonthVal)))}</strong>.
-                  From Month {Math.min(liftChit.durationMonths, Number(liftMonthVal) + 1)} onwards,
-                  monthly payment becomes{' '}
-                  <strong>{formatINR(liftChit.baseInstallment + liftChit.postLiftExtra)}</strong>.
-                </p>
-              )}
             </div>
 
             {liftMonthVal && (
               <>
+                {/* Payout Settlement Calculator Box */}
+                <div
+                  className="card list-stack"
+                  style={{
+                    background: 'var(--brand-primary-soft)',
+                    borderColor: 'rgba(14, 77, 58, 0.2)',
+                    gap: 10,
+                  }}
+                >
+                  <p className="row-title" style={{ fontSize: 14, color: 'var(--brand-primary)' }}>
+                    <Calculator size={15} /> Net Payout Settlement Calculator
+                  </p>
+
+                  <div className="field-row-2">
+                    <div className="field-group">
+                      <label className="field-label">Gross Payout (₹)</label>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        className="field-input num"
+                        value={grossPayoutStr}
+                        onChange={(e) => setGrossPayoutStr(e.target.value)}
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label">Extra Deduction (₹)</label>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        className="field-input num"
+                        value={extraDeductionStr}
+                        onChange={(e) => setExtraDeductionStr(e.target.value)}
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
+
+                  {totals.totalDue > 0 && (
+                    <div className="list-stack" style={{ gap: 6 }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={deductPendingDues}
+                          onChange={(e) => setDeductPendingDues(e.target.checked)}
+                          style={{ width: 17, height: 17, accentColor: 'var(--brand-primary)' }}
+                        />
+                        <span>
+                          Deduct {member.name}&apos;s pending chit dues (
+                          <strong className="num">{formatINR(totals.totalDue)}</strong>)
+                        </span>
+                      </label>
+                      {deductPendingDues && payoutDisbursed && (
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, paddingLeft: 24, cursor: 'pointer', color: 'var(--ink-secondary)' }}>
+                          <input
+                            type="checkbox"
+                            checked={markDeductedPaid}
+                            onChange={(e) => setMarkDeductedPaid(e.target.checked)}
+                            style={{ width: 16, height: 16, accentColor: 'var(--brand-primary)' }}
+                          />
+                          <span>Automatically mark those pending dues as Paid</span>
+                        </label>
+                      )}
+                    </div>
+                  )}
+
+                  <div
+                    style={{
+                      background: '#ffffff',
+                      borderRadius: 11,
+                      padding: '10px 12px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                      Net Cash to Hand Over
+                    </span>
+                    <span
+                      className="num"
+                      style={{ fontSize: 19, fontWeight: 800, color: 'var(--brand-primary)' }}
+                    >
+                      {formatINR(netHandoverAmount)}
+                    </span>
+                  </div>
+                </div>
+
                 <label
                   style={{
                     display: 'flex',
@@ -656,13 +1010,13 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     onChange={(e) => setPayoutDisbursed(e.target.checked)}
                     style={{ width: 19, height: 19, accentColor: 'var(--brand-primary)' }}
                   />
-                  Payout disbursed to {member.name}
+                  Mark Paid Out ({formatINR(netHandoverAmount)})
                 </label>
 
                 {payoutDisbursed && (
                   <div className="field-row-2">
                     <div className="field-group">
-                      <label className="field-label">Disbursed Date</label>
+                      <label className="field-label">Paid Out Date</label>
                       <input
                         type="date"
                         className="field-input"
@@ -700,7 +1054,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
             <div style={{ display: 'flex', gap: 8 }}>
               <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>
                 <CheckCircle2 size={16} />
-                Save Lift
+                Save Payout
               </button>
               {liftMonthVal && (
                 <button
@@ -714,7 +1068,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       slotNumber: 1,
                       liftMonth: m,
                       monthLabel: getCalendarMonthLabel(liftChit.startMonth, m),
-                      payoutAmount: getMonthPayout(liftChit, m),
+                      payoutAmount: netHandoverAmount,
                       newMonthlyDue: liftChit.baseInstallment + liftChit.postLiftExtra,
                       nextMonth: m < liftChit.durationMonths ? m + 1 : 0,
                       organizerName,

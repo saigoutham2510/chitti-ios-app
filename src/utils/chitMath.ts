@@ -344,6 +344,89 @@ export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
   };
 }
 
+export interface ScheduledPayoutItem {
+  chitId: string;
+  memberId: string;
+  memberName: string;
+  ledgerNo?: string;
+  chitName: string;
+  chitValue: number;
+  scheduledMonth: string; // YYYY-MM
+  scheduledLabel: string;
+  estimatedPayout: number;
+  isCurrentMonth: boolean;
+  isPastMonth: boolean;
+}
+
+export function getCurrentYearMonth(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function getUpcomingPayouts(data: AppData): {
+  items: ScheduledPayoutItem[];
+  thisMonthTotal: number;
+  upcomingTotal: number;
+} {
+  const memberMap = new Map(data.members.map((m) => [m.id, m]));
+  const curYM = getCurrentYearMonth();
+  const items: ScheduledPayoutItem[] = [];
+  let thisMonthTotal = 0;
+  let upcomingTotal = 0;
+
+  for (const chit of data.chits) {
+    if (chit.status !== 'active' || chit.payoutDisbursed || !chit.scheduledPayoutMonth) {
+      continue;
+    }
+    const sched = chit.scheduledPayoutMonth;
+    const [sy, sm] = chit.startMonth.split('-').map(Number);
+    const [py, pm] = sched.split('-').map(Number);
+    const payoutMonthIdx =
+      sy && sm && py && pm
+        ? Math.max(1, Math.min(chit.durationMonths, (py - sy) * 12 + (pm - sm) + 1))
+        : chit.currentMonth;
+    const estimatedPayout = getMonthPayout(chit, payoutMonthIdx);
+    const isCurrentMonth = sched === curYM;
+    const isPastMonth = sched < curYM;
+
+    if (isCurrentMonth) thisMonthTotal += estimatedPayout;
+    if (sched >= curYM) upcomingTotal += estimatedPayout;
+
+    items.push({
+      chitId: chit.id,
+      memberId: chit.memberId,
+      memberName: memberMap.get(chit.memberId)?.name ?? 'Unknown',
+      ledgerNo: chit.ledgerNo,
+      chitName: getChitDisplayName(chit),
+      chitValue: chit.chitValue,
+      scheduledMonth: sched,
+      scheduledLabel: getCalendarMonthLabel(sched, 1),
+      estimatedPayout,
+      isCurrentMonth,
+      isPastMonth,
+    });
+  }
+
+  items.sort((a, b) => a.scheduledMonth.localeCompare(b.scheduledMonth));
+  return { items, thisMonthTotal, upcomingTotal };
+}
+
+export function getOutOfSyncChitsCount(chits: PersonChit[]): number {
+  let count = 0;
+  for (const c of chits) {
+    if (c.status !== 'active') continue;
+    const realMonth = getRealtimeCurrentMonth(c.startMonth, c.durationMonths);
+    if (c.currentMonth !== realMonth) count += 1;
+  }
+  return count;
+}
+
+export function parseLedgerNumber(ledgerNo?: string): number {
+  if (!ledgerNo) return Number.MAX_SAFE_INTEGER;
+  const digits = ledgerNo.replace(/\D/g, '');
+  return digits ? Number(digits) : Number.MAX_SAFE_INTEGER;
+}
+
 export function formatINR(amount: number): string {
   const sign = amount < 0 ? '-' : '';
   const abs = Math.round(Math.abs(amount));

@@ -293,6 +293,7 @@ export function normalizeToV2(parsed: any): AppData | null {
     gistToken: parsed.settings?.gistToken,
     gistId: parsed.settings?.gistId,
     lastSyncedAt: parsed.settings?.lastSyncedAt,
+    lastBackupAt: parsed.settings?.lastBackupAt,
   };
 
   // Already v2

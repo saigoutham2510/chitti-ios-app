@@ -56,6 +56,7 @@ export interface AppSettings {
   gistToken?: string;
   gistId?: string;
   lastSyncedAt?: string;
+  lastBackupAt?: string;
 }
 
 export type InterestRateUnit = 'monthly' | 'yearly';

@@ -101,6 +101,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         gistToken: gistToken.trim(),
         gistId: res.gistId,
         lastSyncedAt: res.syncedAt,
+        lastBackupAt: res.syncedAt,
       });
       onShowToast('Backed up to your private GitHub Cloud Gist!');
     } catch (err) {
@@ -228,6 +229,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <p className="helper-text">
           Export a full JSON snapshot to your iPhone Files / iCloud Drive, or restore it on a new phone anytime.
         </p>
+        {data.settings.lastBackupAt && (
+          <p className="helper-text">
+            Last backed up: {new Date(data.settings.lastBackupAt).toLocaleString('en-IN')}
+          </p>
+        )}
         <div style={{ display: 'flex', gap: 8 }}>
           <button
             type="button"
@@ -235,6 +241,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             style={{ flex: 1 }}
             onClick={() => {
               exportJsonBackup(data);
+              onUpdateSettings({
+                ...data.settings,
+                lastBackupAt: new Date().toISOString(),
+              });
               onShowToast('Backup JSON downloaded');
             }}
           >

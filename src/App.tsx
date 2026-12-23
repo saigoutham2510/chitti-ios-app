@@ -13,9 +13,17 @@ import type {
   Member,
   MoneyLoan,
   PaymentEntry,
+  PaymentMode,
   PersonChit,
 } from './types';
-import { createEmptyData, loadAppData, saveAppData } from './utils/storage';
+import {
+  formatINR,
+  generateId,
+  getChitMonthState,
+  getRealtimeCurrentMonth,
+  todayISO,
+} from './utils/chitMath';
+import { createEmptyData, exportJsonBackup, loadAppData, saveAppData } from './utils/storage';
 import { HomeView } from './components/HomeView';
 import { PeopleView } from './components/PeopleView';
 import { PersonDetailView } from './components/PersonDetailView';
@@ -104,11 +112,7 @@ export const App: React.FC = () => {
       setActiveTab('people');
       setSelectedPersonId(targetMemberId);
     }
-    showToast(
-      createdChits.length > 1
-        ? `Added ${createdChits.length} chits`
-        : 'Chit added'
-    );
+    showToast(createdChits.length > 1 ? `Added ${createdChits.length} chits` : 'Chit added');
   };
 
   const handleUpdateChit = (updated: PersonChit) => {
@@ -138,6 +142,15 @@ export const App: React.FC = () => {
     updateData((prev) => ({
       ...prev,
       members: prev.members.map((m) => (m.id === member.id ? member : m)),
+    }));
+  };
+
+  const handleBulkUpdatePhones = (phoneMap: Record<string, string>) => {
+    updateData((prev) => ({
+      ...prev,
+      members: prev.members.map((m) =>
+        m.id in phoneMap ? { ...m, phone: phoneMap[m.id].trim() } : m
+      ),
     }));
   };
 
@@ -190,6 +203,87 @@ export const App: React.FC = () => {
       }),
     }));
     showToast('Payment recorded');
+  };
+
+  const handleQuickPayFull = (chitId: string, month: number) => {
+    const target = data.chits.find((c) => c.id === chitId);
+    if (!target) return;
+    const st = getChitMonthState(target, month);
+    if (st.remaining <= 0) return;
+
+    const entry: PaymentEntry = {
+      id: generateId('pay'),
+      amount: st.remaining,
+      date: todayISO(),
+      mode: 'UPI',
+      note: 'Quick Paid',
+    };
+    handleAddPayment(chitId, month, entry);
+    showToast(`Marked ${formatINR(st.remaining)} Paid ✓`);
+  };
+
+  const handleSettlePersonDuesFromPayout = (
+    memberId: string,
+    date: string,
+    mode: PaymentMode
+  ) => {
+    updateData((prev) => ({
+      ...prev,
+      chits: prev.chits.map((c) => {
+        if (c.memberId !== memberId || c.status !== 'active') return c;
+        const nextPayments = { ...c.payments };
+        for (let m = 1; m <= c.currentMonth; m++) {
+          const st = getChitMonthState(c, m);
+          if (st.remaining > 0) {
+            const existing = nextPayments[m] ?? [];
+            nextPayments[m] = [
+              ...existing,
+              {
+                id: generateId('pay'),
+                amount: st.remaining,
+                date,
+                mode,
+                note: 'Deducted from payout settlement',
+              },
+            ];
+          }
+        }
+        return { ...c, payments: nextPayments };
+      }),
+    }));
+  };
+
+  const handleSyncAllMonths = () => {
+    let updatedCount = 0;
+    updateData((prev) => ({
+      ...prev,
+      chits: prev.chits.map((c) => {
+        if (c.status !== 'active') return c;
+        const realM = getRealtimeCurrentMonth(c.startMonth, c.durationMonths);
+        if (c.currentMonth !== realM) {
+          updatedCount += 1;
+          return { ...c, currentMonth: realM };
+        }
+        return c;
+      }),
+    }));
+    showToast(
+      updatedCount > 0
+        ? `Synced ${updatedCount} active chit${updatedCount > 1 ? 's' : ''} to current month!`
+        : 'All active chits are already up to date.'
+    );
+  };
+
+  const handleQuickBackup = () => {
+    exportJsonBackup(data);
+    updateData((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        lastBackupAt: new Date().toISOString(),
+      },
+    }));
+    showToast('Backup JSON downloaded — save to iCloud/Files!');
   };
 
   const handleDeletePayment = (chitId: string, month: number, entryId: string) => {
@@ -297,6 +391,8 @@ export const App: React.FC = () => {
             onUpdateChit={handleUpdateChit}
             onDeleteChit={handleDeleteChit}
             onOpenCollect={(chitId, month) => setCollectTarget({ chitId, month })}
+            onQuickPayFull={handleQuickPayFull}
+            onSettlePersonDuesFromPayout={handleSettlePersonDuesFromPayout}
             onOpenInterestTab={() => {
               setSelectedPersonId(null);
               setActiveTab('interest');
@@ -314,6 +410,9 @@ export const App: React.FC = () => {
             onOpenAddChit={() => setAddChitModal({ open: true, memberId: null })}
             onOpenInterest={() => setActiveTab('interest')}
             onQuickCollect={(chitId, month) => setCollectTarget({ chitId, month })}
+            onQuickPayFull={handleQuickPayFull}
+            onSyncAllMonths={handleSyncAllMonths}
+            onQuickBackup={handleQuickBackup}
             onClearSampleData={handleClearSampleData}
           />
         ) : activeTab === 'people' ? (
@@ -321,6 +420,7 @@ export const App: React.FC = () => {
             data={data}
             onOpenPerson={(id) => setSelectedPersonId(id)}
             onAddPerson={handleAddMember}
+            onBulkUpdatePhones={handleBulkUpdatePhones}
             onShowToast={showToast}
           />
         ) : activeTab === 'interest' ? (
