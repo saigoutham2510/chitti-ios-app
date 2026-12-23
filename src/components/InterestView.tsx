@@ -1,15 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
   Calculator,
+  Calendar,
   Check,
   CheckCircle2,
+  Edit3,
   MessageCircle,
   Percent,
   Plus,
   Trash2,
 } from 'lucide-react';
 import type {
-  InterestCalcType,
   InterestRateUnit,
   LoanPayment,
   Member,
@@ -18,12 +19,19 @@ import type {
 } from '../types';
 import { formatCompactINR, formatINR, generateId, todayISO } from '../utils/chitMath';
 import {
+  addCalendarMonthsISO,
   calculateDuration,
   calculateInterest,
+  formatOrdinalDay,
+  formatShortDate,
   getInterestPortfolio,
   getLoanLiveSummary,
 } from '../utils/interestMath';
-import { composeLoanReminderMessage, openWhatsApp } from '../utils/whatsapp';
+import {
+  composeLoanReminderMessage,
+  composeSimpleReceiptMessage,
+  openWhatsApp,
+} from '../utils/whatsapp';
 import { BottomSheet } from './BottomSheet';
 
 interface InterestViewProps {
@@ -50,15 +58,15 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const [subTab, setSubTab] = useState<'loans' | 'calculator'>('loans');
   const [statusFilter, setStatusFilter] = useState<'active' | 'closed'>('active');
 
-  // Add Loan Sheet state
-  const [showAddLoan, setShowAddLoan] = useState(false);
+  // Add / Edit Loan Sheet state
+  const [showLoanForm, setShowLoanForm] = useState(false);
+  const [editingLoanId, setEditingLoanId] = useState<string | null>(null);
   const [linkedMemberId, setLinkedMemberId] = useState<string>('');
   const [borrowerName, setBorrowerName] = useState('');
   const [borrowerPhone, setBorrowerPhone] = useState('');
   const [principal, setPrincipal] = useState('100000');
   const [ratePercent, setRatePercent] = useState('2');
   const [rateUnit, setRateUnit] = useState<InterestRateUnit>('monthly');
-  const [calcType, setCalcType] = useState<InterestCalcType>('simple');
   const [startDate, setStartDate] = useState(todayISO());
   const [dueDate, setDueDate] = useState('');
   const [suretyNote, setSuretyNote] = useState('');
@@ -72,20 +80,15 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const [payDate, setPayDate] = useState(todayISO());
   const [payNote, setPayNote] = useState('');
 
-  // Quick Calculator state
+  // Quick Calculator state (Principal-only Simple Interest)
   const [calcPrincipal, setCalcPrincipal] = useState('100000');
   const [calcRate, setCalcRate] = useState('2');
   const [calcUnit, setCalcUnit] = useState<InterestRateUnit>('monthly');
-  const [calcMethod, setCalcMethod] = useState<InterestCalcType>('simple');
-  const [durationMode, setDurationMode] = useState<'manual' | 'dates'>('manual');
+  const [durationMode, setDurationMode] = useState<'dates' | 'manual'>('dates');
   const [calcMonths, setCalcMonths] = useState('6');
   const [calcDays, setCalcDays] = useState('0');
   const [calcStart, setCalcStart] = useState(todayISO());
-  const [calcEnd, setCalcEnd] = useState(() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() + 6);
-    return d.toISOString().slice(0, 10);
-  });
+  const [calcEnd, setCalcEnd] = useState(() => addCalendarMonthsISO(todayISO(), 6));
 
   const portfolio = useMemo(() => getInterestPortfolio(loans), [loans]);
   const filteredLoans = loans.filter((l) => l.status === statusFilter);
@@ -93,42 +96,59 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const selectedLoanSummary = selectedLoan ? getLoanLiveSummary(selectedLoan) : null;
 
   const calcResult = useMemo(() => {
-    let m = Number(calcMonths) || 0;
-    let d = Number(calcDays) || 0;
     if (durationMode === 'dates') {
       const dur = calculateDuration(calcStart, calcEnd);
-      m = dur.months;
-      d = dur.days;
+      return calculateInterest({
+        principal: Number(calcPrincipal) || 0,
+        ratePercent: Number(calcRate) || 0,
+        rateUnit: calcUnit,
+        months: dur.months,
+        days: dur.days,
+        fractionalMonths: dur.fractionalMonths,
+      });
     }
     return calculateInterest({
       principal: Number(calcPrincipal) || 0,
       ratePercent: Number(calcRate) || 0,
       rateUnit: calcUnit,
-      calcType: calcMethod,
-      months: m,
-      days: d,
+      months: Number(calcMonths) || 0,
+      days: Number(calcDays) || 0,
     });
-  }, [calcPrincipal, calcRate, calcUnit, calcMethod, durationMode, calcMonths, calcDays, calcStart, calcEnd]);
+  }, [calcPrincipal, calcRate, calcUnit, durationMode, calcMonths, calcDays, calcStart, calcEnd]);
 
   const openNewLoanModal = (prefill?: {
     principal?: number;
     rate?: number;
     unit?: InterestRateUnit;
-    method?: InterestCalcType;
     start?: string;
   }) => {
+    setEditingLoanId(null);
     setLinkedMemberId('');
     setBorrowerName('');
     setBorrowerPhone('');
     setPrincipal(String(prefill?.principal ?? 100000));
     setRatePercent(String(prefill?.rate ?? 2));
     setRateUnit(prefill?.unit ?? 'monthly');
-    setCalcType(prefill?.method ?? 'simple');
     setStartDate(prefill?.start ?? todayISO());
     setDueDate('');
     setSuretyNote('');
     setLoanNotes('');
-    setShowAddLoan(true);
+    setShowLoanForm(true);
+  };
+
+  const openEditLoanModal = (loan: MoneyLoan) => {
+    setEditingLoanId(loan.id);
+    setLinkedMemberId(loan.memberId ?? '');
+    setBorrowerName(loan.borrowerName);
+    setBorrowerPhone(loan.borrowerPhone);
+    setPrincipal(String(loan.principal));
+    setRatePercent(String(loan.ratePercent));
+    setRateUnit(loan.rateUnit);
+    setStartDate(loan.startDate);
+    setDueDate(loan.dueDate ?? '');
+    setSuretyNote(loan.suretyNote ?? '');
+    setLoanNotes(loan.notes ?? '');
+    setShowLoanForm(true);
   };
 
   const handleSelectLinkedMember = (mId: string) => {
@@ -140,11 +160,34 @@ export const InterestView: React.FC<InterestViewProps> = ({
     }
   };
 
-  const handleCreateLoan = (e: React.FormEvent) => {
+  const handleSaveLoanForm = (e: React.FormEvent) => {
     e.preventDefault();
     const pVal = Number(principal);
     const rVal = Number(ratePercent);
     if (!borrowerName.trim() || !pVal || pVal <= 0 || rVal < 0) return;
+
+    if (editingLoanId) {
+      const existing = loans.find((l) => l.id === editingLoanId);
+      if (!existing) return;
+      onUpdateLoan({
+        ...existing,
+        borrowerName: borrowerName.trim(),
+        borrowerPhone: borrowerPhone.trim(),
+        memberId: linkedMemberId || undefined,
+        principal: Math.round(pVal),
+        ratePercent: rVal,
+        rateUnit,
+        calcType: 'simple',
+        startDate,
+        dueDate: dueDate || undefined,
+        suretyNote: suretyNote.trim() || undefined,
+        notes: loanNotes.trim() || undefined,
+      });
+      setShowLoanForm(false);
+      setEditingLoanId(null);
+      onShowToast('Updated loan & start date ✓');
+      return;
+    }
 
     const newLoan: MoneyLoan = {
       id: generateId('loan'),
@@ -154,7 +197,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
       principal: Math.round(pVal),
       ratePercent: rVal,
       rateUnit,
-      calcType,
+      calcType: 'simple',
       startDate,
       dueDate: dueDate || undefined,
       status: 'active',
@@ -164,7 +207,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
       createdAt: new Date().toISOString(),
     };
     onAddLoan(newLoan);
-    setShowAddLoan(false);
+    setShowLoanForm(false);
     setSubTab('loans');
     setStatusFilter('active');
     onShowToast(`Added ${formatINR(newLoan.principal)} interest entry for ${newLoan.borrowerName}`);
@@ -175,10 +218,10 @@ export const InterestView: React.FC<InterestViewProps> = ({
     setSelectedLoanId(loan.id);
     setPayKind('interest');
     setPayAmount(
-      sum.interestBalanceDue > 0
-        ? String(sum.interestBalanceDue)
-        : sum.monthlyInterestOnRemaining > 0
+      sum.monthlyInterestOnRemaining > 0
         ? String(sum.monthlyInterestOnRemaining)
+        : sum.interestBalanceDue > 0
+        ? String(sum.interestBalanceDue)
         : ''
     );
     setPayMode('UPI');
@@ -208,7 +251,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
     setPayAmount('');
     setPayNote('');
     onShowToast(
-      `Recorded ${formatINR(entry.amount)} (${payKind === 'interest' ? 'Interest' : 'Principal'})`
+      `Recorded ${formatINR(entry.amount)} (${payKind === 'interest' ? 'Interest' : 'Principal'}) on ${formatShortDate(entry.date)}`
     );
   };
 
@@ -244,11 +287,28 @@ export const InterestView: React.FC<InterestViewProps> = ({
     openWhatsApp(loan.borrowerPhone, msg);
   };
 
+  // Monthly cycle dates anchored on the selected loan's exact Date Taken
+  const loanDueDatesPreview = useMemo(() => {
+    if (!selectedLoan || !selectedLoanSummary) return [];
+    const totalCycles = Math.max(3, selectedLoanSummary.elapsed.months + 2);
+    const startCycle = Math.max(1, totalCycles - 5);
+    const list: Array<{ cycle: number; date: string; isNext: boolean }> = [];
+    for (let c = startCycle; c <= totalCycles; c++) {
+      const iso = addCalendarMonthsISO(selectedLoan.startDate, c);
+      list.push({
+        cycle: c,
+        date: iso,
+        isNext: iso === selectedLoanSummary.nextDueDate,
+      });
+    }
+    return list;
+  }, [selectedLoan, selectedLoanSummary]);
+
   return (
     <div className="list-stack" style={{ gap: 14 }}>
       {/* Hero Interest Summary Card */}
       <section className="hero-card" aria-label="Money interest portfolio">
-        <p className="hero-eyebrow">Admin Money Interest Ledger</p>
+        <p className="hero-eyebrow">Money Interest • Principal Only</p>
         <div className="hero-amount-row">
           <h1 className="hero-amount num">{formatINR(portfolio.totalPrincipalOut)}</h1>
           <span className="hero-of">Principal Out</span>
@@ -327,7 +387,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
             <div className="empty-state">
               <Percent size={28} color="var(--brand-primary)" />
               <h3>No {statusFilter} interest entries</h3>
-              <p>Track money lent at monthly % (₹1, ₹1.5, ₹2 vaddi) or annual % with auto interest calculation.</p>
+              <p>Track money lent at simple monthly % (on principal alone), billed month-to-month from the exact date taken.</p>
               {statusFilter === 'active' && (
                 <button type="button" className="btn btn-primary" onClick={() => openNewLoanModal()}>
                   <Plus size={16} />
@@ -352,9 +412,13 @@ export const InterestView: React.FC<InterestViewProps> = ({
                           {loan.memberId && <span className="badge badge-brand">Chitti Member</span>}
                         </p>
                         <p className="row-meta">
-                          Since {loan.startDate} ({s.elapsed.months}m {s.elapsed.days}d) •{' '}
-                          {loan.calcType === 'simple' ? 'Simple' : 'Compound'}
+                          Taken {formatShortDate(loan.startDate)} ({s.elapsed.months}m {s.elapsed.days}d)
                         </p>
+                        {loan.status === 'active' && (
+                          <p className="row-meta" style={{ color: 'var(--brand-primary)', fontWeight: 600 }}>
+                            Due every {formatOrdinalDay(s.dueDay)} • Next: {formatShortDate(s.nextDueDate)}
+                          </p>
+                        )}
                       </div>
                       <span className="badge badge-gold num">{rateBadge}</span>
                     </div>
@@ -405,7 +469,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                         <button
                           type="button"
                           className="btn btn-whatsapp btn-sm"
-                          aria-label={`Send WhatsApp statement to ${loan.borrowerName}`}
+                          aria-label={`Send WhatsApp reminder to ${loan.borrowerName}`}
                           onClick={() => handleSendWhatsApp(loan)}
                         >
                           <MessageCircle size={14} />
@@ -427,13 +491,13 @@ export const InterestView: React.FC<InterestViewProps> = ({
         </div>
       )}
 
-      {/* SUB-TAB 2: QUICK INTEREST CALCULATOR */}
+      {/* SUB-TAB 2: QUICK INTEREST CALCULATOR (PRINCIPAL ONLY) */}
       {subTab === 'calculator' && (
         <div className="list-stack" style={{ gap: 12 }}>
           <div className="card list-stack" style={{ gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Calculator size={18} color="var(--brand-primary)" />
-              <p className="row-title">Money Interest Calculator (Vaddi / %)</p>
+              <p className="row-title">Interest Calculator (Principal Only)</p>
             </div>
 
             <div className="field-group">
@@ -498,44 +562,23 @@ export const InterestView: React.FC<InterestViewProps> = ({
               </div>
             )}
 
-            <div className="field-row-2">
-              <div className="field-group">
-                <span className="field-label">Type</span>
-                <div className="segmented">
-                  <button
-                    type="button"
-                    className={`segmented-btn ${calcMethod === 'simple' ? 'active' : ''}`}
-                    onClick={() => setCalcMethod('simple')}
-                  >
-                    Simple
-                  </button>
-                  <button
-                    type="button"
-                    className={`segmented-btn ${calcMethod === 'compound' ? 'active' : ''}`}
-                    onClick={() => setCalcMethod('compound')}
-                  >
-                    Compound
-                  </button>
-                </div>
-              </div>
-              <div className="field-group">
-                <span className="field-label">Duration Input</span>
-                <div className="segmented">
-                  <button
-                    type="button"
-                    className={`segmented-btn ${durationMode === 'manual' ? 'active' : ''}`}
-                    onClick={() => setDurationMode('manual')}
-                  >
-                    Months
-                  </button>
-                  <button
-                    type="button"
-                    className={`segmented-btn ${durationMode === 'dates' ? 'active' : ''}`}
-                    onClick={() => setDurationMode('dates')}
-                  >
-                    Dates
-                  </button>
-                </div>
+            <div className="field-group">
+              <span className="field-label">Duration Basis (Exact Calendar Months)</span>
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={`segmented-btn ${durationMode === 'dates' ? 'active' : ''}`}
+                  onClick={() => setDurationMode('dates')}
+                >
+                  Exact Dates
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${durationMode === 'manual' ? 'active' : ''}`}
+                  onClick={() => setDurationMode('manual')}
+                >
+                  Manual Months
+                </button>
               </div>
             </div>
 
@@ -558,7 +601,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                     id="calc-d"
                     type="number"
                     min={0}
-                    max={29}
+                    max={30}
                     className="field-input num"
                     value={calcDays}
                     onChange={(e) => setCalcDays(e.target.value)}
@@ -568,7 +611,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
             ) : (
               <div className="field-row-2">
                 <div className="field-group">
-                  <label className="field-label" htmlFor="calc-start">Start Date</label>
+                  <label className="field-label" htmlFor="calc-start">Date Taken</label>
                   <input
                     id="calc-start"
                     type="date"
@@ -595,7 +638,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
           <div className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: 'rgba(14,77,58,0.18)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <span className="field-label" style={{ color: 'var(--brand-primary)' }}>
-                Calculated Breakdown ({calcResult.durationMonths}m {calcResult.durationDays}d)
+                Principal-Only ({calcResult.durationMonths}m {calcResult.durationDays}d)
               </span>
               <span className="badge badge-brand num">
                 {calcResult.monthlyRatePercent.toFixed(2).replace(/\.00$/, '')}%/mo ={' '}
@@ -632,7 +675,6 @@ export const InterestView: React.FC<InterestViewProps> = ({
                   principal: Number(calcPrincipal) || 100000,
                   rate: Number(calcRate) || 2,
                   unit: calcUnit,
-                  method: calcMethod,
                   start: durationMode === 'dates' ? calcStart : todayISO(),
                 })
               }
@@ -644,9 +686,16 @@ export const InterestView: React.FC<InterestViewProps> = ({
         </div>
       )}
 
-      {/* ADD LOAN BOTTOM SHEET */}
-      <BottomSheet open={showAddLoan} onClose={() => setShowAddLoan(false)} title="Add Money on Interest">
-        <form onSubmit={handleCreateLoan} className="list-stack" style={{ gap: 12 }}>
+      {/* ADD / EDIT LOAN BOTTOM SHEET */}
+      <BottomSheet
+        open={showLoanForm}
+        onClose={() => {
+          setShowLoanForm(false);
+          setEditingLoanId(null);
+        }}
+        title={editingLoanId ? 'Edit Money Interest Loan' : 'Add Money on Interest'}
+      >
+        <form onSubmit={handleSaveLoanForm} className="list-stack" style={{ gap: 12 }}>
           {members.length > 0 && (
             <div className="field-group">
               <label className="field-label" htmlFor="loan-link-member">
@@ -723,50 +772,29 @@ export const InterestView: React.FC<InterestViewProps> = ({
             </div>
           </div>
 
-          <div className="field-row-2">
-            <div className="field-group">
-              <span className="field-label">Rate Unit</span>
-              <div className="segmented">
-                <button
-                  type="button"
-                  className={`segmented-btn ${rateUnit === 'monthly' ? 'active' : ''}`}
-                  onClick={() => setRateUnit('monthly')}
-                >
-                  % / Mo
-                </button>
-                <button
-                  type="button"
-                  className={`segmented-btn ${rateUnit === 'yearly' ? 'active' : ''}`}
-                  onClick={() => setRateUnit('yearly')}
-                >
-                  % / Yr
-                </button>
-              </div>
-            </div>
-            <div className="field-group">
-              <span className="field-label">Calculation</span>
-              <div className="segmented">
-                <button
-                  type="button"
-                  className={`segmented-btn ${calcType === 'simple' ? 'active' : ''}`}
-                  onClick={() => setCalcType('simple')}
-                >
-                  Simple
-                </button>
-                <button
-                  type="button"
-                  className={`segmented-btn ${calcType === 'compound' ? 'active' : ''}`}
-                  onClick={() => setCalcType('compound')}
-                >
-                  Compound
-                </button>
-              </div>
+          <div className="field-group">
+            <span className="field-label">Rate Unit (Simple Interest on Principal Only)</span>
+            <div className="segmented">
+              <button
+                type="button"
+                className={`segmented-btn ${rateUnit === 'monthly' ? 'active' : ''}`}
+                onClick={() => setRateUnit('monthly')}
+              >
+                % / Month
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${rateUnit === 'yearly' ? 'active' : ''}`}
+                onClick={() => setRateUnit('yearly')}
+              >
+                % / Year
+              </button>
             </div>
           </div>
 
           <div className="field-row-2">
             <div className="field-group">
-              <label className="field-label" htmlFor="loan-start">Lent Date</label>
+              <label className="field-label" htmlFor="loan-start">Date Taken</label>
               <input
                 id="loan-start"
                 type="date"
@@ -787,6 +815,9 @@ export const InterestView: React.FC<InterestViewProps> = ({
               />
             </div>
           </div>
+          <p className="helper-text" style={{ marginTop: -4 }}>
+            Monthly interest dates run month-to-month from <strong>{formatShortDate(startDate)}</strong> (not fixed to the 1st).
+          </p>
 
           <div className="field-group">
             <label className="field-label" htmlFor="loan-surety">Pro-Note / Cheque / Surety</label>
@@ -812,7 +843,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
 
           <button type="submit" className="btn btn-primary btn-full">
             <Check size={17} />
-            Save Money Interest Entry
+            {editingLoanId ? 'Save Changes' : 'Save Money Interest Entry'}
           </button>
         </form>
       </BottomSheet>
@@ -825,14 +856,45 @@ export const InterestView: React.FC<InterestViewProps> = ({
       >
         {selectedLoan && selectedLoanSummary && (
           <div className="list-stack" style={{ gap: 13 }}>
-            <div className="card list-stack" style={{ gap: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="card list-stack" style={{ gap: 9 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                 <span className="badge badge-gold num">
-                  {selectedLoanSummary.monthlyRatePercent.toFixed(2).replace(/\.00$/, '')}% / mo (
-                  {selectedLoanSummary.yearlyRatePercent.toFixed(1).replace(/\.0$/, '')}% p.a.)
+                  {selectedLoanSummary.monthlyRatePercent.toFixed(2).replace(/\.00$/, '')}% / mo (Principal only)
                 </span>
-                <span className={`badge ${selectedLoan.status === 'active' ? 'badge-brand' : 'badge-paid'}`}>
-                  {selectedLoan.status === 'active' ? 'Active' : 'Closed'}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ minHeight: 28, padding: '0 8px', fontSize: 11.5 }}
+                    onClick={() => openEditLoanModal(selectedLoan)}
+                  >
+                    <Edit3 size={12} />
+                    Edit
+                  </button>
+                  <span className={`badge ${selectedLoan.status === 'active' ? 'badge-brand' : 'badge-paid'}`}>
+                    {selectedLoan.status === 'active' ? 'Active' : 'Closed'}
+                  </span>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--brand-primary-soft)',
+                  borderRadius: 10,
+                  padding: '8px 10px',
+                  fontSize: 12.2,
+                  color: 'var(--brand-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <Calendar size={14} style={{ flexShrink: 0 }} />
+                <span>
+                  Taken <strong>{formatShortDate(selectedLoan.startDate)}</strong> • Due every{' '}
+                  <strong>{formatOrdinalDay(selectedLoanSummary.dueDay)}</strong> • Next:{' '}
+                  <strong>{formatShortDate(selectedLoanSummary.nextDueDate)}</strong>
                 </span>
               </div>
 
@@ -845,7 +907,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                   <p className="helper-text num">of {formatINR(selectedLoanSummary.principalOriginal)}</p>
                 </div>
                 <div>
-                  <p className="kpi-label">Accrued Interest ({selectedLoanSummary.elapsed.months}m {selectedLoanSummary.elapsed.days}d)</p>
+                  <p className="kpi-label">Accrued ({selectedLoanSummary.elapsed.months}m {selectedLoanSummary.elapsed.days}d)</p>
                   <p className="num" style={{ margin: 0, fontWeight: 800, fontSize: 16, color: 'var(--brand-primary)' }}>
                     {formatINR(selectedLoanSummary.accruedInterest)}
                   </p>
@@ -865,6 +927,26 @@ export const InterestView: React.FC<InterestViewProps> = ({
                 </div>
               </div>
 
+              {/* Monthly Interest Cycle Dates from Exact Date Taken */}
+              {loanDueDatesPreview.length > 0 && (
+                <div>
+                  <p className="helper-text" style={{ marginBottom: 5 }}>
+                    Monthly interest dates (from {formatShortDate(selectedLoan.startDate)}):
+                  </p>
+                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                    {loanDueDatesPreview.map((item) => (
+                      <span
+                        key={item.cycle}
+                        className={`badge num ${item.isNext ? 'badge-gold' : 'badge-upcoming'}`}
+                        style={{ fontSize: 10.5 }}
+                      >
+                        M{item.cycle}: {formatShortDate(item.date).replace(/ \d{4}$/, '')}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {selectedLoan.suretyNote && (
                 <p className="helper-text">Surety: {selectedLoan.suretyNote}</p>
               )}
@@ -874,21 +956,21 @@ export const InterestView: React.FC<InterestViewProps> = ({
                 onClick={() => handleSendWhatsApp(selectedLoan)}
               >
                 <MessageCircle size={15} />
-                Send WhatsApp Interest Statement
+                Send WhatsApp Reminder
               </button>
             </div>
 
             {selectedLoan.status === 'active' && (
               <form onSubmit={handleRecordLoanPayment} className="card list-stack" style={{ gap: 10 }}>
-                <p className="row-title" style={{ fontSize: 14.5 }}>Record Receipt</p>
+                <p className="row-title" style={{ fontSize: 14.5 }}>Record Transaction</p>
                 <div className="segmented">
                   <button
                     type="button"
                     className={`segmented-btn ${payKind === 'interest' ? 'active' : ''}`}
                     onClick={() => {
                       setPayKind('interest');
-                      if (selectedLoanSummary.interestBalanceDue > 0) {
-                        setPayAmount(String(selectedLoanSummary.interestBalanceDue));
+                      if (selectedLoanSummary.monthlyInterestOnRemaining > 0) {
+                        setPayAmount(String(selectedLoanSummary.monthlyInterestOnRemaining));
                       }
                     }}
                   >
@@ -906,6 +988,35 @@ export const InterestView: React.FC<InterestViewProps> = ({
                   </button>
                 </div>
 
+                {payKind === 'interest' && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {selectedLoanSummary.monthlyInterestOnRemaining > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() =>
+                          setPayAmount(String(selectedLoanSummary.monthlyInterestOnRemaining))
+                        }
+                      >
+                        1 Month ({formatINR(selectedLoanSummary.monthlyInterestOnRemaining)})
+                      </button>
+                    )}
+                    {selectedLoanSummary.interestBalanceDue > 0 &&
+                      selectedLoanSummary.interestBalanceDue !==
+                        selectedLoanSummary.monthlyInterestOnRemaining && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() =>
+                            setPayAmount(String(selectedLoanSummary.interestBalanceDue))
+                          }
+                        >
+                          All Pending ({formatINR(selectedLoanSummary.interestBalanceDue)})
+                        </button>
+                      )}
+                  </div>
+                )}
+
                 <div className="field-row-2">
                   <div className="field-group">
                     <label className="field-label" htmlFor="lp-amt">Amount (₹)</label>
@@ -921,7 +1032,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                     />
                   </div>
                   <div className="field-group">
-                    <label className="field-label" htmlFor="lp-date">Date</label>
+                    <label className="field-label" htmlFor="lp-date">Transaction Date</label>
                     <input
                       id="lp-date"
                       type="date"
@@ -961,7 +1072,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
 
                 <button type="submit" className="btn btn-primary btn-full">
                   <CheckCircle2 size={16} />
-                  Save {payKind === 'interest' ? 'Interest' : 'Principal'} Payment
+                  Save {payKind === 'interest' ? 'Interest' : 'Principal'} Transaction
                 </button>
               </form>
             )}
@@ -969,7 +1080,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
             {selectedLoan.payments.length > 0 && (
               <div>
                 <p className="field-label" style={{ marginBottom: 6 }}>
-                  Payment History ({selectedLoan.payments.length})
+                  Transaction History ({selectedLoan.payments.length})
                 </p>
                 <div className="list-card">
                   {[...selectedLoan.payments]
@@ -985,17 +1096,35 @@ export const InterestView: React.FC<InterestViewProps> = ({
                             <span className="badge badge-upcoming">{p.mode}</span>
                           </p>
                           <p className="row-meta">
-                            {p.date}
+                            {formatShortDate(p.date)}
                             {p.note ? ` • ${p.note}` : ''}
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          onClick={() => handleDeleteLoanPayment(p.id)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        <div style={{ display: 'flex', gap: 5 }}>
+                          <button
+                            type="button"
+                            className="btn btn-whatsapp btn-sm"
+                            title="Send WhatsApp Receipt"
+                            onClick={() => {
+                              const msg = composeSimpleReceiptMessage({
+                                memberName: selectedLoan.borrowerName,
+                                amount: p.amount,
+                                mode: p.mode,
+                                date: p.date,
+                              });
+                              openWhatsApp(selectedLoan.borrowerPhone, msg);
+                            }}
+                          >
+                            <MessageCircle size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleDeleteLoanPayment(p.id)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </div>
                     ))}
                 </div>
