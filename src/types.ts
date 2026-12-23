@@ -113,35 +113,3 @@ export interface PresetPlan {
   monthlyIncrement: number;
 }
 
-/** Compact read-only payload shared with a specific member via URL hash */
-export interface MemberSnapshot {
-  v: number;
-  generatedAt: string;
-  organizerName: string;
-  organizerPhone: string;
-  organizerUpi: string;
-  member: {
-    id: string;
-    name: string;
-    phone: string;
-  };
-  entries: Array<{
-    groupId: string;
-    groupName: string;
-    chitValue: number;
-    durationMonths: number;
-    baseInstallment: number;
-    postLiftExtra: number;
-    month1Payout: number;
-    monthlyIncrement: number;
-    customPayouts?: Record<number, number>;
-    startMonth: string;
-    dueDay: number;
-    currentMonth: number;
-    slotNumber: number;
-    liftMonth: number | null;
-    payoutDisbursed: boolean;
-    payoutDate?: string;
-    paymentsByMonth: Record<number, PaymentEntry[]>;
-  }>;
-}

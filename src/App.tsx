@@ -13,12 +13,10 @@ import type {
   AppSettings,
   ChitGroup,
   Member,
-  MemberSnapshot,
   MoneyLoan,
   PaymentEntry,
 } from './types';
 import { paymentKey } from './utils/chitMath';
-import { buildMemberSnapshot, decodeMemberSnapshotFromHash } from './utils/memberShare';
 import { createEmptyData, loadAppData, saveAppData } from './utils/storage';
 import { HomeView } from './components/HomeView';
 import { GroupsView } from './components/GroupsView';
@@ -29,18 +27,12 @@ import { ChartsView } from './components/ChartsView';
 import { SettingsView } from './components/SettingsView';
 import { NewGroupSheet } from './components/NewGroupSheet';
 import { PaymentSheet } from './components/PaymentSheet';
-import { MemberPortalView } from './components/MemberPortalView';
 import { PasscodeLock } from './components/PasscodeLock';
 import appIcon from './assets/app-icon.png';
 
 type MainTab = 'home' | 'groups' | 'interest' | 'members' | 'charts' | 'settings';
 
 export const App: React.FC = () => {
-  // Detect read-only shared Member Passbook URL hash (#member=...)
-  const [sharedMemberSnapshot, setSharedMemberSnapshot] = useState<MemberSnapshot | null>(() =>
-    decodeMemberSnapshotFromHash(window.location.hash)
-  );
-
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
@@ -52,9 +44,6 @@ export const App: React.FC = () => {
     slotId: string;
     month: number;
   } | null>(null);
-
-  // In-app preview of Member Portal
-  const [previewMemberId, setPreviewMemberId] = useState<string | null>(null);
 
   // Local PIN lock state
   const [unlocked, setUnlocked] = useState<boolean>(() => !loadAppData().settings.passcodeEnabled);
@@ -71,24 +60,10 @@ export const App: React.FC = () => {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Listen for hash changes (if a member opens a link while app is open)
-  useEffect(() => {
-    const onHash = () => {
-      setSharedMemberSnapshot(decodeMemberSnapshotFromHash(window.location.hash));
-    };
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
-
   // Persist every data change automatically
   useEffect(() => {
     saveAppData(data);
   }, [data]);
-
-  // If opened via shared #member=... URL, render read-only Member Portal immediately
-  if (sharedMemberSnapshot) {
-    return <MemberPortalView snapshot={sharedMemberSnapshot} />;
-  }
 
   // If Passcode Lock is enabled and not unlocked yet
   if (data.settings.passcodeEnabled && !unlocked) {
@@ -99,20 +74,6 @@ export const App: React.FC = () => {
         onUnlock={() => setUnlocked(true)}
       />
     );
-  }
-
-  // If Organizer is previewing a specific member's passbook
-  if (previewMemberId) {
-    const snap = buildMemberSnapshot(data, previewMemberId);
-    if (snap) {
-      return (
-        <MemberPortalView
-          snapshot={snap}
-          isPreview
-          onExitPreview={() => setPreviewMemberId(null)}
-        />
-      );
-    }
   }
 
   const updateData = (updater: (prev: AppData) => AppData) => {
@@ -284,7 +245,7 @@ export const App: React.FC = () => {
           <img src={appIcon} alt="Chitti icon" className="top-bar-logo" />
           <div style={{ minWidth: 0 }}>
             <p className="top-bar-title">{data.settings.organizerName || 'Chitti'}</p>
-            <p className="top-bar-subtitle">Personal Chit & Interest</p>
+            <p className="top-bar-subtitle">Owner Ledger • Chits & Interest</p>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -364,7 +325,6 @@ export const App: React.FC = () => {
             onAddMember={handleAddMember}
             onUpdateMember={handleUpdateMember}
             onDeleteMember={handleDeleteMember}
-            onPreviewMemberPortal={(memberId) => setPreviewMemberId(memberId)}
             onQuickCollect={(groupId, slotId, month) =>
               setCollectTarget({ groupId, slotId, month })
             }

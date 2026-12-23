@@ -1,7 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Copy,
-  Eye,
   MessageCircle,
   Percent,
   Phone,
@@ -19,12 +17,7 @@ import {
   getSlotMonthState,
 } from '../utils/chitMath';
 import { getLoanLiveSummary } from '../utils/interestMath';
-import { buildMemberSnapshot, encodeMemberSnapshotUrl } from '../utils/memberShare';
-import {
-  composeCombinedMemberReminderMessage,
-  composeMemberPortalShareMessage,
-  openWhatsApp,
-} from '../utils/whatsapp';
+import { composeCombinedMemberReminderMessage, openWhatsApp } from '../utils/whatsapp';
 import { BottomSheet } from './BottomSheet';
 
 interface MembersViewProps {
@@ -32,7 +25,6 @@ interface MembersViewProps {
   onAddMember: (member: Member) => void;
   onUpdateMember: (member: Member) => void;
   onDeleteMember: (memberId: string) => void;
-  onPreviewMemberPortal: (memberId: string) => void;
   onQuickCollect: (groupId: string, slotId: string, month: number) => void;
   onOpenInterestTab: () => void;
   onShowToast: (msg: string) => void;
@@ -43,7 +35,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
   onAddMember,
   onUpdateMember,
   onDeleteMember,
-  onPreviewMemberPortal,
   onQuickCollect,
   onOpenInterestTab,
   onShowToast,
@@ -226,18 +217,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
     ? data.loans.filter((l) => l.memberId === selectedMember.id && l.status === 'active')
     : [];
 
-  const handleSharePortalWhatsApp = (member: Member) => {
-    const snap = buildMemberSnapshot(data, member.id);
-    if (!snap) return;
-    const url = encodeMemberSnapshotUrl(snap);
-    const msg = composeMemberPortalShareMessage({
-      memberName: member.name,
-      portalUrl: url,
-      organizerName: data.settings.organizerName,
-    });
-    openWhatsApp(member.phone, msg);
-  };
-
   const handleCombinedWhatsAppReminder = (member: Member) => {
     const st = memberStats.get(member.id);
     if (!st || st.pendingRows.length === 0) return;
@@ -249,18 +228,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
       organizerUpi: data.settings.organizerUpi,
     });
     openWhatsApp(member.phone, msg);
-  };
-
-  const handleCopyPortalLink = async (member: Member) => {
-    const snap = buildMemberSnapshot(data, member.id);
-    if (!snap) return;
-    const url = encodeMemberSnapshotUrl(snap);
-    try {
-      await navigator.clipboard.writeText(url);
-      onShowToast('Member passbook link copied!');
-    } catch {
-      onShowToast('Could not copy automatically — use WhatsApp Share.');
-    }
   };
 
   return (
@@ -285,7 +252,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
         <div className="empty-state">
           <User size={28} color="var(--brand-primary)" />
           <h3>No members found</h3>
-          <p>Add your chit subscribers here to assign slots across multiple chittis and share their unified passbook.</p>
+          <p>Add your subscribers here to assign them across multiple chittis and track combined dues.</p>
           <button type="button" className="btn btn-primary" onClick={openAdd}>
             <Plus size={16} />
             Add First Member
@@ -334,7 +301,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
         </div>
       )}
 
-      {/* Member Detail Sheet (Cross-Chitti + Linked Interest Exposure) */}
+      {/* Owner Member Detail Sheet (Cross-Chitti + Linked Interest Exposure) */}
       <BottomSheet
         open={Boolean(selectedMember)}
         onClose={() => setSelectedMemberId(null)}
@@ -396,7 +363,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
               </div>
             )}
 
-            {/* Linked Money Interest Exposure (if this chit member also took money on interest) */}
+            {/* Linked Money Interest Exposure */}
             {selectedMemberLoans.length > 0 && (
               <div
                 className="card"
@@ -431,48 +398,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
                 </button>
               </div>
             )}
-
-            {/* Member Portal Sharing Controls */}
-            <div className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: 'rgba(14,77,58,0.16)' }}>
-              <p className="field-label" style={{ color: 'var(--brand-primary)', marginBottom: 4 }}>
-                Unified Member Passbook ({selectedStats.groupsCount} Chit{selectedStats.groupsCount === 1 ? '' : 's'})
-              </p>
-              <p className="helper-text" style={{ marginBottom: 10 }}>
-                One link shows {selectedMember.name} all their slots across every chit batch on their iPhone.
-              </p>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-whatsapp btn-sm"
-                  style={{ flex: 1 }}
-                  onClick={() => handleSharePortalWhatsApp(selectedMember)}
-                >
-                  <MessageCircle size={15} />
-                  WhatsApp Passbook
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  style={{ background: '#fff' }}
-                  onClick={() => handleCopyPortalLink(selectedMember)}
-                >
-                  <Copy size={14} />
-                  Copy Link
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    const id = selectedMember.id;
-                    setSelectedMemberId(null);
-                    onPreviewMemberPortal(id);
-                  }}
-                >
-                  <Eye size={14} />
-                  Preview
-                </button>
-              </div>
-            </div>
 
             {/* Assigned Slots Across All Chittis */}
             <div>

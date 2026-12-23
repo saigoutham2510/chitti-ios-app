@@ -126,24 +126,6 @@ export function composeLiftMessage(params: {
   return lines.join('\n');
 }
 
-export function composeMemberPortalShareMessage(params: {
-  memberName: string;
-  portalUrl: string;
-  organizerName: string;
-}): string {
-  const lines = [
-    `Namaste ${params.memberName} garu,`,
-    ``,
-    `Here is your personal Chitti passbook link to check your monthly schedule, paid receipts, and lift details anytime on your phone:`,
-    params.portalUrl,
-  ];
-  if (params.organizerName) {
-    lines.push(``);
-    lines.push(`— ${params.organizerName}`);
-  }
-  return lines.join('\n');
-}
-
 export function composeCombinedMemberReminderMessage(params: {
   memberName: string;
   items: Array<{
