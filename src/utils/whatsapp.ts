@@ -19,6 +19,29 @@ export function openWhatsApp(phone: string, text: string): void {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+function buildGenericPaymentReminder(params: {
+  memberName: string;
+  amountDue: number;
+  organizerName: string;
+  organizerUpi?: string;
+}): string {
+  const lines = [
+    `Namaste ${params.memberName} garu,`,
+    ``,
+    `Friendly reminder: Your pending payment is *${formatINR(params.amountDue)}*.`,
+  ];
+  if (params.organizerUpi) {
+    lines.push(``);
+    lines.push(`UPI ID: ${params.organizerUpi}`);
+  }
+  lines.push(``);
+  lines.push(`Please share screenshot once paid. Thank you!`);
+  if (params.organizerName) {
+    lines.push(`— ${params.organizerName}`);
+  }
+  return lines.join('\n');
+}
+
 export function composeReminderMessage(params: {
   memberName: string;
   groupName: string;
@@ -33,32 +56,26 @@ export function composeReminderMessage(params: {
   organizerName: string;
   organizerUpi?: string;
 }): string {
-  const lines = [
-    `Namaste ${params.memberName} garu,`,
-    ``,
-    `Friendly reminder for your *${params.groupName}* (Slot #${params.slotNumber}):`,
-    `• Month ${params.month} (${params.monthLabel})`,
-    `• Installment Due: *${formatINR(params.due)}*${params.isPostLiftRate ? ' (includes post-lift extra)' : ''}`,
-  ];
+  return buildGenericPaymentReminder({
+    memberName: params.memberName,
+    amountDue: params.remaining,
+    organizerName: params.organizerName,
+    organizerUpi: params.organizerUpi,
+  });
+}
 
-  if (params.paid > 0) {
-    lines.push(`• Already Paid: ${formatINR(params.paid)}`);
-    lines.push(`• Balance Pending: *${formatINR(params.remaining)}*`);
-  }
-
-  lines.push(`• Due Date: ${params.dueDay}th of the month`);
-
-  if (params.organizerUpi) {
-    lines.push(``);
-    lines.push(`UPI ID: ${params.organizerUpi}`);
-  }
-
-  lines.push(``);
-  lines.push(`Please share screenshot once paid. Thank you!`);
-  if (params.organizerName) {
-    lines.push(`— ${params.organizerName}`);
-  }
-  return lines.join('\n');
+export function composeCombinedMemberReminderMessage(params: {
+  memberName: string;
+  totalDue: number;
+  organizerName: string;
+  organizerUpi?: string;
+}): string {
+  return buildGenericPaymentReminder({
+    memberName: params.memberName,
+    amountDue: params.totalDue,
+    organizerName: params.organizerName,
+    organizerUpi: params.organizerUpi,
+  });
 }
 
 export function composeReceiptMessage(params: {
@@ -74,21 +91,10 @@ export function composeReceiptMessage(params: {
   dueForMonth: number;
   organizerName: string;
 }): string {
-  const remaining = Math.max(0, params.dueForMonth - params.totalPaidForMonth);
-  const statusLine =
-    remaining === 0
-      ? `Status: *PAID IN FULL*`
-      : `Status: Partial (${formatINR(remaining)} remaining)`;
-
   const lines = [
-    `*Payment Receipt — ${params.groupName}*`,
-    `Member: ${params.memberName} (Slot #${params.slotNumber})`,
-    `Month ${params.month} (${params.monthLabel})`,
+    `Namaste ${params.memberName} garu,`,
     ``,
-    `• Received: *${formatINR(params.amountJustPaid)}* via ${params.mode}`,
-    `• Date: ${params.date}`,
-    `• ${statusLine}`,
-    ``,
+    `Received *${formatINR(params.amountJustPaid)}* (${params.mode}) on ${params.date}.`,
     `Thank you!`,
   ];
   if (params.organizerName) lines.push(`— ${params.organizerName}`);
@@ -107,45 +113,16 @@ export function composeLiftMessage(params: {
   organizerName: string;
 }): string {
   const lines = [
-    `*Chit Lift Confirmation — ${params.groupName}*`,
-    `Congratulations ${params.memberName} garu!`,
+    `Namaste ${params.memberName} garu,`,
     ``,
-    `• Slot #${params.slotNumber} lifted in *Month ${params.liftMonth}* (${params.monthLabel})`,
-    `• Payout Amount: *${formatINR(params.payoutAmount)}*`,
+    `Payout amount of *${formatINR(params.payoutAmount)}* is confirmed.`,
   ];
-
   if (params.nextMonth > 0) {
-    lines.push(
-      `• From Month ${params.nextMonth} onwards, your monthly payment will be *${formatINR(params.newMonthlyDue)}*`
-    );
+    lines.push(`Your updated monthly payment from next month is *${formatINR(params.newMonthlyDue)}*.`);
   }
-
   lines.push(``);
   lines.push(`Thank you!`);
   if (params.organizerName) lines.push(`— ${params.organizerName}`);
-  return lines.join('\n');
-}
-
-export function composeCombinedMemberReminderMessage(params: {
-  memberName: string;
-  totalDue: number;
-  organizerName: string;
-  organizerUpi?: string;
-}): string {
-  const lines = [
-    `Namaste ${params.memberName} garu,`,
-    ``,
-    `Friendly reminder: Your total pending Chitti amount is *${formatINR(params.totalDue)}*.`,
-  ];
-  if (params.organizerUpi) {
-    lines.push(``);
-    lines.push(`UPI ID: ${params.organizerUpi}`);
-  }
-  lines.push(``);
-  lines.push(`Please pay at your convenience and share the screenshot. Thank you!`);
-  if (params.organizerName) {
-    lines.push(`— ${params.organizerName}`);
-  }
   return lines.join('\n');
 }
 
@@ -160,24 +137,12 @@ export function composeLoanReminderMessage(params: {
   organizerName: string;
   organizerUpi?: string;
 }): string {
-  const lines = [
-    `Namaste ${params.borrowerName} garu,`,
-    ``,
-    `Interest account summary (since ${params.startDate}):`,
-    `• Principal Balance: *${formatINR(params.principalRemaining)}*`,
-    `• Interest Rate: ${params.monthlyRatePercent.toFixed(2).replace(/\.00$/, '')}% / month (${formatINR(params.monthlyInterest)}/mo)`,
-    `• Pending Interest: *${formatINR(params.interestBalanceDue)}*`,
-    `• Total Balance (Principal + Interest): *${formatINR(params.totalBalanceDue)}*`,
-  ];
-  if (params.organizerUpi) {
-    lines.push(``);
-    lines.push(`UPI ID: ${params.organizerUpi}`);
-  }
-  lines.push(``);
-  lines.push(`Thank you!`);
-  if (params.organizerName) {
-    lines.push(`— ${params.organizerName}`);
-  }
-  return lines.join('\n');
+  const amount =
+    params.interestBalanceDue > 0 ? params.interestBalanceDue : params.totalBalanceDue;
+  return buildGenericPaymentReminder({
+    memberName: params.borrowerName,
+    amountDue: amount,
+    organizerName: params.organizerName,
+    organizerUpi: params.organizerUpi,
+  });
 }
-
