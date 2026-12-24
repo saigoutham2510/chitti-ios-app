@@ -328,11 +328,18 @@ export function normalizeToV2(parsed: any): AppData | null {
           }
         }
       }
+      const normalizedExtra =
+        dur === 25
+          ? 0
+          : dur === 20 && (!c.postLiftExtra || c.postLiftExtra <= 0)
+          ? Math.round((Number(c.chitValue) || 0) * 0.01)
+          : Math.max(0, Math.round(Number(c.postLiftExtra) || 0));
       return {
         ...c,
         durationMonths: dur,
         currentMonth: cur,
         liftMonth: lift,
+        postLiftExtra: normalizedExtra,
         payments: cleanPayments,
       };
     });

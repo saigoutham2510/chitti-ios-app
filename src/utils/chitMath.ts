@@ -135,7 +135,8 @@ export function getChitMonthState(
   const entries = getChitPaymentsForMonth(chit, month);
   const paid = entries.reduce((sum, p) => sum + p.amount, 0);
   const remaining = Math.max(0, due - paid);
-  const isPostLiftRate = chit.liftMonth != null && month > chit.liftMonth;
+  const isPostLiftRate =
+    chit.liftMonth != null && month > chit.liftMonth && chit.postLiftExtra > 0;
   const dueDay = Math.max(1, Math.min(28, Math.round(chit.dueDay) || 10));
   const dueDateISO = getChitMonthDueDateISO(chit, month);
 

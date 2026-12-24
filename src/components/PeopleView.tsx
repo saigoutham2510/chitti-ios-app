@@ -549,12 +549,14 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                       ) : (
                         row.activeChits.map((c) => {
                           const payoutMo = c.payoutDisbursed ? getChitPayoutMonthLabel(c) : null;
+                          const durTag =
+                            c.durationMonths === 25 ? '25m Fixed' : `${c.durationMonths}m`;
                           return (
                             <span
                               key={c.id}
                               className={`badge ${c.payoutDisbursed ? 'badge-gold' : 'badge-brand'} num`}
                             >
-                              {formatCompactINR(c.chitValue)} •{' '}
+                              {formatCompactINR(c.chitValue)} ({durTag}) •{' '}
                               {payoutMo
                                 ? `Paid ${payoutMo.replace(' 20', ' ')}`
                                 : getCalendarMonthLabel(c.startMonth, 1).replace(' 20', ' ')}
@@ -619,7 +621,10 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                     >
                       <p className="row-title">
                         <span>{mem?.name ?? 'Unknown'}</span>
-                        <span className="badge badge-brand num">{formatCompactINR(c.chitValue)}</span>
+                        <span className="badge badge-brand num">
+                          {formatCompactINR(c.chitValue)} •{' '}
+                          {c.durationMonths === 25 ? '25m Fixed' : `${c.durationMonths}m`}
+                        </span>
                       </p>
                       <p className="row-meta num">
                         Start {getCalendarMonthLabel(c.startMonth, 1)} • M{c.currentMonth}/{c.durationMonths} •{' '}

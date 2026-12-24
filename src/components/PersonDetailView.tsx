@@ -224,7 +224,13 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     const cur = Math.max(1, Math.min(dur, parseIntClean(ecCurrentMonth, editingChit.currentMonth)));
     const safeVal = Math.max(1, parseIntClean(ecValue, editingChit.chitValue));
     const safeBase = Math.max(0, parseIntClean(ecBase, 0));
-    const safeExtra = Math.max(0, parseIntClean(ecExtra, 0));
+    const rawExtra = Math.max(0, parseIntClean(ecExtra, 0));
+    const safeExtra =
+      dur === 25
+        ? 0
+        : dur === 20 && rawExtra === 0
+        ? Math.round(safeVal * 0.01)
+        : rawExtra;
     const safeM1 = Math.max(0, parseIntClean(ecM1Payout, 0));
     const safeInc = Math.max(0, parseIntClean(ecIncrement, 0));
     const safeStart = ecStartMonth || editingChit.startMonth;
@@ -786,7 +792,19 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <p className="row-title" style={{ fontSize: 16 }}>
-                      {getChitDisplayName(chit)}
+                      <span>{getChitDisplayName(chit)}</span>
+                      <span
+                        className={`badge num ${
+                          chit.durationMonths === 25 ? 'badge-gold' : 'badge-brand'
+                        }`}
+                        style={{ fontSize: 11 }}
+                      >
+                        {chit.durationMonths === 25
+                          ? '25 Mos • Fixed'
+                          : chit.durationMonths === 20
+                          ? '20 Mos • Regular'
+                          : `${chit.durationMonths} Mos`}
+                      </span>
                       {chit.status === 'completed' && (
                         <span className="badge badge-paid">Settled</span>
                       )}
@@ -799,7 +817,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       </span>
                       <span>•</span>
                       <span>
-                        {chit.postLiftExtra === 0
+                        {chit.durationMonths === 25
                           ? `${formatINR(chit.baseInstallment)}/mo (Fixed)`
                           : chit.payoutDisbursed ||
                             (chit.liftMonth != null && chit.liftMonth <= chit.currentMonth)
@@ -1624,19 +1642,19 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
               };
               const curValNum = parseIntClean(ecValue);
               const curDurNum = Math.max(2, Math.min(60, parseIntClean(ecDuration) || 20));
-              const isFixedNow = parseIntClean(ecExtra) === 0;
+              const isFixedNow = curDurNum === 25;
               const lakhOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
               const matchedLakh = lakhOptions.find((l) => l * 100000 === curValNum);
 
-              const applyValueAndRecalc = (val: number, dur = curDurNum, fixed = isFixedNow) => {
+              const applyValueAndRecalc = (val: number, dur = curDurNum) => {
+                const fixed = dur === 25;
                 setEcValue(val > 0 ? String(val) : '');
                 if (val > 0) {
-                  const nextBase =
-                    fixed && dur === 25
-                      ? val === 300000
-                        ? 15750
-                        : Math.round(val * 0.0525)
-                      : Math.round(val / dur);
+                  const nextBase = fixed
+                    ? val === 300000
+                      ? 15750
+                      : Math.round(val * 0.0525)
+                    : Math.round(val / dur);
                   const nextExtra = fixed ? 0 : Math.round(val * 0.01);
                   setEcBase(String(nextBase));
                   setEcExtra(String(nextExtra));
@@ -1697,12 +1715,11 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           setEcValue(raw);
                           const val = parseIntClean(raw);
                           if (val >= 1000) {
-                            const nextBase =
-                              isFixedNow && curDurNum === 25
-                                ? val === 300000
-                                  ? 15750
-                                  : Math.round(val * 0.0525)
-                                : Math.round(val / curDurNum);
+                            const nextBase = isFixedNow
+                              ? val === 300000
+                                ? 15750
+                                : Math.round(val * 0.0525)
+                              : Math.round(val / curDurNum);
                             setEcBase(String(nextBase));
                             setEcExtra(String(isFixedNow ? 0 : Math.round(val * 0.01)));
                             setEcM1Payout(String(Math.round(val * 0.95)));
@@ -1726,8 +1743,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           setEcDuration(raw);
                           const d = Number(raw);
                           if (d >= 2 && d <= 60 && curValNum > 0) {
-                            const nextFixed = d === 25 ? true : isFixedNow;
-                            applyValueAndRecalc(curValNum, d, nextFixed);
+                            applyValueAndRecalc(curValNum, d);
                           }
                         }}
                         required
@@ -1758,7 +1774,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                             }
                           }}
                         >
-                          {m} Mos{m === '25' ? ' (Fixed)' : ''}
+                          {m === '25' ? '25 Mos (Fixed)' : '20 Mos (Regular)'}
                         </button>
                       ))}
                     </div>
@@ -1767,16 +1783,24 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         type="checkbox"
                         checked={isFixedNow}
                         onChange={(e) => {
-                          if (e.target.checked) {
+                          const nextDur = e.target.checked ? 25 : 20;
+                          setEcDuration(String(nextDur));
+                          if (nextDur === 25) {
                             setEcExtra('0');
+                            setEcBase(
+                              curValNum === 300000 || curValNum === 0
+                                ? '15750'
+                                : String(Math.round(curValNum * 0.0525))
+                            );
                           } else {
                             const val = curValNum || editingChit.chitValue;
+                            setEcBase(String(Math.round(val / 20)));
                             setEcExtra(String(Math.round(val * 0.01)));
                           }
                         }}
                         style={{ width: 16, height: 16, accentColor: 'var(--brand-primary)' }}
                       />
-                      Fixed after lift
+                      Fixed (25 Mos)
                     </label>
                   </div>
                   <div className="field-row-2">

@@ -208,17 +208,22 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
       setChitType('fixed');
       setExtraStr('0');
       setBaseStr(
-        String(chitValue === 300000 || chitValue === 0 ? FIXED_25_DEFAULT_MONTHLY : Math.round(chitValue * 0.0525))
+        String(
+          chitValue === 300000 || chitValue === 0
+            ? FIXED_25_DEFAULT_MONTHLY
+            : Math.round(chitValue * 0.0525)
+        )
       );
-    } else if (chitValue > 0) {
-      setBaseStr(String(Math.round(chitValue / safe)));
-      if (chitType === 'fixed') {
-        setExtraStr('0');
+    } else {
+      setChitType('standard');
+      if (chitValue > 0) {
+        setBaseStr(String(Math.round(chitValue / safe)));
+        setExtraStr(String(Math.round(chitValue * 0.01)));
       }
     }
   };
 
-  const isFixedMonthly = chitType === 'fixed' || postLiftExtra === 0;
+  const isFixedMonthly = durationMonths === 25;
 
   const lastPayout = useMemo(
     () => getMonthPayout({ month1Payout, monthlyIncrement }, durationMonths),
@@ -274,6 +279,12 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     const safeCur = Math.max(1, Math.min(durationMonths, currentMonth));
     const safeDueDay = Math.max(1, Math.min(28, dueDay));
     const safeBase = Math.round(baseInstallment);
+    const safeExtra =
+      durationMonths === 25
+        ? 0
+        : durationMonths === 20 && postLiftExtra === 0
+        ? Math.round(chitValue * 0.01)
+        : Math.round(postLiftExtra);
     const created: PersonChit[] = [];
 
     for (let i = 0; i < qty; i++) {
@@ -305,11 +316,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
         id: generateId('chit'),
         memberId,
         label: autoLabel,
-        presetKey: chitType === 'fixed' ? 'custom' : presetKey,
+        presetKey: durationMonths === 25 ? 'custom' : presetKey,
         chitValue: Math.round(chitValue),
         durationMonths,
         baseInstallment: safeBase,
-        postLiftExtra: chitType === 'fixed' ? 0 : Math.round(postLiftExtra),
+        postLiftExtra: safeExtra,
         month1Payout: Math.round(month1Payout),
         monthlyIncrement: Math.round(monthlyIncrement),
         startMonth,
@@ -606,7 +617,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
             </div>
           </div>
 
-          {/* Quick 20 / 25 Month Switcher + Fixed Monthly Toggle */}
+          {/* Quick 20 (Regular) / 25 (Fixed) Month Switcher */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 5 }}>
               {[20, 25].map((m) => (
@@ -617,7 +628,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                   style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
                   onClick={() => handleDurationChange(m)}
                 >
-                  {m} Mos{m === 25 ? ' (Fixed)' : ''}
+                  {m === 25 ? '25 Mos (Fixed)' : '20 Mos (Regular)'}
                 </button>
               ))}
             </div>
@@ -636,17 +647,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                 type="checkbox"
                 checked={isFixedMonthly}
                 onChange={(e) => {
-                  if (e.target.checked) {
-                    setChitType('fixed');
-                    setExtraStr('0');
-                  } else {
-                    setChitType('standard');
-                    setExtraStr(String(Math.round(chitValue * 0.01)));
-                  }
+                  handleSelectChitType(e.target.checked ? 'fixed' : 'standard');
                 }}
                 style={{ width: 16, height: 16, accentColor: 'var(--brand-primary)' }}
               />
-              Fixed even after lift
+              Fixed (25 Mos)
             </label>
           </div>
 
