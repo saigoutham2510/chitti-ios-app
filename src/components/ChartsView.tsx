@@ -10,6 +10,7 @@ interface ChartsViewProps {
 export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
   const [selectedKey, setSelectedKey] = useState<'1L' | '2L' | '5L' | '10L' | 'custom'>('1L');
   const [customValue, setCustomValue] = useState(300000);
+  const [customDuration, setCustomDuration] = useState(20);
   const [customBase, setCustomBase] = useState(15000);
   const [customExtra, setCustomExtra] = useState(3000);
   const [customM1, setCustomM1] = useState(285000);
@@ -25,13 +26,13 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
       label: `Custom (${formatINR(customValue)})`,
       shortLabel: 'Custom',
       chitValue: customValue,
-      durationMonths: 20,
+      durationMonths: Math.max(2, Math.min(60, customDuration)),
       baseInstallment: customBase,
       postLiftExtra: customExtra,
       month1Payout: customM1,
       monthlyIncrement: customStep,
     };
-  }, [selectedKey, customValue, customBase, customExtra, customM1, customStep]);
+  }, [selectedKey, customValue, customDuration, customBase, customExtra, customM1, customStep]);
 
   const safeSimMonth = Math.min(simMonth, plan.durationMonths);
   const sim = useMemo(() => simulateLift(plan, safeSimMonth), [plan, safeSimMonth]);
@@ -132,21 +133,53 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
 
       {selectedKey === 'custom' && (
         <div className="card list-stack" style={{ gap: 10 }}>
-          <div className="field-group">
-            <label className="field-label">Chit Value (₹) — 20 Months</label>
-            <input
-              type="number"
-              className="field-input num"
-              value={customValue}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setCustomValue(v);
-                setCustomBase(Math.round(v / 20));
-                setCustomExtra(Math.round(v * 0.01));
-                setCustomM1(Math.round(v * 0.95));
-                setCustomStep(Math.round(v * 0.01));
-              }}
-            />
+          <div className="field-row-2">
+            <div className="field-group">
+              <label className="field-label">Chit Value (₹)</label>
+              <input
+                type="number"
+                className="field-input num"
+                value={customValue}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setCustomValue(v);
+                  setCustomBase(Math.round(v / customDuration));
+                  setCustomExtra(Math.round(v * 0.01));
+                  setCustomM1(Math.round(v * 0.95));
+                  setCustomStep(Math.round(v * 0.01));
+                }}
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label">Months</label>
+              <input
+                type="number"
+                min={2}
+                max={60}
+                className="field-input num"
+                value={customDuration}
+                onChange={(e) => {
+                  const d = Math.max(2, Math.min(60, Number(e.target.value) || 20));
+                  setCustomDuration(d);
+                  setCustomBase(Math.round(customValue / d));
+                }}
+              />
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {[20, 25].map((m) => (
+              <button
+                key={m}
+                type="button"
+                className={`btn btn-sm ${customDuration === m ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setCustomDuration(m);
+                  setCustomBase(Math.round(customValue / m));
+                }}
+              >
+                {m} Months
+              </button>
+            ))}
           </div>
           <div className="field-row-2">
             <div className="field-group">

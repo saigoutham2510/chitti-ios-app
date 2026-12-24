@@ -357,13 +357,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <ArrowRight size={16} color="var(--brand-primary)" style={{ flexShrink: 0 }} />
       </button>
 
-      {/* Finishing at Month 20 (1-Tap Mark Settled) */}
+      {/* Finishing Final Month (1-Tap Mark Settled) */}
       {finishingChits.length > 0 && (
         <section>
           <div className="section-header">
             <h2 className="section-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <Flag size={15} color="var(--brand-primary)" />
-              Finishing at Month 20 ({finishingChits.length})
+              Finishing This Month ({finishingChits.length})
             </h2>
             {finishingChits.length > 4 && (
               <button
@@ -387,12 +387,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 >
                   <p className="row-title" style={{ fontSize: 14 }}>
                     {item.memberName}
-                    <span className="badge badge-gold num">M20/20</span>
+                    <span className="badge badge-gold num">
+                      M{item.currentMonth}/{item.durationMonths}
+                    </span>
                   </p>
                   <p className="row-meta num">
                     {item.chitName} • Ends {item.endLabel} •{' '}
                     {item.isFullyPaid ? (
-                      <strong style={{ color: 'var(--status-paid)' }}>All 20 paid</strong>
+                      <strong style={{ color: 'var(--status-paid)' }}>
+                        All {item.durationMonths} paid
+                      </strong>
                     ) : (
                       <strong style={{ color: 'var(--status-pending)' }}>
                         {formatINR(item.remainingDue)} left

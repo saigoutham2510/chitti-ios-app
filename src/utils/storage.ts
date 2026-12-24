@@ -297,10 +297,10 @@ export function normalizeToV2(parsed: any): AppData | null {
     lastBackupAt: parsed.settings?.lastBackupAt,
   };
 
-  // Already v2 — normalize all chits to 20 months cleanly
+  // Already v2 — preserve each chit's durationMonths (e.g., 20, 25, or custom) cleanly
   if (Array.isArray(parsed.chits)) {
     const normalizedChits: PersonChit[] = parsed.chits.map((c: PersonChit) => {
-      const dur = 20;
+      const dur = Math.max(2, Math.min(60, Math.round(Number(c.durationMonths) || 20)));
       const cur = Math.max(1, Math.min(dur, c.currentMonth || 1));
       const lift = c.liftMonth != null ? Math.min(dur, c.liftMonth) : null;
       const cleanPayments: Record<number, PaymentEntry[]> = {};
@@ -339,7 +339,7 @@ export function normalizeToV2(parsed: any): AppData | null {
     for (const g of parsed.groups) {
       if (!Array.isArray(g.slots)) continue;
       for (const s of g.slots) {
-        const dur = 20;
+        const dur = Math.max(2, Math.min(60, Math.round(Number(g.durationMonths) || 20)));
         const payments: Record<number, PaymentEntry[]> = {};
         for (let m = 1; m <= dur; m++) {
           const list = g.payments?.[`${s.id}:${m}`];
