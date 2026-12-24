@@ -324,6 +324,9 @@ export interface InterestPortfolioMetrics {
   activeLoansCount: number;
   totalPrincipalOut: number;
   monthlyInterestIncome: number;
+  currentMonthInterestExpected: number;
+  currentMonthInterestCollected: number;
+  currentMonthInterestPending: number;
   totalUnpaidInterest: number;
   totalInterestCollected: number;
   totalReceivableNow: number;
@@ -333,6 +336,8 @@ export function getInterestPortfolio(loans: MoneyLoan[], asOfDate = todayISO()):
   let activeLoansCount = 0;
   let totalPrincipalOut = 0;
   let monthlyInterestIncome = 0;
+  let currentMonthInterestExpected = 0;
+  let currentMonthInterestCollected = 0;
   let totalUnpaidInterest = 0;
   let totalInterestCollected = 0;
   let totalReceivableNow = 0;
@@ -346,6 +351,19 @@ export function getInterestPortfolio(loans: MoneyLoan[], asOfDate = todayISO()):
       monthlyInterestIncome += s.monthlyInterestOnRemaining;
       totalUnpaidInterest += s.interestBalanceDue;
       totalReceivableNow += s.totalBalanceDue;
+
+      const monthlyDue = s.monthlyInterestOnRemaining;
+      if (monthlyDue > 0) {
+        if (s.elapsed.months >= 1) {
+          currentMonthInterestExpected += monthlyDue;
+          const unpaidThisCycle = Math.min(monthlyDue, s.interestBalanceDue);
+          currentMonthInterestCollected += Math.max(0, monthlyDue - unpaidThisCycle);
+        } else if (s.interestPaid > 0) {
+          // Newly started this month and already paid first month in advance
+          currentMonthInterestExpected += monthlyDue;
+          currentMonthInterestCollected += Math.min(monthlyDue, s.interestPaid);
+        }
+      }
     }
   }
 
@@ -353,6 +371,12 @@ export function getInterestPortfolio(loans: MoneyLoan[], asOfDate = todayISO()):
     activeLoansCount,
     totalPrincipalOut,
     monthlyInterestIncome,
+    currentMonthInterestExpected,
+    currentMonthInterestCollected,
+    currentMonthInterestPending: Math.max(
+      0,
+      currentMonthInterestExpected - currentMonthInterestCollected
+    ),
     totalUnpaidInterest,
     totalInterestCollected,
     totalReceivableNow,

@@ -88,10 +88,48 @@ export const HomeView: React.FC<HomeViewProps> = ({
     [data]
   );
 
+  const combinedExpected =
+    metrics.currentMonthExpected + interest.currentMonthInterestExpected;
+  const combinedCollected =
+    metrics.currentMonthCollected + interest.currentMonthInterestCollected;
+  const combinedPending = Math.max(0, combinedExpected - combinedCollected);
+
   const progressPct =
-    metrics.currentMonthExpected > 0
-      ? Math.min(100, Math.round((metrics.currentMonthCollected / metrics.currentMonthExpected) * 100))
+    combinedExpected > 0
+      ? Math.min(100, Math.round((combinedCollected / combinedExpected) * 100))
       : 0;
+  const chitPct =
+    metrics.currentMonthExpected > 0
+      ? Math.min(
+          100,
+          Math.round((metrics.currentMonthCollected / metrics.currentMonthExpected) * 100)
+        )
+      : 0;
+  const interestPct =
+    interest.currentMonthInterestExpected > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (interest.currentMonthInterestCollected / interest.currentMonthInterestExpected) * 100
+          )
+        )
+      : 0;
+  const chitSharePct =
+    combinedExpected > 0
+      ? Math.min(100, (metrics.currentMonthCollected / combinedExpected) * 100)
+      : 0;
+  const interestSharePct =
+    combinedExpected > 0
+      ? Math.min(
+          100 - chitSharePct,
+          (interest.currentMonthInterestCollected / combinedExpected) * 100
+        )
+      : 0;
+
+  const allTimeCollectedCombined =
+    metrics.allTimeCollected + interest.totalInterestCollected;
+  const allTimePendingCombined =
+    metrics.allTimePendingTillCurrent + interest.totalUnpaidInterest;
 
   // Backup safety check (nudge if real data exists and never backed up or > 7 days old)
   const backupAgeDays = data.settings.lastBackupAt
@@ -100,7 +138,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const showBackupWarning =
     !data.isSampleData && data.members.length > 0 && (backupAgeDays === null || backupAgeDays >= 7);
 
-  const netCashThisMonth = metrics.currentMonthExpected - payouts.thisMonthTotal;
+  const netCashThisMonth = combinedExpected - payouts.thisMonthTotal;
 
   const filteredPending = useMemo(() => {
     const q = pendingSearch.trim().toLowerCase();
@@ -370,16 +408,161 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Hero Collection Card */}
       <section className="hero-card" aria-label="Monthly collection summary">
-        <p className="hero-eyebrow">Active Month Collections</p>
+        <p className="hero-eyebrow">Active Month Collections • {currentMonthReport.label}</p>
         <div className="hero-amount-row">
-          <h1 className="hero-amount num">{formatINR(metrics.currentMonthCollected)}</h1>
+          <h1 className="hero-amount num">{formatINR(combinedCollected)}</h1>
           <span className="hero-of num">
-            of {formatINR(metrics.currentMonthExpected)} ({progressPct}%)
+            of {formatINR(combinedExpected)} ({progressPct}%)
           </span>
         </div>
 
-        <div className="progress-track">
-          <div className="progress-fill" style={{ width: `${progressPct}%` }} />
+        {/* Combined Live Progress Bar (Gold = Chits, Mint = Interest) */}
+        <div
+          className="progress-track"
+          style={{ height: 10, display: 'flex', margin: '12px 0 12px' }}
+          role="progressbar"
+          aria-valuenow={progressPct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div
+            style={{
+              width: `${chitSharePct}%`,
+              minWidth: metrics.currentMonthCollected > 0 ? 4 : 0,
+              height: '100%',
+              background: 'linear-gradient(90deg, #e5c478 0%, #f5dfa2 100%)',
+              transition: 'width 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          />
+          <div
+            style={{
+              width: `${interestSharePct}%`,
+              minWidth: interest.currentMonthInterestCollected > 0 ? 4 : 0,
+              height: '100%',
+              background: 'linear-gradient(90deg, #34d399 0%, #6ee7b7 100%)',
+              transition: 'width 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          />
+        </div>
+
+        {/* Clear Chits + Interest Breakdown */}
+        <div
+          style={{
+            background: 'rgba(255, 255, 255, 0.09)',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            borderRadius: 12,
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 9,
+            marginBottom: 14,
+          }}
+        >
+          {/* Chits Row */}
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'baseline',
+                gap: 8,
+                fontSize: 12.5,
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: '#f5dfa2',
+                    flexShrink: 0,
+                  }}
+                />
+                Chits ({metrics.activeChitsCount})
+              </span>
+              <span className="num" style={{ color: 'rgba(255, 255, 255, 0.92)' }}>
+                <strong>{formatINR(metrics.currentMonthCollected)}</strong>
+                <span style={{ color: 'rgba(255, 255, 255, 0.65)' }}>
+                  {' / '}
+                  {formatINR(metrics.currentMonthExpected)} ({chitPct}%)
+                </span>
+              </span>
+            </div>
+            <div
+              style={{
+                height: 5,
+                background: 'rgba(255, 255, 255, 0.14)',
+                borderRadius: 999,
+                marginTop: 5,
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  width: `${chitPct}%`,
+                  minWidth: metrics.currentMonthCollected > 0 ? 4 : 0,
+                  height: '100%',
+                  borderRadius: 999,
+                  background: '#f5dfa2',
+                  transition: 'width 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Interest Row */}
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'baseline',
+                gap: 8,
+                fontSize: 12.5,
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: '#6ee7b7',
+                    flexShrink: 0,
+                  }}
+                />
+                Interest ({interest.activeLoansCount})
+              </span>
+              <span className="num" style={{ color: 'rgba(255, 255, 255, 0.92)' }}>
+                <strong>{formatINR(interest.currentMonthInterestCollected)}</strong>
+                <span style={{ color: 'rgba(255, 255, 255, 0.65)' }}>
+                  {' / '}
+                  {formatINR(interest.currentMonthInterestExpected)} ({interestPct}%)
+                </span>
+              </span>
+            </div>
+            <div
+              style={{
+                height: 5,
+                background: 'rgba(255, 255, 255, 0.14)',
+                borderRadius: 999,
+                marginTop: 5,
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  width: `${interestPct}%`,
+                  minWidth: interest.currentMonthInterestCollected > 0 ? 4 : 0,
+                  height: '100%',
+                  borderRadius: 999,
+                  background: '#6ee7b7',
+                  transition: 'width 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+              />
+            </div>
+          </div>
         </div>
 
         <div className="hero-metrics">
@@ -387,9 +570,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <p className="hero-metric-label">Pending Now</p>
             <p
               className="hero-metric-val num"
-              style={{ color: metrics.currentMonthPending > 0 ? '#fca5a5' : '#86efac' }}
+              style={{ color: combinedPending > 0 ? '#fca5a5' : '#86efac' }}
             >
-              {formatCompactINR(metrics.currentMonthPending)}
+              {formatCompactINR(combinedPending)}
             </p>
           </div>
           <div>
@@ -399,8 +582,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </p>
           </div>
           <div>
-            <p className="hero-metric-label">Active Chits</p>
-            <p className="hero-metric-val num">{metrics.activeChitsCount}</p>
+            <p className="hero-metric-label">Active</p>
+            <p className="hero-metric-val num">
+              {metrics.activeChitsCount}C • {interest.activeLoansCount}I
+            </p>
           </div>
         </div>
       </section>
@@ -414,7 +599,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onClick={() => setShowMonthlyReport(true)}
         >
           <p className="kpi-label">Total Collected</p>
-          <p className="kpi-value num">{formatCompactINR(metrics.allTimeCollected)}</p>
+          <p className="kpi-value num">{formatCompactINR(allTimeCollectedCombined)}</p>
           <p className="kpi-sub num">
             Payouts Paid: {formatCompactINR(metrics.allTimeDisbursed)}
           </p>
@@ -425,16 +610,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
             className="kpi-value num"
             style={{
               color:
-                metrics.allTimePendingTillCurrent > 0
+                allTimePendingCombined > 0
                   ? 'var(--status-pending)'
                   : 'var(--status-paid)',
             }}
           >
-            {formatCompactINR(metrics.allTimePendingTillCurrent)}
+            {formatCompactINR(allTimePendingCombined)}
           </p>
           <p className="kpi-sub num">
-            {metrics.pendingByPerson.length}{' '}
-            {metrics.pendingByPerson.length === 1 ? 'person' : 'people'} due
+            {interest.totalUnpaidInterest > 0
+              ? `Incl. ${formatCompactINR(interest.totalUnpaidInterest)} interest`
+              : `${metrics.pendingByPerson.length} ${
+                  metrics.pendingByPerson.length === 1 ? 'person' : 'people'
+                } due`}
           </p>
         </div>
       </section>
@@ -613,7 +801,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <div>
                   <p className="kpi-label">This Mo Inflow</p>
                   <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 13 }}>
-                    {formatCompactINR(metrics.currentMonthExpected)}
+                    {formatCompactINR(combinedExpected)}
                   </p>
                 </div>
                 <div>
