@@ -1,7 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Check, Contact, Search, UserPlus } from 'lucide-react';
-import type { Member, PersonChit } from '../types';
-import { PRESET_PLANS, formatINR, generateId, getMonthPayout } from '../utils/chitMath';
+import type { Member, PaymentEntry, PersonChit } from '../types';
+import {
+  PRESET_PLANS,
+  formatINR,
+  generateId,
+  getCalendarYearMonth,
+  getMonthPayout,
+} from '../utils/chitMath';
 import {
   loadSavedContacts,
   parseVCardText,
@@ -46,6 +52,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   const [monthlyIncrement, setMonthlyIncrement] = useState(1000);
   const [startMonth, setStartMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [currentMonth, setCurrentMonth] = useState(1);
+  const [markPriorPaid, setMarkPriorPaid] = useState(true);
   const [dueDay, setDueDay] = useState(10);
   const [quantity, setQuantity] = useState(1);
   const [label, setLabel] = useState('');
@@ -68,6 +75,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
       setQuantity(1);
       setLabel('');
       setCurrentMonth(1);
+      setMarkPriorPaid(true);
     }
   }, [open, defaultMemberId, members.length]);
 
@@ -187,6 +195,9 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
 
     const qty = Math.max(1, Math.min(10, quantity));
     const now = new Date().toISOString();
+    const safeCur = Math.max(1, Math.min(durationMonths, currentMonth));
+    const safeDueDay = Math.max(1, Math.min(28, dueDay));
+    const safeBase = Math.round(baseInstallment);
     const created: PersonChit[] = [];
 
     for (let i = 0; i < qty; i++) {
@@ -197,6 +208,23 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
             : `Chit #${i + 1}`
           : label.trim() || undefined;
 
+      const initialPayments: Record<number, PaymentEntry[]> = {};
+      if (markPriorPaid && safeCur > 1 && safeBase > 0) {
+        const dayStr = String(safeDueDay).padStart(2, '0');
+        for (let m = 1; m < safeCur; m++) {
+          const ym = getCalendarYearMonth(startMonth, m);
+          initialPayments[m] = [
+            {
+              id: generateId('pay'),
+              amount: safeBase,
+              date: `${ym}-${dayStr}`,
+              mode: 'UPI',
+              note: 'Prior month paid',
+            },
+          ];
+        }
+      }
+
       created.push({
         id: generateId('chit'),
         memberId,
@@ -204,17 +232,17 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
         presetKey: chitType === 'fixed' ? 'custom' : presetKey,
         chitValue: Math.round(chitValue),
         durationMonths,
-        baseInstallment: Math.round(baseInstallment),
+        baseInstallment: safeBase,
         postLiftExtra: chitType === 'fixed' ? 0 : Math.round(postLiftExtra),
         month1Payout: Math.round(month1Payout),
         monthlyIncrement: Math.round(monthlyIncrement),
         startMonth,
-        dueDay: Math.max(1, Math.min(28, dueDay)),
-        currentMonth: Math.max(1, Math.min(durationMonths, currentMonth)),
+        dueDay: safeDueDay,
+        currentMonth: safeCur,
         liftMonth: null,
         payoutDisbursed: false,
         status: 'active',
-        payments: {},
+        payments: initialPayments,
         createdAt: now,
       });
     }
@@ -595,6 +623,33 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
             />
           </div>
         </div>
+
+        {currentMonth > 1 && (
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 9,
+              padding: '9px 12px',
+              borderRadius: 11,
+              background: markPriorPaid ? 'var(--status-paid-bg)' : 'var(--bg-subtle)',
+              color: markPriorPaid ? 'var(--status-paid)' : 'var(--ink-secondary)',
+              fontSize: 12.8,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={markPriorPaid}
+              onChange={(e) => setMarkPriorPaid(e.target.checked)}
+              style={{ width: 17, height: 17, accentColor: 'var(--brand-primary)' }}
+            />
+            <span>
+              Mark prior months (M1–M{Math.min(durationMonths, currentMonth) - 1}) as already Paid
+            </span>
+          </label>
+        )}
 
         <div className="field-row-2">
           <div className="field-group">

@@ -455,6 +455,73 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleMarkMonthsPaid = (chitId: string, months: number[], mode: PaymentMode) => {
+    const target = data.chits.find((c) => c.id === chitId);
+    if (!target || months.length === 0) return;
+
+    const member = data.members.find((m) => m.id === target.memberId);
+    const payDate = todayISO();
+    const sorted = Array.from(new Set(months)).sort((a, b) => a - b);
+    const added: Array<{ chitId: string; month: number; entryId: string }> = [];
+    const entriesByMonth = new Map<number, PaymentEntry>();
+    let totalAmount = 0;
+
+    for (const m of sorted) {
+      if (m < 1 || m > target.durationMonths) continue;
+      const st = getChitMonthState(target, m);
+      if (st.remaining <= 0) continue;
+      const entryId = generateId('pay');
+      totalAmount += st.remaining;
+      added.push({ chitId, month: m, entryId });
+      entriesByMonth.set(m, {
+        id: entryId,
+        amount: st.remaining,
+        date: payDate,
+        mode,
+        note: `Bulk paid (${sorted.length} mos)`,
+      });
+    }
+
+    if (added.length === 0) {
+      showToast('Selected months are already paid.');
+      return;
+    }
+
+    updateData((prev) => ({
+      ...prev,
+      chits: prev.chits.map((c) => {
+        if (c.id !== chitId) return c;
+        const nextPayments = { ...c.payments };
+        for (const [m, entry] of entriesByMonth.entries()) {
+          const existing = nextPayments[m] ?? [];
+          nextPayments[m] = [...existing, entry];
+        }
+        return { ...c, payments: nextPayments };
+      }),
+    }));
+
+    showToast(
+      `Marked ${added.length} month${added.length > 1 ? 's' : ''} paid (${formatINR(totalAmount)}) ✓`,
+      {
+        undoAction: () => {
+          removePaymentBatch(added);
+          showToast('Bulk payment undone');
+        },
+        receiptAction: member
+          ? () => {
+              const msg = composeSimpleReceiptMessage({
+                memberName: member.name,
+                amount: totalAmount,
+                mode,
+                date: payDate,
+              });
+              openWhatsApp(member.phone, msg);
+            }
+          : undefined,
+      }
+    );
+  };
+
   const handleQuickPayAllForPerson = (memberId: string) => {
     const member = data.members.find((m) => m.id === memberId);
     const payDate = todayISO();
@@ -723,6 +790,7 @@ export const App: React.FC = () => {
             onDeleteChit={handleDeleteChit}
             onOpenCollect={(chitId, month) => setCollectTarget({ chitId, month })}
             onQuickPayFull={handleQuickPayFull}
+            onMarkMonthsPaid={handleMarkMonthsPaid}
             onQuickPayAllForPerson={handleQuickPayAllForPerson}
             onSettlePersonDuesFromPayout={handleSettlePersonDuesFromPayout}
             onOpenInterestTab={() => {

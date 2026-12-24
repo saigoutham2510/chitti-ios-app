@@ -54,6 +54,7 @@ interface PersonDetailViewProps {
   onDeleteChit: (chitId: string) => void;
   onOpenCollect: (chitId: string, month: number) => void;
   onQuickPayFull: (chitId: string, month: number) => void;
+  onMarkMonthsPaid: (chitId: string, months: number[], mode: PaymentMode) => void;
   onQuickPayAllForPerson: (memberId: string) => void;
   onSettlePersonDuesFromPayout: (memberId: string, date: string, mode: PaymentMode) => void;
   onOpenInterestTab: () => void;
@@ -74,6 +75,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   onDeleteChit,
   onOpenCollect,
   onQuickPayFull,
+  onMarkMonthsPaid,
   onQuickPayAllForPerson,
   onSettlePersonDuesFromPayout,
   onOpenInterestTab,
@@ -113,8 +115,11 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   const [payoutMode, setPayoutMode] = useState<PaymentMode>('Bank');
   const [suretyNote, setSuretyNote] = useState('');
 
-  // Track which chits have their full months grid expanded
+  // Track which chits have their full months grid expanded + multi-month bulk pay selection
   const [expandedChits, setExpandedChits] = useState<Record<string, boolean>>({});
+  const [multiSelectChitId, setMultiSelectChitId] = useState<string | null>(null);
+  const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
+  const [bulkMode, setBulkMode] = useState<PaymentMode>('UPI');
 
   const liftChit = chits.find((c) => c.id === liftChitId) ?? null;
   const editingChit = chits.find((c) => c.id === editChitId) ?? null;
@@ -798,75 +803,241 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   </div>
                 </div>
 
-                {isExpanded && (
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(5, 1fr)',
-                      gap: 6,
-                    }}
-                  >
-                    {Array.from({ length: chit.durationMonths }, (_, i) => i + 1).map((m) => {
-                      const st = getChitMonthState(chit, m);
-                      const isLift = chit.liftMonth === m;
-                      const bg =
-                        st.status === 'paid'
-                          ? 'var(--status-paid-bg)'
-                          : st.status === 'partial'
-                          ? 'var(--status-partial-bg)'
-                          : st.status === 'pending'
-                          ? 'var(--status-pending-bg)'
-                          : 'var(--bg-subtle)';
-                      const color =
-                        st.status === 'paid'
-                          ? 'var(--status-paid)'
-                          : st.status === 'partial'
-                          ? 'var(--status-partial)'
-                          : st.status === 'pending'
-                          ? 'var(--status-pending)'
-                          : 'var(--ink-muted)';
+                {isExpanded && (() => {
+                  const isSelecting = multiSelectChitId === chit.id;
+                  const dueMonthsList: number[] = [];
+                  const unpaidMonthsList: number[] = [];
+                  for (let m = 1; m <= chit.durationMonths; m++) {
+                    const st = getChitMonthState(chit, m);
+                    if (st.remaining > 0) {
+                      unpaidMonthsList.push(m);
+                      if (m <= chit.currentMonth) dueMonthsList.push(m);
+                    }
+                  }
+                  const selectedTotal = isSelecting
+                    ? selectedMonths.reduce(
+                        (sum, m) => sum + getChitMonthState(chit, m).remaining,
+                        0
+                      )
+                    : 0;
 
-                      return (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => onOpenCollect(chit.id, m)}
+                  const toggleMonthSelection = (m: number) => {
+                    setSelectedMonths((prev) =>
+                      prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m].sort((a, b) => a - b)
+                    );
+                  };
+
+                  return (
+                    <div className="list-stack" style={{ gap: 9 }}>
+                      {/* Multi-Month Bulk Mark Paid Controls */}
+                      {!isSelecting ? (
+                        unpaidMonthsList.length > 0 && (
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{ flex: 1, minHeight: 34, fontSize: 12 }}
+                              onClick={() => {
+                                setMultiSelectChitId(chit.id);
+                                setSelectedMonths(dueMonthsList.length > 0 ? dueMonthsList : []);
+                              }}
+                            >
+                              <CheckCheck size={14} />
+                              Select Multiple Months
+                            </button>
+                            {dueMonthsList.length >= 2 && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                style={{
+                                  background: 'var(--status-paid-bg)',
+                                  color: 'var(--status-paid)',
+                                  fontWeight: 700,
+                                  minHeight: 34,
+                                  fontSize: 12,
+                                }}
+                                onClick={() => onMarkMonthsPaid(chit.id, dueMonthsList, 'UPI')}
+                              >
+                                <Check size={14} />
+                                Pay All Due ({dueMonthsList.length})
+                              </button>
+                            )}
+                          </div>
+                        )
+                      ) : (
+                        <div
+                          className="card list-stack"
                           style={{
-                            padding: '7px 4px',
-                            borderRadius: 10,
-                            background: bg,
-                            color,
-                            border: isLift
-                              ? '1.5px solid var(--brand-gold)'
-                              : m === chit.currentMonth
-                              ? '1.5px solid var(--brand-primary)'
-                              : '1px solid transparent',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            gap: 1,
+                            background: 'var(--brand-primary-soft)',
+                            borderColor: 'rgba(14, 77, 58, 0.25)',
+                            padding: '10px 11px',
+                            gap: 8,
                           }}
                         >
-                          <span className="num" style={{ fontSize: 11.5, fontWeight: 700 }}>
-                            M{m}{isLift ? '★' : ''}
-                          </span>
-                          <span style={{ fontSize: 9, opacity: 0.85, lineHeight: 1.1 }}>
-                            {getCalendarMonthLabel(chit.startMonth, m).replace(' 20', ' ')}
-                          </span>
-                          <span className="num" style={{ fontSize: 9.5, fontWeight: 700 }}>
-                            {st.status === 'paid'
-                              ? 'Paid'
-                              : st.status === 'partial'
-                              ? 'Part'
-                              : st.status === 'pending'
-                              ? 'Due'
-                              : '—'}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--brand-primary)' }}>
+                              Tap months to select ({selectedMonths.length} picked)
+                            </span>
+                            <button
+                              type="button"
+                              className="helper-text"
+                              style={{ fontWeight: 700, color: 'var(--ink-secondary)' }}
+                              onClick={() => {
+                                setMultiSelectChitId(null);
+                                setSelectedMonths([]);
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+
+                          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                            {dueMonthsList.length > 0 && (
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                style={{ background: '#fff', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
+                                onClick={() => setSelectedMonths(dueMonthsList)}
+                              >
+                                All Due ({dueMonthsList.length})
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{ background: '#fff', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
+                              onClick={() => setSelectedMonths(unpaidMonthsList)}
+                            >
+                              All Unpaid ({unpaidMonthsList.length})
+                            </button>
+                            {selectedMonths.length > 0 && (
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                style={{ background: '#fff', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
+                                onClick={() => setSelectedMonths([])}
+                              >
+                                Clear
+                              </button>
+                            )}
+                          </div>
+
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            <select
+                              className="field-select"
+                              style={{ width: 92, minHeight: 36, padding: '4px 8px', fontSize: 12.5, background: '#fff' }}
+                              value={bulkMode}
+                              onChange={(e) => setBulkMode(e.target.value as PaymentMode)}
+                              aria-label="Bulk payment mode"
+                            >
+                              <option value="UPI">UPI</option>
+                              <option value="Cash">Cash</option>
+                              <option value="Bank">Bank</option>
+                            </select>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              style={{ flex: 1, minHeight: 36 }}
+                              disabled={selectedMonths.length === 0}
+                              onClick={() => {
+                                onMarkMonthsPaid(chit.id, selectedMonths, bulkMode);
+                                setMultiSelectChitId(null);
+                                setSelectedMonths([]);
+                              }}
+                            >
+                              <Check size={14} />
+                              Mark {selectedMonths.length} Paid
+                              {selectedTotal > 0 ? ` (${formatINR(selectedTotal)})` : ''}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(5, 1fr)',
+                          gap: 6,
+                        }}
+                      >
+                        {Array.from({ length: chit.durationMonths }, (_, i) => i + 1).map((m) => {
+                          const st = getChitMonthState(chit, m);
+                          const isLift = chit.liftMonth === m;
+                          const isPicked = isSelecting && selectedMonths.includes(m);
+                          const canPick = st.remaining > 0;
+                          const bg = isPicked
+                            ? 'var(--brand-primary)'
+                            : st.status === 'paid'
+                            ? 'var(--status-paid-bg)'
+                            : st.status === 'partial'
+                            ? 'var(--status-partial-bg)'
+                            : st.status === 'pending'
+                            ? 'var(--status-pending-bg)'
+                            : 'var(--bg-subtle)';
+                          const color = isPicked
+                            ? '#ffffff'
+                            : st.status === 'paid'
+                            ? 'var(--status-paid)'
+                            : st.status === 'partial'
+                            ? 'var(--status-partial)'
+                            : st.status === 'pending'
+                            ? 'var(--status-pending)'
+                            : 'var(--ink-muted)';
+
+                          return (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => {
+                                if (isSelecting) {
+                                  if (canPick) toggleMonthSelection(m);
+                                } else {
+                                  onOpenCollect(chit.id, m);
+                                }
+                              }}
+                              style={{
+                                padding: '7px 4px',
+                                borderRadius: 10,
+                                background: bg,
+                                color,
+                                opacity: isSelecting && !canPick ? 0.5 : 1,
+                                border: isPicked
+                                  ? '1.5px solid var(--brand-primary)'
+                                  : isLift
+                                  ? '1.5px solid var(--brand-gold)'
+                                  : m === chit.currentMonth
+                                  ? '1.5px solid var(--brand-primary)'
+                                  : '1px solid transparent',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                gap: 1,
+                              }}
+                            >
+                              <span className="num" style={{ fontSize: 11.5, fontWeight: 700 }}>
+                                M{m}{isPicked ? '✓' : isLift ? '★' : ''}
+                              </span>
+                              <span style={{ fontSize: 9, opacity: 0.85, lineHeight: 1.1 }}>
+                                {getCalendarMonthLabel(chit.startMonth, m).replace(' 20', ' ')}
+                              </span>
+                              <span className="num" style={{ fontSize: 9.5, fontWeight: 700 }}>
+                                {isPicked
+                                  ? 'Pick'
+                                  : st.status === 'paid'
+                                  ? 'Paid'
+                                  : st.status === 'partial'
+                                  ? 'Part'
+                                  : st.status === 'pending'
+                                  ? 'Due'
+                                  : '—'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
