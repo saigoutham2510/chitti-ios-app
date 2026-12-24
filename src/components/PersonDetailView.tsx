@@ -807,7 +807,9 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         <span className="num" style={{ fontWeight: 700, fontSize: 14 }}>
                           Month {chit.currentMonth}/{chit.durationMonths}
                         </span>
-                        <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{curLabel}</div>
+                        <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                          {curLabel} • 1–{cur.dueDay}th
+                        </div>
                       </div>
                       <button
                         type="button"
@@ -822,13 +824,25 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     </div>
 
                     <div style={{ textAlign: 'right' }}>
-                      <span className={`badge badge-${cur.status} num`}>
+                      <span className={`badge badge-${cur.isLate ? 'pending' : cur.status} num`}>
                         {cur.status === 'paid'
                           ? `Paid ${formatINR(cur.paid)}`
+                          : cur.isLate
+                          ? `Late • ${formatINR(cur.remaining)}`
                           : cur.status === 'partial'
                           ? `${formatINR(cur.remaining)} left`
                           : `Due ${formatINR(cur.due)}`}
                       </span>
+                      {cur.isLate && cur.lateDays > 0 && (
+                        <div style={{ fontSize: 10.5, color: 'var(--status-pending)', fontWeight: 700, marginTop: 2 }}>
+                          Late ({cur.lateDays}d past {cur.dueDay}th)
+                        </div>
+                      )}
+                      {cur.wasPaidLate && cur.lateDays > 0 && (
+                        <div style={{ fontSize: 10.5, color: 'var(--status-partial)', fontWeight: 700, marginTop: 2 }}>
+                          Paid Late (+{cur.lateDays}d)
+                        </div>
+                      )}
                       {cur.isPostLiftRate && (
                         <div style={{ fontSize: 10.5, color: 'var(--brand-gold-ink-strong)', fontWeight: 600, marginTop: 2 }}>
                           Includes +{formatINR(chit.postLiftExtra)}
@@ -1197,7 +1211,11 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                                 {isPicked
                                   ? 'Pick'
                                   : st.status === 'paid'
-                                  ? 'Paid'
+                                  ? st.wasPaidLate
+                                    ? 'Late✓'
+                                    : 'Paid'
+                                  : st.isLate
+                                  ? 'Late'
                                   : st.status === 'partial'
                                   ? 'Part'
                                   : st.status === 'pending'

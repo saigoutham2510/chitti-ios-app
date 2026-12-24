@@ -741,11 +741,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             {entry.pendingChitsCount} chits
                           </span>
                         )}
-                        {entry.hasPastMonthOverdue && (
+                        {entry.hasPastMonthOverdue ? (
                           <span className="badge badge-pending">
                             <AlertCircle size={11} /> Overdue
                           </span>
-                        )}
+                        ) : entry.isLatePayment ? (
+                          <span className="badge badge-pending num">
+                            <AlertCircle size={11} /> Late{entry.maxLateDays > 0 ? ` • ${entry.maxLateDays}d` : ''}
+                          </span>
+                        ) : null}
                       </p>
                       <p className="row-meta">
                         {isMulti

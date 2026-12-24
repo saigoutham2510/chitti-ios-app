@@ -158,14 +158,21 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
           </div>
           <span className={`badge badge-${state.status}`}>
             {state.status === 'paid'
-              ? 'Paid'
+              ? state.wasPaidLate
+                ? `Paid Late (+${state.lateDays}d)`
+                : 'Paid'
+              : state.isLate
+              ? `Late (${state.lateDays}d)`
               : state.status === 'partial'
               ? 'Partial'
               : 'Pending'}
           </span>
         </div>
+        <p className="helper-text num" style={{ marginTop: 6 }}>
+          Payment window: <strong>1st–{state.dueDay}th</strong> of month (after {state.dueDay}th = Late Payment)
+        </p>
 
-        <div className="divider" style={{ margin: '12px 0' }} />
+        <div className="divider" style={{ margin: '10px 0 12px' }} />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
           <div>
@@ -391,6 +398,12 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
             </div>
           </div>
 
+          {date > state.dueDateISO && (
+            <p className="helper-text num" style={{ color: 'var(--status-partial)', fontWeight: 600, marginTop: -4 }}>
+              Date is after the {state.dueDay}th — this entry will be tagged as Late Payment.
+            </p>
+          )}
+
           <button type="submit" className="btn btn-primary btn-full">
             <Check size={18} />
             {autoSplit && splitPreview.length > 1
@@ -406,18 +419,21 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
             Recorded Entries ({entries.length})
           </p>
           <div className="list-card">
-            {entries.map((entry: PaymentEntry) => (
-              <div key={entry.id} className="list-row">
-                <div className="row-main">
-                  <p className="row-title num">
-                    {formatINR(entry.amount)}
-                    <span className="badge badge-brand">{entry.mode}</span>
-                  </p>
-                  <p className="row-meta">
-                    {entry.date}
-                    {entry.note ? ` • ${entry.note}` : ''}
-                  </p>
-                </div>
+            {entries.map((entry: PaymentEntry) => {
+              const isEntryLate = Boolean(entry.date && entry.date > state.dueDateISO);
+              return (
+                <div key={entry.id} className="list-row">
+                  <div className="row-main">
+                    <p className="row-title num">
+                      {formatINR(entry.amount)}
+                      <span className="badge badge-brand">{entry.mode}</span>
+                      {isEntryLate && <span className="badge badge-partial">Late</span>}
+                    </p>
+                    <p className="row-meta">
+                      {entry.date}
+                      {entry.note ? ` • ${entry.note}` : ''}
+                    </p>
+                  </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
                     type="button"
@@ -437,7 +453,8 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

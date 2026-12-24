@@ -100,13 +100,51 @@ export interface ChitMonthState {
   remaining: number;
   status: ChitPaymentStatus;
   isPostLiftRate: boolean;
+  dueDay: number;
+  dueDateISO: string;
+  isLate: boolean;
+  wasPaidLate: boolean;
+  lateDays: number;
+  lastPaymentDate: string | null;
 }
 
-export function getChitMonthState(chit: PersonChit, month: number): ChitMonthState {
+function diffCalendarDaysISO(fromISO: string, toISO: string): number {
+  const [fy, fm, fd] = fromISO.split('-').map(Number);
+  const [ty, tm, td] = toISO.split('-').map(Number);
+  if (!fy || !fm || !fd || !ty || !tm || !td) return 0;
+  const fromUtc = Date.UTC(fy, fm - 1, fd);
+  const toUtc = Date.UTC(ty, tm - 1, td);
+  return Math.max(0, Math.round((toUtc - fromUtc) / (1000 * 60 * 60 * 24)));
+}
+
+export function getChitMonthDueDateISO(
+  chit: Pick<PersonChit, 'startMonth' | 'dueDay'>,
+  month: number
+): string {
+  const ym = getCalendarYearMonth(chit.startMonth, month);
+  const safeDay = Math.max(1, Math.min(28, Math.round(chit.dueDay) || 10));
+  return `${ym}-${String(safeDay).padStart(2, '0')}`;
+}
+
+export function getChitMonthState(
+  chit: PersonChit,
+  month: number,
+  asOfDate = todayISO()
+): ChitMonthState {
   const due = getChitDueForMonth(chit, chit.liftMonth, month);
-  const paid = getChitPaidForMonth(chit, month);
+  const entries = getChitPaymentsForMonth(chit, month);
+  const paid = entries.reduce((sum, p) => sum + p.amount, 0);
   const remaining = Math.max(0, due - paid);
   const isPostLiftRate = chit.liftMonth != null && month > chit.liftMonth;
+  const dueDay = Math.max(1, Math.min(28, Math.round(chit.dueDay) || 10));
+  const dueDateISO = getChitMonthDueDateISO(chit, month);
+
+  let lastPaymentDate: string | null = null;
+  for (const p of entries) {
+    if (p.date && (!lastPaymentDate || p.date > lastPaymentDate)) {
+      lastPaymentDate = p.date;
+    }
+  }
 
   let status: ChitPaymentStatus;
   if (paid >= due) {
@@ -119,7 +157,29 @@ export function getChitMonthState(chit: PersonChit, month: number): ChitMonthSta
     status = 'pending';
   }
 
-  return { due, paid, remaining, status, isPostLiftRate };
+  // Payment window is 1st–10th (or 1st–dueDay). Exceeding dueDay marks it as Late Payment.
+  const isLate = remaining > 0 && month <= chit.currentMonth && asOfDate > dueDateISO;
+  const wasPaidLate =
+    remaining === 0 && lastPaymentDate != null && lastPaymentDate > dueDateISO;
+  const lateDays = isLate
+    ? diffCalendarDaysISO(dueDateISO, asOfDate)
+    : wasPaidLate && lastPaymentDate
+    ? diffCalendarDaysISO(dueDateISO, lastPaymentDate)
+    : 0;
+
+  return {
+    due,
+    paid,
+    remaining,
+    status,
+    isPostLiftRate,
+    dueDay,
+    dueDateISO,
+    isLate,
+    wasPaidLate,
+    lateDays,
+    lastPaymentDate,
+  };
 }
 
 export function getCalendarYearMonth(startMonth: string, monthIndex: number): string {
@@ -240,6 +300,8 @@ export interface PersonPendingDue {
   pendingChitsCount: number;
   pendingMonthsCount: number;
   hasPastMonthOverdue: boolean;
+  isLatePayment: boolean;
+  maxLateDays: number;
   firstPending: {
     chitId: string;
     chitName: string;
@@ -277,6 +339,8 @@ export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
       chitIds: Set<string>;
       pendingMonthsCount: number;
       hasPastMonthOverdue: boolean;
+      isLatePayment: boolean;
+      maxLateDays: number;
       firstPending: PersonPendingDue['firstPending'] | null;
     }
   >();
@@ -308,6 +372,8 @@ export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
               chitIds: new Set(),
               pendingMonthsCount: 0,
               hasPastMonthOverdue: false,
+              isLatePayment: false,
+              maxLateDays: 0,
               firstPending: null,
             };
             byPerson.set(chit.memberId, bucket);
@@ -316,6 +382,10 @@ export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
           bucket.chitIds.add(chit.id);
           bucket.pendingMonthsCount += 1;
           if (m < chit.currentMonth) bucket.hasPastMonthOverdue = true;
+          if (st.isLate) {
+            bucket.isLatePayment = true;
+            if (st.lateDays > bucket.maxLateDays) bucket.maxLateDays = st.lateDays;
+          }
           if (!bucket.firstPending || m < bucket.firstPending.month) {
             bucket.firstPending = {
               chitId: chit.id,
@@ -342,12 +412,15 @@ export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
       pendingChitsCount: bucket.chitIds.size,
       pendingMonthsCount: bucket.pendingMonthsCount,
       hasPastMonthOverdue: bucket.hasPastMonthOverdue,
+      isLatePayment: bucket.isLatePayment,
+      maxLateDays: bucket.maxLateDays,
       firstPending: bucket.firstPending,
     });
   }
 
   pendingByPerson.sort((a, b) => {
     if (a.hasPastMonthOverdue !== b.hasPastMonthOverdue) return a.hasPastMonthOverdue ? -1 : 1;
+    if (a.isLatePayment !== b.isLatePayment) return a.isLatePayment ? -1 : 1;
     return b.totalDue - a.totalDue;
   });
 

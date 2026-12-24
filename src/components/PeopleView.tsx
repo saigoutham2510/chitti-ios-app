@@ -41,7 +41,7 @@ interface PeopleViewProps {
 }
 
 type ViewMode = 'people' | 'all_chits';
-type PersonFilter = 'all' | 'due' | 'paid';
+type PersonFilter = 'all' | 'due' | 'late' | 'paid';
 type ChitFilter = 'all' | 'paid_out' | 'not_paid_out' | 'settled';
 
 export const PeopleView: React.FC<PeopleViewProps> = ({
@@ -84,6 +84,8 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
       let activeChitValue = 0;
       let goodForDeleteCount = 0;
       let periodCompletedCount = 0;
+      let hasLatePayment = false;
+      let maxLateDays = 0;
       const ledgerNums: string[] = [];
       for (const c of chits) {
         if (c.status === 'active') activeChitValue += c.chitValue;
@@ -94,6 +96,13 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         const r = getChitDeleteReadiness(c);
         if (r.isPeriodCompleted) periodCompletedCount += 1;
         if (r.isGoodForDelete) goodForDeleteCount += 1;
+        for (let mo = 1; mo <= c.currentMonth; mo++) {
+          const st = getChitMonthState(c, mo);
+          if (st.isLate) {
+            hasLatePayment = true;
+            if (st.lateDays > maxLateDays) maxLateDays = st.lateDays;
+          }
+        }
       }
 
       const activeLoans = data.loans.filter((l) => l.memberId === m.id && l.status === 'active');
@@ -117,6 +126,8 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         combinedTotalAmount: activeChitValue + loanPrincipal,
         goodForDeleteCount,
         periodCompletedCount,
+        hasLatePayment,
+        maxLateDays,
         activeLoansCount: activeLoans.length,
         loanInterestDue,
       };
@@ -125,6 +136,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
 
   const filteredPeople = personRows.filter((row) => {
     if (personFilter === 'due' && row.totalDue <= 0) return false;
+    if (personFilter === 'late' && !row.hasLatePayment) return false;
     if (personFilter === 'paid' && row.totalDue > 0) return false;
     const q = query.trim().toLowerCase();
     if (!q) return true;
@@ -358,6 +370,13 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
             </button>
             <button
               type="button"
+              className={`segmented-btn ${personFilter === 'late' ? 'active' : ''}`}
+              onClick={() => setPersonFilter('late')}
+            >
+              Late ({personRows.filter((r) => r.hasLatePayment).length})
+            </button>
+            <button
+              type="button"
               className={`segmented-btn ${personFilter === 'paid' ? 'active' : ''}`}
               onClick={() => setPersonFilter('paid')}
             >
@@ -383,6 +402,11 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                     >
                       <p className="row-title" style={{ fontSize: 15.5 }}>
                         {row.member.name}
+                        {row.hasLatePayment && (
+                          <span className="badge badge-pending num">
+                            Late{row.maxLateDays > 0 ? ` • ${row.maxLateDays}d` : ''}
+                          </span>
+                        )}
                         {row.activeLoansCount > 0 && <span className="badge badge-gold">+Loan</span>}
                       </p>
                       <p className="row-meta num">
