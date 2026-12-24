@@ -1546,7 +1546,10 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
                     onClick={() => {
                       setEcDuration(m);
-                      if (m === '25') setEcExtra('0');
+                      if (m === '25') {
+                        setEcExtra('0');
+                        setEcBase('15750');
+                      }
                     }}
                   >
                     {m} Mos{m === '25' ? ' (Fixed)' : ''}

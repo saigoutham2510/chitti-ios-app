@@ -91,6 +91,8 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     }
   };
 
+  const FIXED_25_DEFAULT_MONTHLY = 15750;
+
   const handleSelectChitType = (mode: 'standard' | 'fixed') => {
     setChitType(mode);
     if (mode === 'fixed') {
@@ -100,7 +102,15 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
         setCurrentMonth(getRealtimeCurrentMonth(startMonth, nextMonths));
       }
       setPostLiftExtra(0);
-      if (chitValue > 0) {
+      if (nextMonths === 25) {
+        if (presetKey === '1L' && chitValue === 100000) {
+          setPresetKey('custom');
+          setChitValue(300000);
+          setMonth1Payout(285000);
+          setMonthlyIncrement(3000);
+        }
+        setBaseInstallment(FIXED_25_DEFAULT_MONTHLY);
+      } else if (chitValue > 0) {
         setBaseInstallment(Math.round(chitValue / nextMonths));
       }
     } else {
@@ -122,7 +132,9 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     if (!p) return;
     setChitValue(p.chitValue);
     if (chitType === 'fixed') {
-      setBaseInstallment(Math.round(p.chitValue / durationMonths));
+      setBaseInstallment(
+        durationMonths === 25 ? FIXED_25_DEFAULT_MONTHLY : Math.round(p.chitValue / durationMonths)
+      );
       setPostLiftExtra(0);
     } else {
       setDurationMonths(p.durationMonths);
@@ -139,7 +151,10 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   const handleChitValueChange = (val: number) => {
     setChitValue(val);
     if (val > 0 && durationMonths > 0) {
-      const base = Math.round(val / durationMonths);
+      const base =
+        chitType === 'fixed' && durationMonths === 25
+          ? FIXED_25_DEFAULT_MONTHLY
+          : Math.round(val / durationMonths);
       const extra = chitType === 'fixed' ? 0 : Math.round(val * 0.01);
       setBaseInstallment(base);
       setPostLiftExtra(extra);
@@ -156,12 +171,13 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     } else if (currentMonth > safe) {
       setCurrentMonth(safe);
     }
-    if (chitValue > 0) {
+    if (safe === 25) {
+      setChitType('fixed');
+      setPostLiftExtra(0);
+      setBaseInstallment(FIXED_25_DEFAULT_MONTHLY);
+    } else if (chitValue > 0) {
       setBaseInstallment(Math.round(chitValue / safe));
-      if (safe === 25) {
-        setChitType('fixed');
-        setPostLiftExtra(0);
-      } else if (chitType === 'fixed') {
+      if (chitType === 'fixed') {
         setPostLiftExtra(0);
       }
     }
@@ -439,7 +455,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
           <div className="preset-grid">
             {PRESET_PLANS.map((p) => {
               const tileMonthly =
-                chitType === 'fixed' ? Math.round(p.chitValue / durationMonths) : p.baseInstallment;
+                chitType === 'fixed'
+                  ? durationMonths === 25
+                    ? FIXED_25_DEFAULT_MONTHLY
+                    : Math.round(p.chitValue / durationMonths)
+                  : p.baseInstallment;
               return (
                 <button
                   key={p.key}

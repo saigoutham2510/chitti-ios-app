@@ -161,7 +161,8 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
                 onChange={(e) => {
                   const d = Math.max(2, Math.min(60, Number(e.target.value) || 20));
                   setCustomDuration(d);
-                  setCustomBase(Math.round(customValue / d));
+                  setCustomBase(d === 25 ? 15750 : Math.round(customValue / d));
+                  if (d === 25) setCustomExtra(0);
                 }}
               />
             </div>
@@ -174,7 +175,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
                 className={`btn btn-sm ${customDuration === m ? 'btn-primary' : 'btn-secondary'}`}
                 onClick={() => {
                   setCustomDuration(m);
-                  setCustomBase(Math.round(customValue / m));
+                  setCustomBase(m === 25 ? 15750 : Math.round(customValue / m));
                   setCustomExtra(m === 25 ? 0 : Math.round(customValue * 0.01));
                 }}
               >
