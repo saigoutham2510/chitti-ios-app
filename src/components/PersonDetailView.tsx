@@ -329,9 +329,13 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     setSuretyNote(c.suretyNote ?? '');
   };
 
-  const grossPayoutNum = Math.max(0, Math.round(Number(grossPayoutStr) || 0));
+  const parsePayoutInt = (raw: string) => {
+    const n = Number(raw.replace(/,/g, '').trim());
+    return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+  };
+  const grossPayoutNum = parsePayoutInt(grossPayoutStr);
   const pendingDeductionNum = deductPendingDues ? totals.totalDue : 0;
-  const extraDeductionNum = Math.max(0, Math.round(Number(extraDeductionStr) || 0));
+  const extraDeductionNum = parsePayoutInt(extraDeductionStr);
   const netHandoverAmount = Math.max(0, grossPayoutNum - pendingDeductionNum - extraDeductionNum);
 
   const handleSaveLift = (e: React.FormEvent) => {
@@ -339,13 +343,22 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     if (!liftChit) return;
     const m = liftMonthVal ? Number(liftMonthVal) : null;
     const updatedCustomPayouts = { ...(liftChit.customPayouts ?? {}) };
-    if (m && grossPayoutNum > 0 && grossPayoutNum !== getMonthPayout({ ...liftChit, customPayouts: undefined }, m)) {
-      updatedCustomPayouts[m] = grossPayoutNum;
+    if (m && grossPayoutNum > 0) {
+      const defaultChartAmt = getMonthPayout({ ...liftChit, customPayouts: undefined }, m);
+      if (grossPayoutNum !== defaultChartAmt) {
+        updatedCustomPayouts[m] = grossPayoutNum;
+      } else {
+        delete updatedCustomPayouts[m];
+      }
     }
 
+    const hasNewDeduction = m && payoutDisbursed && (pendingDeductionNum > 0 || extraDeductionNum > 0);
+    const baseNote = hasNewDeduction
+      ? suretyNote.replace(/(?:^|\s*•\s*)Net paid ₹[^•]+$/i, '').trim()
+      : suretyNote.trim();
     const settlementNoteParts: string[] = [];
-    if (suretyNote.trim()) settlementNoteParts.push(suretyNote.trim());
-    if (m && payoutDisbursed && (pendingDeductionNum > 0 || extraDeductionNum > 0)) {
+    if (baseNote) settlementNoteParts.push(baseNote);
+    if (hasNewDeduction) {
       settlementNoteParts.push(
         `Net paid ${formatINR(netHandoverAmount)} (Gross ${formatINR(grossPayoutNum)}${
           pendingDeductionNum > 0 ? ` − Dues ${formatINR(pendingDeductionNum)}` : ''
@@ -380,7 +393,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     onShowToast(
       m
         ? `Saved ${pMonthText} (M${m}) payout${payoutDisbursed ? ` • Net ${formatINR(netHandoverAmount)}` : ''}`
-        : 'Cleared lift status'
+        : 'Cleared payout status'
     );
     setLiftChitId(null);
   };
@@ -1299,14 +1312,45 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       color: 'var(--brand-gold-ink)',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: 2,
+                      gap: 3,
                     }}
                   >
-                    <div>
-                      <strong>
-                        Payout Month: {getChitPayoutMonthLabel(chit)} (M{chit.liftMonth})
-                      </strong>{' '}
-                      • <strong>{formatINR(getMonthPayout(chit, chit.liftMonth))}</strong>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <strong>
+                          Payout Month: {getChitPayoutMonthLabel(chit)} (M{chit.liftMonth})
+                        </strong>{' '}
+                        • <strong>{formatINR(getMonthPayout(chit, chit.liftMonth))}</strong>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openLiftModal(chit)}
+                        aria-label="Edit payout details"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          border: '1px solid rgba(184, 134, 45, 0.45)',
+                          background: 'var(--bg-surface)',
+                          color: 'var(--brand-gold-ink-strong)',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Edit3 size={11.5} />
+                        Edit
+                      </button>
                     </div>
                     <div style={{ fontSize: 11.5, opacity: 0.9 }}>
                       {chit.payoutDisbursed
@@ -2013,7 +2057,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       <BottomSheet
         open={Boolean(liftChit)}
         onClose={() => setLiftChitId(null)}
-        title={liftChit ? `Lift & Payout Settlement` : 'Lift Status'}
+        title={liftChit?.liftMonth ? 'Edit Payout Details' : 'Lift & Payout Settlement'}
       >
         {liftChit && (
           <form onSubmit={handleSaveLift} className="list-stack" style={{ gap: 12 }}>
@@ -2065,21 +2109,21 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     <div className="field-group">
                       <label className="field-label">Gross Payout (₹)</label>
                       <input
-                        type="number"
+                        type="text"
                         inputMode="numeric"
                         className="field-input num"
                         value={grossPayoutStr}
-                        onChange={(e) => setGrossPayoutStr(e.target.value)}
+                        onChange={(e) => setGrossPayoutStr(e.target.value.replace(/[^0-9,]/g, ''))}
                       />
                     </div>
                     <div className="field-group">
                       <label className="field-label">Extra Deduction (₹)</label>
                       <input
-                        type="number"
+                        type="text"
                         inputMode="numeric"
                         className="field-input num"
                         value={extraDeductionStr}
-                        onChange={(e) => setExtraDeductionStr(e.target.value)}
+                        onChange={(e) => setExtraDeductionStr(e.target.value.replace(/[^0-9,]/g, ''))}
                         placeholder="0"
                       />
                     </div>
@@ -2288,6 +2332,35 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 </button>
               )}
             </div>
+
+            {liftChit.liftMonth != null && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm btn-full"
+                style={{ color: 'var(--status-pending)', borderColor: 'rgba(220, 38, 38, 0.3)' }}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Remove recorded payout for ${getChitDisplayName(liftChit)} and mark as Not Lifted?`
+                    )
+                  ) {
+                    onUpdateChit({
+                      ...liftChit,
+                      liftMonth: null,
+                      payoutDisbursed: false,
+                      payoutDate: undefined,
+                      payoutMode: undefined,
+                      suretyNote: undefined,
+                    });
+                    onShowToast('Cleared payout status');
+                    setLiftChitId(null);
+                  }
+                }}
+              >
+                <Trash2 size={14} />
+                Clear / Undo Payout
+              </button>
+            )}
           </form>
         )}
       </BottomSheet>
