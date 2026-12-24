@@ -13,6 +13,7 @@ import {
 import type {
   AppData,
   AppSettings,
+  LoanPayment,
   Member,
   MoneyLoan,
   PaymentEntry,
@@ -26,6 +27,7 @@ import {
   getRealtimeCurrentMonth,
   todayISO,
 } from './utils/chitMath';
+import { getLoanLiveSummary } from './utils/interestMath';
 import { createEmptyData, exportJsonBackup, loadAppData, saveAppData } from './utils/storage';
 import { composeSimpleReceiptMessage, openWhatsApp } from './utils/whatsapp';
 import { HomeView } from './components/HomeView';
@@ -610,15 +612,17 @@ export const App: React.FC = () => {
     );
   };
 
-  const handleQuickPayAllForPerson = (memberId: string) => {
+  const handleQuickPayAllForPerson = (memberId: string, includeInterest = false) => {
     const member = data.members.find((m) => m.id === memberId);
     const payDate = todayISO();
     const added: Array<{ chitId: string; month: number; entryId: string }> = [];
     const additionsByChit = new Map<string, Map<number, PaymentEntry>>();
+    const addedLoanPayments: Array<{ loanId: string; paymentId: string }> = [];
+    const additionsByLoan = new Map<string, LoanPayment[]>();
     let totalPaidNow = 0;
 
     for (const c of data.chits) {
-      if (c.memberId !== memberId || c.status !== 'active') continue;
+      if (c.memberId !== memberId) continue;
       for (let m = 1; m <= c.currentMonth; m++) {
         const st = getChitMonthState(c, m);
         if (st.remaining > 0) {
@@ -637,7 +641,71 @@ export const App: React.FC = () => {
       }
     }
 
-    if (added.length === 0) {
+    if (includeInterest) {
+      for (const l of data.loans) {
+        if (l.memberId !== memberId || l.status !== 'active') continue;
+        const sum = getLoanLiveSummary(l);
+        if (sum.interestBalanceDue <= 0) continue;
+
+        const taggedCycles = new Set<number>();
+        let untaggedInterestTotal = 0;
+        for (const p of l.payments) {
+          if (p.kind !== 'interest') continue;
+          if (typeof p.cycleMonth === 'number') {
+            taggedCycles.add(p.cycleMonth);
+          } else {
+            untaggedInterestTotal += p.amount;
+          }
+        }
+
+        const monthlyAmt = sum.monthlyInterestOnRemaining;
+        let remainingUntagged = untaggedInterestTotal;
+        let remainingDue = sum.interestBalanceDue;
+        const loanEntries: LoanPayment[] = [];
+
+        for (let c = 1; c <= sum.elapsed.months && remainingDue > 0; c++) {
+          if (taggedCycles.has(c)) continue;
+          if (monthlyAmt > 0 && remainingUntagged >= monthlyAmt - 1) {
+            remainingUntagged -= monthlyAmt;
+            continue;
+          }
+          const amt = monthlyAmt > 0 ? Math.min(remainingDue, monthlyAmt) : remainingDue;
+          const paymentId = generateId('lpay');
+          loanEntries.push({
+            id: paymentId,
+            amount: amt,
+            date: payDate,
+            kind: 'interest',
+            mode: 'UPI',
+            note: `M${c} interest (Quick Paid)`,
+            cycleMonth: c,
+          });
+          addedLoanPayments.push({ loanId: l.id, paymentId });
+          totalPaidNow += amt;
+          remainingDue -= amt;
+        }
+
+        if (remainingDue > 0) {
+          const paymentId = generateId('lpay');
+          loanEntries.push({
+            id: paymentId,
+            amount: remainingDue,
+            date: payDate,
+            kind: 'interest',
+            mode: 'UPI',
+            note: 'Interest (Quick Paid)',
+          });
+          addedLoanPayments.push({ loanId: l.id, paymentId });
+          totalPaidNow += remainingDue;
+        }
+
+        if (loanEntries.length > 0) {
+          additionsByLoan.set(l.id, loanEntries);
+        }
+      }
+    }
+
+    if (added.length === 0 && addedLoanPayments.length === 0) {
       showToast('No pending dues for this person.');
       return;
     }
@@ -654,12 +722,37 @@ export const App: React.FC = () => {
         }
         return { ...c, payments: nextPayments };
       }),
+      loans:
+        additionsByLoan.size > 0
+          ? prev.loans.map((l) => {
+              const entries = additionsByLoan.get(l.id);
+              if (!entries) return l;
+              return { ...l, payments: [...l.payments, ...entries] };
+            })
+          : prev.loans,
     }));
 
-    showToast(`Paid all ${formatINR(totalPaidNow)} ✓`, {
+    showToast(`Paid ${formatINR(totalPaidNow)} ✓`, {
       undoAction: () => {
-        removePaymentBatch(added);
-        showToast('Undid Pay All');
+        if (added.length > 0) {
+          removePaymentBatch(added);
+        }
+        if (addedLoanPayments.length > 0) {
+          const idsByLoan = new Map<string, Set<string>>();
+          for (const item of addedLoanPayments) {
+            if (!idsByLoan.has(item.loanId)) idsByLoan.set(item.loanId, new Set());
+            idsByLoan.get(item.loanId)!.add(item.paymentId);
+          }
+          updateData((prev) => ({
+            ...prev,
+            loans: prev.loans.map((l) => {
+              const removeIds = idsByLoan.get(l.id);
+              if (!removeIds) return l;
+              return { ...l, payments: l.payments.filter((p) => !removeIds.has(p.id)) };
+            }),
+          }));
+        }
+        showToast('Undid payment');
       },
       receiptAction: member
         ? () => {
@@ -900,7 +993,7 @@ export const App: React.FC = () => {
             onOpenCollect={(chitId, month) => setCollectTarget({ chitId, month })}
             onQuickPayFull={handleQuickPayFull}
             onMarkMonthsPaid={handleMarkMonthsPaid}
-            onQuickPayAllForPerson={handleQuickPayAllForPerson}
+            onQuickPayAllForPerson={(id) => handleQuickPayAllForPerson(id, true)}
             onSettlePersonDuesFromPayout={handleSettlePersonDuesFromPayout}
             onOpenInterestTab={() => {
               setSelectedPersonId(null);
@@ -934,6 +1027,7 @@ export const App: React.FC = () => {
             onOpenPerson={(id) => setSelectedPersonId(id)}
             onAddPerson={handleAddMember}
             onBulkUpdatePhones={handleBulkUpdatePhones}
+            onQuickPayAllForPerson={(id) => handleQuickPayAllForPerson(id, true)}
             onOpenMerge={() => setMergeModal({ open: true, preselectedMemberId: null })}
             onShowToast={showToast}
           />

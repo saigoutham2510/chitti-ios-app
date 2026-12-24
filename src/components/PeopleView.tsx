@@ -36,6 +36,7 @@ interface PeopleViewProps {
   onOpenPerson: (memberId: string) => void;
   onAddPerson: (member: Member) => void;
   onBulkUpdatePhones: (phoneMap: Record<string, string>) => void;
+  onQuickPayAllForPerson: (memberId: string) => void;
   onOpenMerge: () => void;
   onShowToast: (msg: string) => void;
 }
@@ -49,6 +50,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   onOpenPerson,
   onAddPerson,
   onBulkUpdatePhones,
+  onQuickPayAllForPerson,
   onOpenMerge,
   onShowToast,
 }) => {
@@ -423,25 +425,46 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                       </p>
                     </button>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
                       {row.combinedPendingDue > 0 ? (
                         <>
                           <span className="badge badge-pending num">{formatINR(row.combinedPendingDue)} due</span>
-                          <button
-                            type="button"
-                            className="btn btn-whatsapp btn-sm"
-                            aria-label={`Remind ${row.member.name}`}
-                            onClick={() => {
-                              const msg = composeCombinedMemberReminderMessage({
-                                memberName: row.member.name,
-                                totalDue: row.combinedPendingDue,
-                                organizerName: data.settings.organizerName,
-                              });
-                              openWhatsApp(row.member.phone, msg);
-                            }}
-                          >
-                            <MessageCircle size={14} />
-                          </button>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{
+                                background: 'var(--status-paid-bg)',
+                                color: 'var(--status-paid)',
+                                minHeight: 30,
+                                padding: '0 9px',
+                                fontSize: 12,
+                                fontWeight: 700,
+                              }}
+                              title={`Mark ${formatINR(row.combinedPendingDue)} paid`}
+                              aria-label={`Mark ${row.member.name} paid`}
+                              onClick={() => onQuickPayAllForPerson(row.member.id)}
+                            >
+                              <Check size={13} />
+                              Paid
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-whatsapp btn-sm"
+                              style={{ minHeight: 30 }}
+                              aria-label={`Remind ${row.member.name}`}
+                              onClick={() => {
+                                const msg = composeCombinedMemberReminderMessage({
+                                  memberName: row.member.name,
+                                  totalDue: row.combinedPendingDue,
+                                  organizerName: data.settings.organizerName,
+                                });
+                                openWhatsApp(row.member.phone, msg);
+                              }}
+                            >
+                              <MessageCircle size={14} />
+                            </button>
+                          </div>
                         </>
                       ) : (
                         <span className="badge badge-paid">Clear</span>

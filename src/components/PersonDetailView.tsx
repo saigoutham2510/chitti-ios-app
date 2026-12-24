@@ -414,17 +414,15 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 <MessageCircle size={14} />
                 Remind
               </button>
-              {totals.totalDue > 0 && (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  style={{ background: 'rgba(255,255,255,0.18)', color: '#f5dfa2' }}
-                  onClick={() => onQuickPayAllForPerson(member.id)}
-                >
-                  <CheckCheck size={14} />
-                  {totals.loanIntDue > 0 ? 'Pay Chits' : 'Pay All'}
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ background: 'rgba(255,255,255,0.18)', color: '#f5dfa2' }}
+                onClick={() => onQuickPayAllForPerson(member.id)}
+              >
+                <CheckCheck size={14} />
+                Pay All
+              </button>
             </div>
           )}
         </div>
