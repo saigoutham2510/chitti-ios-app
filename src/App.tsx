@@ -401,9 +401,70 @@ export const App: React.FC = () => {
           : prev.extraPayouts ?? [],
     }));
     const totalCount = result.chitUpdates.length + result.manualPayouts.length;
-    showToast(
-      totalCount > 1 ? `Recorded ${totalCount} payouts ✓` : 'Payout recorded ✓'
-    );
+    if (result.status === 'pending') {
+      showToast(
+        totalCount > 1
+          ? `Added ${totalCount} people to Need to Pay ✓`
+          : 'Added to Need to Pay ✓'
+      );
+    } else {
+      showToast(
+        totalCount > 1 ? `Recorded ${totalCount} paid payouts ✓` : 'Payout marked Paid ✓'
+      );
+    }
+  };
+
+  const handleMarkChitPayoutPaid = (chitId: string, monthIndex: number | null) => {
+    const existing = data.chits.find((c) => c.id === chitId);
+    if (!existing) return;
+    const member = data.members.find((m) => m.id === existing.memberId);
+    const payDate = todayISO();
+    const liftM = existing.liftMonth ?? monthIndex ?? existing.currentMonth;
+    const updated: PersonChit = {
+      ...existing,
+      liftMonth: liftM,
+      payoutDisbursed: true,
+      payoutDate: payDate,
+      payoutMode: existing.payoutMode ?? 'Bank',
+    };
+
+    updateData((prev) => ({
+      ...prev,
+      chits: prev.chits.map((c) => (c.id === chitId ? updated : c)),
+    }));
+
+    showToast(`Marked payout Paid for ${member?.name ?? 'person'} ✓`, {
+      undoAction: () => {
+        updateData((prev) => ({
+          ...prev,
+          chits: prev.chits.map((c) => (c.id === chitId ? existing : c)),
+        }));
+        showToast('Reverted to Need to Pay');
+      },
+    });
+  };
+
+  const handleMarkManualPayoutPaid = (id: string) => {
+    const existing = (data.extraPayouts ?? []).find((p) => p.id === id);
+    if (!existing) return;
+    const payDate = todayISO();
+
+    updateData((prev) => ({
+      ...prev,
+      extraPayouts: (prev.extraPayouts ?? []).map((p) =>
+        p.id === id ? { ...p, status: 'paid' as const, payoutDate: payDate } : p
+      ),
+    }));
+
+    showToast(`Marked ${formatINR(existing.amount)} Paid to ${existing.personName} ✓`, {
+      undoAction: () => {
+        updateData((prev) => ({
+          ...prev,
+          extraPayouts: (prev.extraPayouts ?? []).map((p) => (p.id === id ? existing : p)),
+        }));
+        showToast('Reverted to Need to Pay');
+      },
+    });
   };
 
   const handleDeleteManualPayout = (id: string) => {
@@ -1226,6 +1287,8 @@ export const App: React.FC = () => {
               setSelectedPersonId(id);
             }}
             onOpenAddPayout={() => setAddPayoutModal({ open: true, memberId: null })}
+            onMarkChitPayoutPaid={handleMarkChitPayoutPaid}
+            onMarkManualPayoutPaid={handleMarkManualPayoutPaid}
             onDeleteManualPayout={handleDeleteManualPayout}
           />
         ) : activeTab === 'interest' ? (
@@ -1419,10 +1482,10 @@ export const App: React.FC = () => {
               </span>
               <div>
                 <p className="row-title" style={{ fontSize: 15 }}>
-                  Add Payout
+                  Add to Payout List
                 </p>
                 <p className="row-meta">
-                  Pay out 1 or 2 people (split) or mark a chit Paid Out
+                  Add multiple people by month as Need to Pay or Paid
                 </p>
               </div>
             </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Award, Users } from 'lucide-react';
+import { Award, Clock, Plus, Trash2, Users } from 'lucide-react';
 import type { ManualPayout, Member, PaymentMode, PersonChit } from '../types';
 import {
   formatINR,
@@ -13,6 +13,7 @@ import {
 import { BottomSheet } from './BottomSheet';
 
 export interface PayoutSubmission {
+  status: 'pending' | 'paid';
   chitUpdates: PersonChit[];
   manualPayouts: ManualPayout[];
 }
@@ -27,6 +28,7 @@ interface AddPayoutSheetProps {
 }
 
 interface RecipientDraft {
+  rowKey: string;
   memberId: string; // '' means custom name
   customName: string;
   chitId: string; // '' means standalone / split payout (no chit linked)
@@ -37,6 +39,7 @@ interface RecipientDraft {
 
 function makeEmptyRecipient(memberId = ''): RecipientDraft {
   return {
+    rowKey: generateId('row'),
     memberId,
     customName: '',
     chitId: '',
@@ -44,6 +47,15 @@ function makeEmptyRecipient(memberId = ''): RecipientDraft {
     amount: '',
     note: '',
   };
+}
+
+function getMonthIndexForYM(chit: PersonChit, ym: string): number {
+  const [sy, sm] = chit.startMonth.split('-').map(Number);
+  const [py, pm] = ym.split('-').map(Number);
+  if (sy && sm && py && pm) {
+    return Math.max(1, Math.min(chit.durationMonths, (py - sy) * 12 + (pm - sm) + 1));
+  }
+  return chit.currentMonth;
 }
 
 export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
@@ -54,12 +66,11 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
   preselectedMemberId,
   onSubmit,
 }) => {
-  const [splitMode, setSplitMode] = useState<'one' | 'two'>('one');
+  const [payoutStatus, setPayoutStatus] = useState<'pending' | 'paid'>('pending');
   const [payoutMonth, setPayoutMonth] = useState(getCurrentYearMonth());
   const [payoutDate, setPayoutDate] = useState(todayISO());
   const [mode, setMode] = useState<PaymentMode>('Bank');
-  const [p1, setP1] = useState<RecipientDraft>(() => makeEmptyRecipient());
-  const [p2, setP2] = useState<RecipientDraft>(() => makeEmptyRecipient());
+  const [recipients, setRecipients] = useState<RecipientDraft[]>([makeEmptyRecipient()]);
 
   const getUnpaidChitsForMember = (mId: string) =>
     mId
@@ -69,8 +80,9 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
   useEffect(() => {
     if (!open) return;
     const today = todayISO();
-    setSplitMode('one');
-    setPayoutMonth(today.slice(0, 7));
+    const ym = today.slice(0, 7);
+    setPayoutStatus('pending');
+    setPayoutMonth(ym);
     setPayoutDate(today);
     setMode('Bank');
 
@@ -78,40 +90,43 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
     const unpaid = getUnpaidChitsForMember(initialMemberId);
     if (initialMemberId && unpaid.length === 1) {
       const c = unpaid[0];
-      const m = c.liftMonth ?? c.currentMonth;
-      setP1({
-        memberId: initialMemberId,
-        customName: '',
-        chitId: c.id,
-        liftMonth: String(m),
-        amount: String(getMonthPayout(c, m)),
-        note: '',
-      });
+      const m = c.liftMonth ?? getMonthIndexForYM(c, ym);
+      setRecipients([
+        {
+          rowKey: generateId('row'),
+          memberId: initialMemberId,
+          customName: '',
+          chitId: c.id,
+          liftMonth: String(m),
+          amount: String(getMonthPayout(c, m)),
+          note: '',
+        },
+      ]);
     } else {
-      setP1(makeEmptyRecipient(initialMemberId));
+      setRecipients([makeEmptyRecipient(initialMemberId)]);
     }
-    setP2(makeEmptyRecipient(''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, preselectedMemberId]);
 
-  const updateRecipientMember = (
-    setter: React.Dispatch<React.SetStateAction<RecipientDraft>>,
-    newMemberId: string
-  ) => {
+  const updateRow = (rowKey: string, updater: (prev: RecipientDraft) => RecipientDraft) => {
+    setRecipients((list) => list.map((r) => (r.rowKey === rowKey ? updater(r) : r)));
+  };
+
+  const handleSelectMember = (rowKey: string, newMemberId: string) => {
     const unpaid = getUnpaidChitsForMember(newMemberId);
     if (newMemberId && unpaid.length === 1) {
       const c = unpaid[0];
-      const m = c.liftMonth ?? c.currentMonth;
-      setter({
+      const m = c.liftMonth ?? getMonthIndexForYM(c, payoutMonth);
+      updateRow(rowKey, (prev) => ({
+        ...prev,
         memberId: newMemberId,
         customName: '',
         chitId: c.id,
         liftMonth: String(m),
         amount: String(getMonthPayout(c, m)),
-        note: '',
-      });
+      }));
     } else {
-      setter((prev) => ({
+      updateRow(rowKey, (prev) => ({
         ...prev,
         memberId: newMemberId,
         customName: newMemberId ? '' : prev.customName,
@@ -121,18 +136,15 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
     }
   };
 
-  const updateRecipientChit = (
-    setter: React.Dispatch<React.SetStateAction<RecipientDraft>>,
-    chitId: string
-  ) => {
+  const handleSelectChit = (rowKey: string, chitId: string) => {
     if (!chitId) {
-      setter((prev) => ({ ...prev, chitId: '', liftMonth: '' }));
+      updateRow(rowKey, (prev) => ({ ...prev, chitId: '', liftMonth: '' }));
       return;
     }
     const c = chits.find((x) => x.id === chitId);
     if (!c) return;
-    const m = c.liftMonth ?? c.currentMonth;
-    setter((prev) => ({
+    const m = c.liftMonth ?? getMonthIndexForYM(c, payoutMonth);
+    updateRow(rowKey, (prev) => ({
       ...prev,
       chitId,
       liftMonth: String(m),
@@ -140,69 +152,104 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
     }));
   };
 
-  const updateRecipientLiftMonth = (
-    setter: React.Dispatch<React.SetStateAction<RecipientDraft>>,
-    chitId: string,
-    mStr: string
-  ) => {
+  const handleSelectLiftMonth = (rowKey: string, chitId: string, mStr: string) => {
     const c = chits.find((x) => x.id === chitId);
     const mNum = Number(mStr);
-    setter((prev) => ({
+    updateRow(rowKey, (prev) => ({
       ...prev,
       liftMonth: mStr,
       amount: c && mNum >= 1 ? String(getMonthPayout(c, mNum)) : prev.amount,
     }));
   };
 
-  const totalCombined =
-    Math.max(0, Math.round(Number(p1.amount) || 0)) +
-    (splitMode === 'two' ? Math.max(0, Math.round(Number(p2.amount) || 0)) : 0);
+  const handleMonthChange = (ym: string) => {
+    setPayoutMonth(ym);
+    if (ym) {
+      const day = payoutDate.slice(8, 10) || '15';
+      setPayoutDate(`${ym}-${day}`);
+      // Auto-adjust linked chits' estimated month & amount when changing target month
+      setRecipients((list) =>
+        list.map((r) => {
+          if (!r.chitId) return r;
+          const c = chits.find((x) => x.id === r.chitId);
+          if (!c || c.liftMonth != null) return r;
+          const m = getMonthIndexForYM(c, ym);
+          return {
+            ...r,
+            liftMonth: String(m),
+            amount: String(getMonthPayout(c, m)),
+          };
+        })
+      );
+    }
+  };
+
+  const handleAddAnotherPerson = () => {
+    setRecipients((list) => [...list, makeEmptyRecipient('')]);
+  };
+
+  const handleRemovePerson = (rowKey: string) => {
+    setRecipients((list) => (list.length > 1 ? list.filter((r) => r.rowKey !== rowKey) : list));
+  };
+
+  const totalCombined = recipients.reduce(
+    (sum, r) => sum + Math.max(0, Math.round(Number(r.amount) || 0)),
+    0
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const drafts = splitMode === 'two' ? [p1, p2] : [p1];
     const chitUpdatesMap = new Map<string, PersonChit>();
     const manualPayouts: ManualPayout[] = [];
     const now = new Date().toISOString();
     const finalYM = payoutMonth || payoutDate.slice(0, 7) || getCurrentYearMonth();
     const finalDate = payoutDate || `${finalYM}-15`;
+    const isMulti = recipients.length > 1;
 
-    for (let idx = 0; idx < drafts.length; idx++) {
-      const d = drafts[idx];
+    for (let idx = 0; idx < recipients.length; idx++) {
+      const d = recipients[idx];
       const mem = d.memberId ? members.find((m) => m.id === d.memberId) : undefined;
       const personName = (mem?.name ?? d.customName).trim();
       const amt = Math.max(0, Math.round(Number(d.amount) || 0));
       if (!personName || amt <= 0) return;
 
       const linkedChit = d.chitId ? chits.find((c) => c.id === d.chitId) : undefined;
-      // If two recipients accidentally pick the same chit, link the 1st and store 2nd as split ManualPayout
       if (linkedChit && !chitUpdatesMap.has(linkedChit.id)) {
         const mNum = Math.max(
           1,
           Math.min(
             linkedChit.durationMonths,
-            Number(d.liftMonth) || linkedChit.liftMonth || linkedChit.currentMonth
+            Number(d.liftMonth) || linkedChit.liftMonth || getMonthIndexForYM(linkedChit, finalYM)
           )
         );
         const updatedCustomPayouts = { ...(linkedChit.customPayouts ?? {}) };
         if (amt !== getMonthPayout({ ...linkedChit, customPayouts: undefined }, mNum)) {
           updatedCustomPayouts[mNum] = amt;
         }
-        const extraNote =
-          splitMode === 'two'
-            ? [d.note.trim(), `Split payout (${idx + 1}/2)`].filter(Boolean).join(' • ')
-            : d.note.trim() || linkedChit.suretyNote;
+        const extraNote = d.note.trim() || linkedChit.suretyNote;
 
-        chitUpdatesMap.set(linkedChit.id, {
-          ...linkedChit,
-          liftMonth: mNum,
-          customPayouts:
-            Object.keys(updatedCustomPayouts).length > 0 ? updatedCustomPayouts : undefined,
-          payoutDisbursed: true,
-          payoutDate: finalDate,
-          payoutMode: mode,
-          suretyNote: extraNote || undefined,
-        });
+        if (payoutStatus === 'paid') {
+          chitUpdatesMap.set(linkedChit.id, {
+            ...linkedChit,
+            liftMonth: mNum,
+            customPayouts:
+              Object.keys(updatedCustomPayouts).length > 0 ? updatedCustomPayouts : undefined,
+            payoutDisbursed: true,
+            payoutDate: finalDate,
+            payoutMode: mode,
+            scheduledPayoutMonth: finalYM,
+            suretyNote: extraNote || undefined,
+          });
+        } else {
+          // Need to Pay — add to payout schedule for that month without marking paid out yet
+          chitUpdatesMap.set(linkedChit.id, {
+            ...linkedChit,
+            customPayouts:
+              Object.keys(updatedCustomPayouts).length > 0 ? updatedCustomPayouts : undefined,
+            scheduledPayoutMonth: finalYM,
+            suretyNote: extraNote || undefined,
+          });
+        }
       } else {
         manualPayouts.push({
           id: generateId('mpay'),
@@ -210,14 +257,15 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
           personName,
           chitId: linkedChit?.id,
           chitLabel: linkedChit
-            ? `${getChitDisplayName(linkedChit)}${splitMode === 'two' ? ` (Split ${idx + 1}/2)` : ''}`
-            : splitMode === 'two'
-            ? `Split Payout (${idx + 1}/2)`
+            ? `${getChitDisplayName(linkedChit)}${isMulti ? ` (${idx + 1}/${recipients.length})` : ''}`
+            : isMulti
+            ? `Payout (${idx + 1}/${recipients.length})`
             : 'Payout',
           amount: amt,
           payoutMonth: finalYM,
-          payoutDate: finalDate,
+          payoutDate: payoutStatus === 'paid' ? finalDate : '',
           mode,
+          status: payoutStatus,
           note: d.note.trim() || undefined,
           createdAt: now,
         });
@@ -225,167 +273,40 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
     }
 
     onSubmit({
+      status: payoutStatus,
       chitUpdates: Array.from(chitUpdatesMap.values()),
       manualPayouts,
     });
     onClose();
   };
 
-  const renderRecipientCard = (
-    title: string,
-    draft: RecipientDraft,
-    setter: React.Dispatch<React.SetStateAction<RecipientDraft>>,
-    idPrefix: string
-  ) => {
-    const unpaidChits = getUnpaidChitsForMember(draft.memberId);
-    const selectedChit = draft.chitId ? chits.find((c) => c.id === draft.chitId) : undefined;
-
-    return (
-      <div
-        className="card list-stack"
-        style={{ padding: 13, gap: 10, background: 'var(--bg-subtle)' }}
-      >
-        <p className="row-title" style={{ fontSize: 13.5, color: 'var(--brand-primary-text)' }}>
-          <Award size={14} /> {title}
-        </p>
-
-        <div className="field-group">
-          <label className="field-label" htmlFor={`${idPrefix}-person`}>
-            Person
-          </label>
-          <select
-            id={`${idPrefix}-person`}
-            className="field-select"
-            value={draft.memberId}
-            onChange={(e) => updateRecipientMember(setter, e.target.value)}
-          >
-            <option value="">— Type Name (Other / New) —</option>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {!draft.memberId && (
-          <div className="field-group">
-            <label className="field-label" htmlFor={`${idPrefix}-cname`}>
-              Person Name
-            </label>
-            <input
-              id={`${idPrefix}-cname`}
-              className="field-input"
-              value={draft.customName}
-              onChange={(e) => setter((prev) => ({ ...prev, customName: e.target.value }))}
-              placeholder="e.g., Padma Garu"
-              required
-            />
-          </div>
-        )}
-
-        {draft.memberId && unpaidChits.length > 0 && (
-          <div className="field-group">
-            <label className="field-label" htmlFor={`${idPrefix}-chit`}>
-              Link to Chit (marks Lift & Paid Out)
-            </label>
-            <select
-              id={`${idPrefix}-chit`}
-              className="field-select"
-              value={draft.chitId}
-              onChange={(e) => updateRecipientChit(setter, e.target.value)}
-            >
-              <option value="">Standalone / Split Payout (no chit linked)</option>
-              {unpaidChits.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {getChitDisplayName(c)} • M{c.currentMonth}/{c.durationMonths} (Start{' '}
-                  {getCalendarMonthLabel(c.startMonth, 1)})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <div className={selectedChit ? 'field-row-2' : undefined}>
-          {selectedChit && (
-            <div className="field-group">
-              <label className="field-label" htmlFor={`${idPrefix}-m`}>
-                Lift Month
-              </label>
-              <select
-                id={`${idPrefix}-m`}
-                className="field-select"
-                value={draft.liftMonth}
-                onChange={(e) => updateRecipientLiftMonth(setter, selectedChit.id, e.target.value)}
-              >
-                {Array.from({ length: selectedChit.durationMonths }, (_, i) => i + 1).map((m) => (
-                  <option key={m} value={m}>
-                    M{m} ({getCalendarMonthLabel(selectedChit.startMonth, m)})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div className="field-group">
-            <label className="field-label" htmlFor={`${idPrefix}-amt`}>
-              Payout Amount (₹)
-            </label>
-            <input
-              id={`${idPrefix}-amt`}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              className="field-input num"
-              value={draft.amount}
-              onChange={(e) => setter((prev) => ({ ...prev, amount: e.target.value }))}
-              placeholder="e.g., 95000"
-              required
-            />
-          </div>
-        </div>
-
-        <div className="field-group">
-          <label className="field-label" htmlFor={`${idPrefix}-note`}>
-            Note / Surety (Optional)
-          </label>
-          <input
-            id={`${idPrefix}-note`}
-            className="field-input"
-            value={draft.note}
-            onChange={(e) => setter((prev) => ({ ...prev, note: e.target.value }))}
-            placeholder="e.g., Split payout / cheque # / Bank transfer"
-          />
-        </div>
-      </div>
-    );
-  };
-
   return (
-    <BottomSheet open={open} onClose={onClose} title="Add Payout">
+    <BottomSheet open={open} onClose={onClose} title="Add to Payout List">
       <form onSubmit={handleSubmit} className="list-stack" style={{ gap: 12 }}>
-        {/* 1 Person vs 2 People Split */}
+        {/* Need to Pay vs Already Paid */}
         <div className="segmented">
           <button
             type="button"
-            className={`segmented-btn ${splitMode === 'one' ? 'active' : ''}`}
-            onClick={() => setSplitMode('one')}
+            className={`segmented-btn ${payoutStatus === 'pending' ? 'active' : ''}`}
+            onClick={() => setPayoutStatus('pending')}
           >
-            1 Person
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <Clock size={14} /> Need to Pay
+            </span>
           </button>
           <button
             type="button"
-            className={`segmented-btn ${splitMode === 'two' ? 'active' : ''}`}
-            onClick={() => setSplitMode('two')}
+            className={`segmented-btn ${payoutStatus === 'paid' ? 'active' : ''}`}
+            onClick={() => setPayoutStatus('paid')}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Users size={14} /> 2 People
+              <Award size={14} /> Paid
             </span>
           </button>
         </div>
 
-        {/* Payout Month & Paid Date */}
-        <div className="field-row-2">
+        {/* Payout Month (& Paid Date when Paid) */}
+        <div className={payoutStatus === 'paid' ? 'field-row-2' : undefined}>
           <div className="field-group">
             <label className="field-label" htmlFor="ap-month">
               Payout Month
@@ -395,66 +316,222 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
               type="month"
               className="field-input"
               value={payoutMonth}
-              onChange={(e) => {
-                const ym = e.target.value;
-                setPayoutMonth(ym);
-                if (ym) {
-                  const day = payoutDate.slice(8, 10) || '15';
-                  setPayoutDate(`${ym}-${day}`);
-                }
-              }}
+              onChange={(e) => handleMonthChange(e.target.value)}
               required
             />
           </div>
+          {payoutStatus === 'paid' && (
+            <div className="field-group">
+              <label className="field-label" htmlFor="ap-date">
+                Paid Date
+              </label>
+              <input
+                id="ap-date"
+                type="date"
+                className="field-input"
+                value={payoutDate}
+                onChange={(e) => {
+                  const d = e.target.value;
+                  setPayoutDate(d);
+                  if (d.length >= 7) setPayoutMonth(d.slice(0, 7));
+                }}
+                required
+              />
+            </div>
+          )}
+        </div>
+
+        {payoutStatus === 'paid' && (
           <div className="field-group">
-            <label className="field-label" htmlFor="ap-date">
-              Paid Date
-            </label>
-            <input
-              id="ap-date"
-              type="date"
-              className="field-input"
-              value={payoutDate}
-              onChange={(e) => {
-                const d = e.target.value;
-                setPayoutDate(d);
-                if (d.length >= 7) setPayoutMonth(d.slice(0, 7));
-              }}
-              required
-            />
+            <span className="field-label">Payment Mode</span>
+            <div className="segmented">
+              {(['Bank', 'UPI', 'Cash'] as PaymentMode[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`segmented-btn ${mode === m ? 'active' : ''}`}
+                  onClick={() => setMode(m)}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-
-        {/* Payment Mode */}
-        <div className="field-group">
-          <span className="field-label">Payment Mode</span>
-          <div className="segmented">
-            {(['Bank', 'UPI', 'Cash'] as PaymentMode[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                className={`segmented-btn ${mode === m ? 'active' : ''}`}
-                onClick={() => setMode(m)}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {renderRecipientCard(
-          splitMode === 'two' ? 'Person 1' : 'Payout Recipient',
-          p1,
-          setP1,
-          'ap1'
         )}
 
-        {splitMode === 'two' && renderRecipientCard('Person 2', p2, setP2, 'ap2')}
+        {/* Dynamic list of 1..N people */}
+        <div className="list-stack" style={{ gap: 10 }}>
+          {recipients.map((draft, idx) => {
+            const unpaidChits = getUnpaidChitsForMember(draft.memberId);
+            const selectedChit = draft.chitId
+              ? chits.find((c) => c.id === draft.chitId)
+              : undefined;
+            const idPrefix = `ap-${idx}`;
 
-        {splitMode === 'two' && totalCombined > 0 && (
+            return (
+              <div
+                key={draft.rowKey}
+                className="card list-stack"
+                style={{ padding: 13, gap: 10, background: 'var(--bg-subtle)' }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <p className="row-title" style={{ fontSize: 13.5, color: 'var(--brand-primary-text)' }}>
+                    <Users size={14} /> Person {idx + 1}
+                  </p>
+                  {recipients.length > 1 && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      style={{ width: 28, height: 28, color: 'var(--status-pending)' }}
+                      aria-label={`Remove person ${idx + 1}`}
+                      onClick={() => handleRemovePerson(draft.rowKey)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label" htmlFor={`${idPrefix}-person`}>
+                    Person
+                  </label>
+                  <select
+                    id={`${idPrefix}-person`}
+                    className="field-select"
+                    value={draft.memberId}
+                    onChange={(e) => handleSelectMember(draft.rowKey, e.target.value)}
+                  >
+                    <option value="">— Type Name (Other / New) —</option>
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {!draft.memberId && (
+                  <div className="field-group">
+                    <label className="field-label" htmlFor={`${idPrefix}-cname`}>
+                      Person Name
+                    </label>
+                    <input
+                      id={`${idPrefix}-cname`}
+                      className="field-input"
+                      value={draft.customName}
+                      onChange={(e) =>
+                        updateRow(draft.rowKey, (prev) => ({ ...prev, customName: e.target.value }))
+                      }
+                      placeholder="e.g., Padma Garu"
+                      required
+                    />
+                  </div>
+                )}
+
+                {draft.memberId && unpaidChits.length > 0 && (
+                  <div className="field-group">
+                    <label className="field-label" htmlFor={`${idPrefix}-chit`}>
+                      {payoutStatus === 'paid'
+                        ? 'Link to Chit (marks Lift & Paid Out)'
+                        : 'Link to Chit (adds to Payout Schedule)'}
+                    </label>
+                    <select
+                      id={`${idPrefix}-chit`}
+                      className="field-select"
+                      value={draft.chitId}
+                      onChange={(e) => handleSelectChit(draft.rowKey, e.target.value)}
+                    >
+                      <option value="">Standalone / Extra Payout (no chit linked)</option>
+                      {unpaidChits.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {getChitDisplayName(c)} • M{c.currentMonth}/{c.durationMonths} (Start{' '}
+                          {getCalendarMonthLabel(c.startMonth, 1)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className={selectedChit ? 'field-row-2' : undefined}>
+                  {selectedChit && (
+                    <div className="field-group">
+                      <label className="field-label" htmlFor={`${idPrefix}-m`}>
+                        Chit Month
+                      </label>
+                      <select
+                        id={`${idPrefix}-m`}
+                        className="field-select"
+                        value={draft.liftMonth}
+                        onChange={(e) =>
+                          handleSelectLiftMonth(draft.rowKey, selectedChit.id, e.target.value)
+                        }
+                      >
+                        {Array.from({ length: selectedChit.durationMonths }, (_, i) => i + 1).map(
+                          (m) => (
+                            <option key={m} value={m}>
+                              M{m} ({getCalendarMonthLabel(selectedChit.startMonth, m)})
+                            </option>
+                          )
+                        )}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="field-group">
+                    <label className="field-label" htmlFor={`${idPrefix}-amt`}>
+                      Payout Amount (₹)
+                    </label>
+                    <input
+                      id={`${idPrefix}-amt`}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      className="field-input num"
+                      value={draft.amount}
+                      onChange={(e) =>
+                        updateRow(draft.rowKey, (prev) => ({ ...prev, amount: e.target.value }))
+                      }
+                      placeholder="e.g., 95000"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label" htmlFor={`${idPrefix}-note`}>
+                    Note / Surety (Optional)
+                  </label>
+                  <input
+                    id={`${idPrefix}-note`}
+                    className="field-input"
+                    value={draft.note}
+                    onChange={(e) =>
+                      updateRow(draft.rowKey, (prev) => ({ ...prev, note: e.target.value }))
+                    }
+                    placeholder="e.g., Needs cash by 10th / cheque #"
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-outline btn-full btn-sm"
+          onClick={handleAddAnotherPerson}
+        >
+          <Plus size={15} />
+          Add Another Person for {getCalendarMonthLabel(payoutMonth || getCurrentYearMonth(), 1)}
+        </button>
+
+        {recipients.length > 1 && totalCombined > 0 && (
           <div
             style={{
-              background: 'var(--brand-gold-soft)',
+              background:
+                payoutStatus === 'pending'
+                  ? 'var(--status-partial-bg)'
+                  : 'var(--brand-gold-soft)',
               border: '1px solid rgba(184, 134, 45, 0.28)',
               borderRadius: 12,
               padding: '10px 13px',
@@ -463,8 +540,8 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
               alignItems: 'center',
             }}
           >
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--brand-gold-ink)' }}>
-              Total Payout (2 People)
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-primary)' }}>
+              Total ({recipients.length} people • {payoutStatus === 'pending' ? 'Need to Pay' : 'Paid'})
             </span>
             <strong
               className="num"
@@ -476,10 +553,14 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
         )}
 
         <button type="submit" className="btn btn-primary btn-full">
-          <Award size={16} />
-          {splitMode === 'two'
-            ? `Save 2 Payouts${totalCombined > 0 ? ` (${formatINR(totalCombined)})` : ''}`
-            : `Save Payout${totalCombined > 0 ? ` (${formatINR(totalCombined)})` : ''}`}
+          {payoutStatus === 'pending' ? <Clock size={16} /> : <Award size={16} />}
+          {payoutStatus === 'pending'
+            ? `Add ${recipients.length > 1 ? `${recipients.length} People` : ''} to Need to Pay${
+                totalCombined > 0 ? ` (${formatINR(totalCombined)})` : ''
+              }`
+            : `Save ${recipients.length > 1 ? `${recipients.length} Paid Payouts` : 'Paid Payout'}${
+                totalCombined > 0 ? ` (${formatINR(totalCombined)})` : ''
+              }`}
         </button>
       </form>
     </BottomSheet>

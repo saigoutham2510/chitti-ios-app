@@ -103,6 +103,7 @@ export interface ManualPayout {
   payoutMonth: string; // YYYY-MM
   payoutDate: string; // YYYY-MM-DD
   mode: PaymentMode;
+  status?: 'pending' | 'paid'; // 'pending' = Need to Pay, 'paid' = Paid (default)
   note?: string;
   createdAt: string;
 }

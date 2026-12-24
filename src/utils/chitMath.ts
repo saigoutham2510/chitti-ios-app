@@ -429,7 +429,9 @@ export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
   }
 
   for (const mp of data.extraPayouts ?? []) {
-    allTimeDisbursed += mp.amount;
+    if (mp.status !== 'pending') {
+      allTimeDisbursed += mp.amount;
+    }
   }
 
   const pendingByPerson: PersonPendingDue[] = [];
