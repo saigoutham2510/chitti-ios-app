@@ -388,6 +388,41 @@ export const App: React.FC = () => {
     showToast('Interest entry deleted');
   };
 
+  const handleOpenPersonForLoan = (loan: MoneyLoan) => {
+    if (loan.memberId && data.members.some((m) => m.id === loan.memberId)) {
+      setActiveTab('people');
+      setSelectedPersonId(loan.memberId);
+      return;
+    }
+
+    const nameKey = loan.borrowerName.trim().toLowerCase();
+    const matched = data.members.find((m) => m.name.trim().toLowerCase() === nameKey);
+    if (matched) {
+      updateData((prev) => ({
+        ...prev,
+        loans: prev.loans.map((l) => (l.id === loan.id ? { ...l, memberId: matched.id } : l)),
+      }));
+      setActiveTab('people');
+      setSelectedPersonId(matched.id);
+      return;
+    }
+
+    const newMember: Member = {
+      id: generateId('mem'),
+      name: loan.borrowerName.trim() || 'Person',
+      phone: loan.borrowerPhone.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    updateData((prev) => ({
+      ...prev,
+      isSampleData: false,
+      members: [...prev.members, newMember],
+      loans: prev.loans.map((l) => (l.id === loan.id ? { ...l, memberId: newMember.id } : l)),
+    }));
+    setActiveTab('people');
+    setSelectedPersonId(newMember.id);
+  };
+
   const handleAddMultiMonthPayment = (
     chitId: string,
     splits: Array<{ month: number; amount: number }>,
@@ -895,6 +930,7 @@ export const App: React.FC = () => {
             members={data.members}
             organizerName={data.settings.organizerName}
             organizerUpi={data.settings.organizerUpi}
+            onOpenPersonForLoan={handleOpenPersonForLoan}
             onAddLoan={handleAddLoan}
             onUpdateLoan={handleUpdateLoan}
             onDeleteLoan={handleDeleteLoan}

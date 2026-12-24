@@ -4,11 +4,13 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronRight,
   Edit3,
   MessageCircle,
   Percent,
   Plus,
   Trash2,
+  User,
 } from 'lucide-react';
 import type {
   InterestRateUnit,
@@ -39,6 +41,7 @@ interface InterestViewProps {
   members: Member[];
   organizerName: string;
   organizerUpi: string;
+  onOpenPersonForLoan: (loan: MoneyLoan) => void;
   onAddLoan: (loan: MoneyLoan) => void;
   onUpdateLoan: (loan: MoneyLoan) => void;
   onDeleteLoan: (loanId: string) => void;
@@ -50,6 +53,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
   members,
   organizerName,
   organizerUpi,
+  onOpenPersonForLoan,
   onAddLoan,
   onUpdateLoan,
   onDeleteLoan,
@@ -406,10 +410,19 @@ export const InterestView: React.FC<InterestViewProps> = ({
                 return (
                   <div key={loan.id} className="card list-stack" style={{ gap: 10 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <div>
+                      <button
+                        type="button"
+                        style={{ textAlign: 'left', flex: 1, minWidth: 0 }}
+                        aria-label={`Open ${loan.borrowerName}'s person page`}
+                        onClick={() => onOpenPersonForLoan(loan)}
+                      >
                         <p className="row-title" style={{ fontSize: 15.5 }}>
-                          {loan.borrowerName}
-                          {loan.memberId && <span className="badge badge-brand">Linked Person</span>}
+                          <span>{loan.borrowerName}</span>
+                          <span className="badge badge-brand" style={{ gap: 2 }}>
+                            <User size={11} />
+                            Person
+                            <ChevronRight size={11} />
+                          </span>
                         </p>
                         <p className="row-meta">
                           Taken {formatShortDate(loan.startDate)} ({s.elapsed.months}m {s.elapsed.days}d)
@@ -419,7 +432,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                             Due every {formatOrdinalDay(s.dueDay)} • Next: {formatShortDate(s.nextDueDate)}
                           </p>
                         )}
-                      </div>
+                      </button>
                       <span className="badge badge-gold num">{rateBadge}</span>
                     </div>
 
@@ -856,6 +869,23 @@ export const InterestView: React.FC<InterestViewProps> = ({
       >
         {selectedLoan && selectedLoanSummary && (
           <div className="list-stack" style={{ gap: 13 }}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm btn-full"
+              style={{ justifyContent: 'space-between', padding: '0 13px', minHeight: 38 }}
+              onClick={() => {
+                const target = selectedLoan;
+                setSelectedLoanId(null);
+                onOpenPersonForLoan(target);
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <User size={14} color="var(--brand-primary-text)" />
+                Open {selectedLoan.borrowerName}&apos;s Person Page (Chits + Principal)
+              </span>
+              <ChevronRight size={15} color="var(--ink-muted)" />
+            </button>
+
             <div className="card list-stack" style={{ gap: 9 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                 <span className="badge badge-gold num">
