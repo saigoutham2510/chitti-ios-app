@@ -428,9 +428,123 @@ export function saveAppData(data: AppData): void {
   }
 }
 
+interface BackupFileHandle {
+  name: string;
+  createWritable: () => Promise<{
+    write: (data: string) => Promise<void>;
+    close: () => Promise<void>;
+  }>;
+  queryPermission?: (desc?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
+  requestPermission?: (desc?: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>;
+}
+
+interface SavePickerWindow extends Window {
+  showSaveFilePicker?: (options?: {
+    id?: string;
+    suggestedName?: string;
+    types?: Array<{
+      description?: string;
+      accept: Record<string, string[]>;
+    }>;
+  }) => Promise<BackupFileHandle>;
+}
+
+const HANDLE_DB_NAME = 'chitti_backup_handles_v1';
+const HANDLE_STORE = 'handles';
+const HANDLE_KEY = 'backupFile';
+
+let cachedBackupHandle: BackupFileHandle | null = null;
+
+function openHandleDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(HANDLE_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(HANDLE_STORE)) {
+          db.createObjectStore(HANDLE_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function loadSavedBackupHandle(): Promise<BackupFileHandle | null> {
+  if (cachedBackupHandle) return cachedBackupHandle;
+  const db = await openHandleDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(HANDLE_STORE, 'readonly');
+      const req = tx.objectStore(HANDLE_STORE).get(HANDLE_KEY);
+      req.onsuccess = () => {
+        const handle = (req.result as BackupFileHandle | undefined) ?? null;
+        cachedBackupHandle = handle;
+        resolve(handle);
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function saveBackupHandle(handle: BackupFileHandle): Promise<void> {
+  cachedBackupHandle = handle;
+  const db = await openHandleDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(HANDLE_STORE, 'readwrite');
+      tx.objectStore(HANDLE_STORE).put(handle, HANDLE_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+export function supportsDirectFileOverwrite(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof (window as SavePickerWindow).showSaveFilePicker === 'function'
+  );
+}
+
+export async function getLinkedBackupFileName(): Promise<string | null> {
+  if (!supportsDirectFileOverwrite()) return null;
+  const handle = await loadSavedBackupHandle();
+  return handle?.name ?? null;
+}
+
+async function writeToHandle(handle: BackupFileHandle, content: string): Promise<boolean> {
+  try {
+    if (handle.queryPermission) {
+      let perm = await handle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted' && handle.requestPermission) {
+        perm = await handle.requestPermission({ mode: 'readwrite' });
+      }
+      if (perm !== 'granted') return false;
+    }
+    const writable = await handle.createWritable();
+    await writable.write(content);
+    await writable.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function exportJsonBackup(
-  data: AppData
-): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  data: AppData,
+  options?: { forcePicker?: boolean }
+): Promise<'overwritten' | 'shared' | 'downloaded' | 'cancelled'> {
   const safeCopy: AppData = {
     ...data,
     settings: { ...data.settings, gistToken: undefined },
@@ -438,7 +552,45 @@ export async function exportJsonBackup(
   const jsonText = JSON.stringify(safeCopy, null, 2);
   const fileName = 'Chitti-Backup.json';
 
-  // Prefer native iPhone Share Sheet so user can tap "Save to Files -> Replace" in iCloud Drive
+  // 1) Desktop Chrome / Edge / Brave: Overwrite the same file in place via File System Access API
+  if (supportsDirectFileOverwrite()) {
+    const pickerWin = window as SavePickerWindow;
+
+    // Try silently reusing the previously linked file handle first
+    if (!options?.forcePicker) {
+      const existing = await loadSavedBackupHandle();
+      if (existing) {
+        const ok = await writeToHandle(existing, jsonText);
+        if (ok) return 'overwritten';
+      }
+    }
+
+    // First time (or "Change file"): open native Save dialog so user picks/replaces Chitti-Backup.json
+    try {
+      const picked = await pickerWin.showSaveFilePicker!({
+        id: 'chitti-backup',
+        suggestedName: fileName,
+        types: [
+          {
+            description: 'Chitti Backup JSON',
+            accept: { 'application/json': ['.json'] },
+          },
+        ],
+      });
+      const ok = await writeToHandle(picked, jsonText);
+      if (ok) {
+        await saveBackupHandle(picked);
+        return 'overwritten';
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return 'cancelled';
+      }
+      // Fall through if browser blocked picker (e.g. iframe/sandbox)
+    }
+  }
+
+  // 2) iPhone / iPad: Native iOS Share Sheet so user can tap "Save to Files -> Replace" in iCloud Drive
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
       const file = new File([jsonText], fileName, { type: 'application/json' });
@@ -460,6 +612,7 @@ export async function exportJsonBackup(
     }
   }
 
+  // 3) Fallback (desktop Firefox / Safari)
   const blob = new Blob([jsonText], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Cloud,
   CloudDownload,
@@ -17,9 +17,11 @@ import {
   createEmptyData,
   createSampleData,
   exportJsonBackup,
+  getLinkedBackupFileName,
   normalizeToV2,
   pullDataFromGist,
   pushDataToGist,
+  supportsDirectFileOverwrite,
 } from '../utils/storage';
 
 interface SettingsViewProps {
@@ -44,8 +46,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [gistToken, setGistToken] = useState(data.settings.gistToken ?? '');
   const [gistId, setGistId] = useState(data.settings.gistId ?? '');
   const [syncing, setSyncing] = useState(false);
+  const [linkedFileName, setLinkedFileName] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const directOverwriteSupported = supportsDirectFileOverwrite();
+
+  useEffect(() => {
+    if (!directOverwriteSupported) return;
+    void getLinkedBackupFileName().then(setLinkedFileName);
+  }, [directOverwriteSupported]);
 
   const themeMode: ThemeMode = data.settings.themeMode ?? 'system';
 
@@ -275,14 +284,52 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Local iCloud / Files Backup */}
       <section className="card list-stack" style={{ gap: 10 }}>
-        <p className="row-title">iCloud Drive / iPhone Files Backup</p>
+        <p className="row-title">iCloud Drive / Files Backup</p>
         <p className="helper-text">
-          Tap <strong>Save to iCloud</strong> → choose <strong>Save to Files → Replace</strong> to keep one up-to-date <code>Chitti-Backup.json</code> file on your iPhone &amp; iCloud Drive.
+          {directOverwriteSupported ? (
+            <>
+              Pick <code>Chitti-Backup.json</code> once — every save after that updates the{' '}
+              <strong>exact same file in place</strong> with no duplicates.
+            </>
+          ) : (
+            <>
+              Tap <strong>Save to iCloud</strong> → choose <strong>Save to Files → Replace</strong> to keep one up-to-date <code>Chitti-Backup.json</code> file on your iPhone &amp; iCloud Drive.
+            </>
+          )}
         </p>
         {data.settings.lastBackupAt && (
           <p className="helper-text">
             Last backed up: {new Date(data.settings.lastBackupAt).toLocaleString('en-IN')}
           </p>
+        )}
+        {directOverwriteSupported && linkedFileName && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <p className="helper-text" style={{ color: 'var(--brand-primary-text)', fontWeight: 600 }}>
+              Linked file: <code>{linkedFileName}</code>
+            </p>
+            <button
+              type="button"
+              className="section-action"
+              style={{ fontSize: 12 }}
+              onClick={async () => {
+                const res = await exportJsonBackup(data, { forcePicker: true });
+                if (res === 'cancelled') return;
+                const name = await getLinkedBackupFileName();
+                setLinkedFileName(name);
+                onUpdateSettings({
+                  ...data.settings,
+                  lastBackupAt: new Date().toISOString(),
+                });
+                onShowToast(
+                  res === 'overwritten'
+                    ? `Saved to ${name || 'Chitti-Backup.json'} ✓`
+                    : 'Chitti-Backup.json downloaded ✓'
+                );
+              }}
+            >
+              Change file
+            </button>
+          </div>
         )}
         <div style={{ display: 'flex', gap: 8 }}>
           <button
@@ -292,19 +339,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onClick={async () => {
               const res = await exportJsonBackup(data);
               if (res === 'cancelled') return;
+              let savedName = linkedFileName;
+              if (res === 'overwritten') {
+                savedName = await getLinkedBackupFileName();
+                setLinkedFileName(savedName);
+              }
               onUpdateSettings({
                 ...data.settings,
                 lastBackupAt: new Date().toISOString(),
               });
               onShowToast(
-                res === 'shared'
+                res === 'overwritten'
+                  ? `Updated ${savedName || 'Chitti-Backup.json'} in place ✓`
+                  : res === 'shared'
                   ? 'Saved to iCloud / Files ✓'
                   : 'Chitti-Backup.json downloaded ✓'
               );
             }}
           >
             <Download size={16} />
-            Save to iCloud
+            {directOverwriteSupported
+              ? linkedFileName
+                ? 'Update Backup'
+                : 'Save Backup File'
+              : 'Save to iCloud'}
           </button>
           <button
             type="button"

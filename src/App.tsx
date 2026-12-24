@@ -697,7 +697,9 @@ export const App: React.FC = () => {
       },
     }));
     showToast(
-      res === 'shared'
+      res === 'overwritten'
+        ? 'Updated Chitti-Backup.json in place ✓'
+        : res === 'shared'
         ? 'Backup saved to iCloud / Files ✓'
         : 'Chitti-Backup.json downloaded ✓'
     );
