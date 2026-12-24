@@ -612,6 +612,105 @@ export const App: React.FC = () => {
     );
   };
 
+  const buildPendingInterestPayments = (
+    loan: MoneyLoan,
+    payDate: string
+  ): { entries: LoanPayment[]; total: number } => {
+    const sum = getLoanLiveSummary(loan);
+    if (sum.interestBalanceDue <= 0) return { entries: [], total: 0 };
+
+    const taggedCycles = new Set<number>();
+    let untaggedInterestTotal = 0;
+    for (const p of loan.payments) {
+      if (p.kind !== 'interest') continue;
+      if (typeof p.cycleMonth === 'number') {
+        taggedCycles.add(p.cycleMonth);
+      } else {
+        untaggedInterestTotal += p.amount;
+      }
+    }
+
+    const monthlyAmt = sum.monthlyInterestOnRemaining;
+    let remainingUntagged = untaggedInterestTotal;
+    let remainingDue = sum.interestBalanceDue;
+    const entries: LoanPayment[] = [];
+    let total = 0;
+
+    for (let c = 1; c <= sum.elapsed.months && remainingDue > 0; c++) {
+      if (taggedCycles.has(c)) continue;
+      if (monthlyAmt > 0 && remainingUntagged >= monthlyAmt - 1) {
+        remainingUntagged -= monthlyAmt;
+        continue;
+      }
+      const amt = monthlyAmt > 0 ? Math.min(remainingDue, monthlyAmt) : remainingDue;
+      entries.push({
+        id: generateId('lpay'),
+        amount: amt,
+        date: payDate,
+        kind: 'interest',
+        mode: 'UPI',
+        note: `M${c} interest (Quick Paid)`,
+        cycleMonth: c,
+      });
+      total += amt;
+      remainingDue -= amt;
+    }
+
+    if (remainingDue > 0) {
+      entries.push({
+        id: generateId('lpay'),
+        amount: remainingDue,
+        date: payDate,
+        kind: 'interest',
+        mode: 'UPI',
+        note: 'Interest (Quick Paid)',
+      });
+      total += remainingDue;
+    }
+
+    return { entries, total };
+  };
+
+  const handleQuickPayLoanInterest = (loanId: string) => {
+    const loan = data.loans.find((l) => l.id === loanId);
+    if (!loan || loan.status !== 'active') return;
+    const payDate = todayISO();
+    const { entries, total } = buildPendingInterestPayments(loan, payDate);
+    if (entries.length === 0) {
+      showToast('No pending interest for this entry.');
+      return;
+    }
+
+    const addedIds = new Set(entries.map((e) => e.id));
+    updateData((prev) => ({
+      ...prev,
+      loans: prev.loans.map((l) =>
+        l.id === loanId ? { ...l, payments: [...l.payments, ...entries] } : l
+      ),
+    }));
+
+    showToast(`Paid ${formatINR(total)} interest ✓`, {
+      undoAction: () => {
+        updateData((prev) => ({
+          ...prev,
+          loans: prev.loans.map((l) =>
+            l.id === loanId ? { ...l, payments: l.payments.filter((p) => !addedIds.has(p.id)) } : l
+          ),
+        }));
+        showToast('Undid interest payment');
+      },
+      receiptAction: () => {
+        const msg = composeSimpleReceiptMessage({
+          memberName: loan.borrowerName,
+          amount: total,
+          mode: 'UPI',
+          date: payDate,
+        });
+        openWhatsApp(loan.borrowerPhone, msg);
+      },
+    });
+  };
+
   const handleQuickPayAllForPerson = (memberId: string, includeInterest = false) => {
     const member = data.members.find((m) => m.id === memberId);
     const payDate = todayISO();
@@ -644,63 +743,13 @@ export const App: React.FC = () => {
     if (includeInterest) {
       for (const l of data.loans) {
         if (l.memberId !== memberId || l.status !== 'active') continue;
-        const sum = getLoanLiveSummary(l);
-        if (sum.interestBalanceDue <= 0) continue;
-
-        const taggedCycles = new Set<number>();
-        let untaggedInterestTotal = 0;
-        for (const p of l.payments) {
-          if (p.kind !== 'interest') continue;
-          if (typeof p.cycleMonth === 'number') {
-            taggedCycles.add(p.cycleMonth);
-          } else {
-            untaggedInterestTotal += p.amount;
+        const { entries, total } = buildPendingInterestPayments(l, payDate);
+        if (entries.length > 0) {
+          additionsByLoan.set(l.id, entries);
+          for (const e of entries) {
+            addedLoanPayments.push({ loanId: l.id, paymentId: e.id });
           }
-        }
-
-        const monthlyAmt = sum.monthlyInterestOnRemaining;
-        let remainingUntagged = untaggedInterestTotal;
-        let remainingDue = sum.interestBalanceDue;
-        const loanEntries: LoanPayment[] = [];
-
-        for (let c = 1; c <= sum.elapsed.months && remainingDue > 0; c++) {
-          if (taggedCycles.has(c)) continue;
-          if (monthlyAmt > 0 && remainingUntagged >= monthlyAmt - 1) {
-            remainingUntagged -= monthlyAmt;
-            continue;
-          }
-          const amt = monthlyAmt > 0 ? Math.min(remainingDue, monthlyAmt) : remainingDue;
-          const paymentId = generateId('lpay');
-          loanEntries.push({
-            id: paymentId,
-            amount: amt,
-            date: payDate,
-            kind: 'interest',
-            mode: 'UPI',
-            note: `M${c} interest (Quick Paid)`,
-            cycleMonth: c,
-          });
-          addedLoanPayments.push({ loanId: l.id, paymentId });
-          totalPaidNow += amt;
-          remainingDue -= amt;
-        }
-
-        if (remainingDue > 0) {
-          const paymentId = generateId('lpay');
-          loanEntries.push({
-            id: paymentId,
-            amount: remainingDue,
-            date: payDate,
-            kind: 'interest',
-            mode: 'UPI',
-            note: 'Interest (Quick Paid)',
-          });
-          addedLoanPayments.push({ loanId: l.id, paymentId });
-          totalPaidNow += remainingDue;
-        }
-
-        if (loanEntries.length > 0) {
-          additionsByLoan.set(l.id, loanEntries);
+          totalPaidNow += total;
         }
       }
     }
@@ -1041,6 +1090,7 @@ export const App: React.FC = () => {
             onAddLoan={handleAddLoan}
             onUpdateLoan={handleUpdateLoan}
             onDeleteLoan={handleDeleteLoan}
+            onQuickPayLoanInterest={handleQuickPayLoanInterest}
             onShowToast={showToast}
           />
         ) : activeTab === 'charts' ? (

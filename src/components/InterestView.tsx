@@ -48,6 +48,7 @@ interface InterestViewProps {
   onAddLoan: (loan: MoneyLoan) => void;
   onUpdateLoan: (loan: MoneyLoan) => void;
   onDeleteLoan: (loanId: string) => void;
+  onQuickPayLoanInterest: (loanId: string) => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -60,6 +61,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
   onAddLoan,
   onUpdateLoan,
   onDeleteLoan,
+  onQuickPayLoanInterest,
   onShowToast,
 }) => {
   const [subTab, setSubTab] = useState<'loans' | 'calculator'>('loans');
@@ -629,10 +631,35 @@ export const InterestView: React.FC<InterestViewProps> = ({
                       <span className="helper-text num">
                         Total Due: <strong style={{ color: 'var(--ink-primary)' }}>{formatINR(s.totalBalanceDue)}</strong>
                       </span>
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        {loan.status === 'active' && s.interestBalanceDue > 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{
+                              background: 'var(--status-paid-bg)',
+                              color: 'var(--status-paid)',
+                              width: 32,
+                              height: 32,
+                              minHeight: 32,
+                              padding: 0,
+                            }}
+                            title={`Mark ${formatINR(s.interestBalanceDue)} interest paid`}
+                            aria-label={`Mark ${loan.borrowerName} interest paid`}
+                            onClick={() => onQuickPayLoanInterest(loan.id)}
+                          >
+                            <Check size={15} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn btn-whatsapp btn-sm"
+                          style={{
+                            width: 32,
+                            height: 32,
+                            minHeight: 32,
+                            padding: 0,
+                          }}
                           aria-label={`Send WhatsApp reminder to ${loan.borrowerName}`}
                           onClick={() => handleSendWhatsApp(loan)}
                         >
