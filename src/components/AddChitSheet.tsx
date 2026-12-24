@@ -540,14 +540,14 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
 
         {/* Always-Editable Chit Terms (Pre-filled by preset/dropdown, 100% editable!) */}
         <div className="card list-stack" style={{ gap: 10 }}>
-          {/* Quick 1L - 10L Dropdown + "+ ₹50k" Button */}
+          {/* Quick 1L - 15L Dropdown + "+ ₹50k" Button */}
           {(() => {
-            const lakhOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+            const lakhOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
             const matchedLakh = lakhOptions.find((l) => l * 100000 === chitValue);
             return (
               <div className="field-group">
                 <label className="field-label" htmlFor="ac-lakh-select">
-                  Quick Chit Value (1–10 Lakhs)
+                  Quick Chit Value (1–15 Lakhs)
                 </label>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <select
@@ -592,7 +592,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                 className="field-input num"
                 value={chitValueStr}
                 onChange={(e) => handleChitValueInput(e.target.value)}
-                placeholder="e.g. 800000"
+                placeholder="e.g. 1500000"
                 required
               />
             </div>
@@ -671,34 +671,40 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
               />
             </div>
           ) : (
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label" htmlFor="ac-base">
-                  {isFixedMonthly ? 'Fixed Monthly (₹)' : 'Base / Month (₹)'}
-                </label>
-                <input
-                  id="ac-base"
-                  type="text"
-                  inputMode="numeric"
-                  className="field-input num"
-                  value={baseStr}
-                  onChange={(e) => setBaseStr(e.target.value.replace(/[^0-9,]/g, ''))}
-                  required
-                />
+            <>
+              <div className="field-row-2">
+                <div className="field-group">
+                  <label className="field-label" htmlFor="ac-base">
+                    {isFixedMonthly ? 'Fixed Monthly (₹)' : 'Base / Month (₹)'}
+                  </label>
+                  <input
+                    id="ac-base"
+                    type="text"
+                    inputMode="numeric"
+                    className="field-input num"
+                    value={baseStr}
+                    onChange={(e) => setBaseStr(e.target.value.replace(/[^0-9,]/g, ''))}
+                    required
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="ac-extra">Extra After Lift (₹)</label>
+                  <input
+                    id="ac-extra"
+                    type="text"
+                    inputMode="numeric"
+                    className="field-input num"
+                    value={extraStr}
+                    onChange={(e) => setExtraStr(e.target.value.replace(/[^0-9,]/g, ''))}
+                    required
+                  />
+                </div>
               </div>
-              <div className="field-group">
-                <label className="field-label" htmlFor="ac-extra">Extra After Lift (₹)</label>
-                <input
-                  id="ac-extra"
-                  type="text"
-                  inputMode="numeric"
-                  className="field-input num"
-                  value={extraStr}
-                  onChange={(e) => setExtraStr(e.target.value.replace(/[^0-9,]/g, ''))}
-                  required
-                />
-              </div>
-            </div>
+              <p className="helper-text num" style={{ color: 'var(--brand-primary-text)', fontWeight: 600, marginTop: -4 }}>
+                Before Lift: <strong>{formatINR(baseInstallment)}/mo</strong> • After Lift:{' '}
+                <strong>{formatINR(baseInstallment + postLiftExtra)}/mo</strong>
+              </p>
+            </>
           )}
 
           <div className="field-row-2">

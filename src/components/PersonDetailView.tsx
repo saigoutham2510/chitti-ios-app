@@ -1643,7 +1643,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
               const curValNum = parseIntClean(ecValue);
               const curDurNum = Math.max(2, Math.min(60, parseIntClean(ecDuration) || 20));
               const isFixedNow = curDurNum === 25;
-              const lakhOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+              const lakhOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
               const matchedLakh = lakhOptions.find((l) => l * 100000 === curValNum);
 
               const applyValueAndRecalc = (val: number, dur = curDurNum) => {
@@ -1665,10 +1665,10 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
 
               return (
                 <>
-                  {/* Quick 1L - 10L Dropdown + "+ ₹50k" button */}
+                  {/* Quick 1L - 15L Dropdown + "+ ₹50k" button */}
                   <div className="field-group">
                     <label className="field-label" htmlFor="ec-lakh-select">
-                      Quick Chit Value (1–10 Lakhs)
+                      Quick Chit Value (1–15 Lakhs)
                     </label>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                       <select
@@ -1726,7 +1726,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                             setEcIncrement(String(Math.round(val * 0.01)));
                           }
                         }}
-                        placeholder="e.g. 800000"
+                        placeholder="e.g. 1500000"
                         required
                       />
                     </div>
@@ -1829,6 +1829,12 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       />
                     </div>
                   </div>
+                  {!isFixedNow && (
+                    <p className="helper-text num" style={{ color: 'var(--brand-primary-text)', fontWeight: 600, marginTop: -4 }}>
+                      Before Lift: <strong>{formatINR(parseIntClean(ecBase))}/mo</strong> • After Lift:{' '}
+                      <strong>{formatINR(parseIntClean(ecBase) + parseIntClean(ecExtra))}/mo</strong>
+                    </p>
+                  )}
                   <div className="field-row-2">
                     <div className="field-group">
                       <label className="field-label">Start Month</label>
