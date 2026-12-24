@@ -1217,6 +1217,7 @@ export const App: React.FC = () => {
       <main className="main-content">
         {selectedPerson ? (
           <PersonDetailView
+            appData={data}
             member={selectedPerson}
             chits={selectedPersonChits}
             loans={selectedPersonLoans}
@@ -1248,6 +1249,7 @@ export const App: React.FC = () => {
               setSelectedPersonId(id);
             }}
             onOpenPeopleTab={() => setActiveTab('people')}
+            onOpenPayouts={() => setActiveTab('payouts')}
             onOpenAddChit={() => setAddChitModal({ open: true, memberId: null })}
             onOpenInterest={() => setActiveTab('interest')}
             onQuickCollect={(chitId, month) => setCollectTarget({ chitId, month })}
@@ -1507,6 +1509,7 @@ export const App: React.FC = () => {
 
       <AddPayoutSheet
         open={addPayoutModal.open}
+        appData={data}
         members={data.members}
         chits={data.chits}
         preselectedMemberId={addPayoutModal.memberId}

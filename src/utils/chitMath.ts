@@ -889,3 +889,114 @@ export function todayISO(): string {
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
+
+export interface MonthCashflowProjection {
+  yearMonth: string;
+  label: string;
+  expectedChitInflow: number;
+  expectedInterestInflow: number;
+  totalReceiving: number;
+  existingPayouts: number;
+  totalPaying: number;
+  net: number; // totalReceiving - totalPaying
+  isShortfall: boolean; // totalPaying > totalReceiving
+  shortfallAmount: number; // Math.max(0, totalPaying - totalReceiving)
+}
+
+/**
+ * Projects expected incoming money (active chits + active interest loans) vs
+ * outgoing payouts (paid, lifted-pending, scheduled, and manual payouts) for any YYYY-MM month.
+ */
+export function getMonthCashflowProjection(
+  data: AppData,
+  yearMonth: string,
+  options?: {
+    excludeChitIds?: string[];
+    additionalPayout?: number;
+  }
+): MonthCashflowProjection {
+  const [ty, tm] = yearMonth.split('-').map(Number);
+  const excludeSet = new Set(options?.excludeChitIds ?? []);
+  let expectedChitInflow = 0;
+  let expectedInterestInflow = 0;
+  let existingPayouts = 0;
+
+  if (ty && tm) {
+    for (const chit of data.chits) {
+      const [sy, sm] = chit.startMonth.split('-').map(Number);
+      if (chit.status === 'active' && sy && sm) {
+        const idx = (ty - sy) * 12 + (tm - sm) + 1;
+        if (idx >= 1 && idx <= chit.durationMonths) {
+          expectedChitInflow += getChitDueForMonth(chit, chit.liftMonth, idx);
+        }
+      }
+
+      if (excludeSet.has(chit.id)) continue;
+
+      if (chit.payoutDisbursed) {
+        const pYM =
+          chit.payoutDate && /^\d{4}-\d{2}/.test(chit.payoutDate)
+            ? chit.payoutDate.slice(0, 7)
+            : chit.liftMonth != null
+            ? getCalendarYearMonth(chit.startMonth, chit.liftMonth)
+            : chit.scheduledPayoutMonth ?? chit.startMonth;
+        if (pYM === yearMonth) {
+          existingPayouts +=
+            chit.liftMonth != null ? getMonthPayout(chit, chit.liftMonth) : chit.month1Payout;
+        }
+      } else if (chit.liftMonth != null) {
+        const pYM = getCalendarYearMonth(chit.startMonth, chit.liftMonth);
+        if (pYM === yearMonth) {
+          existingPayouts += getMonthPayout(chit, chit.liftMonth);
+        }
+      } else if (chit.scheduledPayoutMonth === yearMonth && chit.status === 'active') {
+        const idx =
+          sy && sm
+            ? Math.max(1, Math.min(chit.durationMonths, (ty - sy) * 12 + (tm - sm) + 1))
+            : chit.currentMonth;
+        existingPayouts += getMonthPayout(chit, idx);
+      }
+    }
+
+    for (const loan of data.loans) {
+      if (loan.status !== 'active') continue;
+      // Loan generates monthly interest once at least 1 cycle falls in or before yearMonth
+      if (loan.startDate && loan.startDate.slice(0, 7) < yearMonth) {
+        const repaid = loan.payments
+          .filter((p) => p.kind === 'principal')
+          .reduce((sum, p) => sum + p.amount, 0);
+        const remaining = Math.max(0, loan.principal - repaid);
+        const monthlyRate = loan.rateUnit === 'monthly' ? loan.ratePercent : loan.ratePercent / 12;
+        expectedInterestInflow += Math.round(remaining * (monthlyRate / 100));
+      }
+    }
+
+    for (const mp of data.extraPayouts ?? []) {
+      const pYM =
+        mp.payoutMonth && /^\d{4}-\d{2}$/.test(mp.payoutMonth)
+          ? mp.payoutMonth
+          : mp.payoutDate.slice(0, 7);
+      if (pYM === yearMonth) {
+        existingPayouts += mp.amount;
+      }
+    }
+  }
+
+  const totalReceiving = expectedChitInflow + expectedInterestInflow;
+  const totalPaying = existingPayouts + Math.max(0, Math.round(options?.additionalPayout ?? 0));
+  const net = totalReceiving - totalPaying;
+
+  return {
+    yearMonth,
+    label: getCalendarMonthLabel(yearMonth, 1),
+    expectedChitInflow,
+    expectedInterestInflow,
+    totalReceiving,
+    existingPayouts,
+    totalPaying,
+    net,
+    isShortfall: totalPaying > totalReceiving,
+    shortfallAmount: Math.max(0, totalPaying - totalReceiving),
+  };
+}
+

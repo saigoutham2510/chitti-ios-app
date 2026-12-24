@@ -19,8 +19,9 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import type { Member, MoneyLoan, PaymentMode, PersonChit } from '../types';
+import type { AppData, Member, MoneyLoan, PaymentMode, PersonChit } from '../types';
 import {
+  formatCompactINR,
   formatINR,
   getCalendarMonthLabel,
   getCalendarYearMonth,
@@ -31,6 +32,7 @@ import {
   getChitMonthState,
   getChitPayoutMonthLabel,
   getEndMonthLabel,
+  getMonthCashflowProjection,
   getMonthPayout,
   getRealtimeCurrentMonth,
   todayISO,
@@ -45,6 +47,7 @@ import {
 import { BottomSheet } from './BottomSheet';
 
 interface PersonDetailViewProps {
+  appData: AppData;
   member: Member;
   chits: PersonChit[];
   loans: MoneyLoan[];
@@ -67,6 +70,7 @@ interface PersonDetailViewProps {
 }
 
 export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
+  appData,
   member,
   chits,
   loans,
@@ -965,6 +969,146 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   </div>
                 </div>
 
+                {/* Inline Future Payout Month Planner + Cash-Flow Signal */}
+                {!chit.payoutDisbursed && chit.status === 'active' && (() => {
+                  const schedYM = chit.scheduledPayoutMonth ?? '';
+                  const proj = schedYM ? getMonthCashflowProjection(appData, schedYM) : null;
+                  const estForSched = (() => {
+                    if (!schedYM) return null;
+                    const [sy, sm] = chit.startMonth.split('-').map(Number);
+                    const [py, pm] = schedYM.split('-').map(Number);
+                    const idx =
+                      sy && sm && py && pm
+                        ? Math.max(1, Math.min(chit.durationMonths, (py - sy) * 12 + (pm - sm) + 1))
+                        : chit.currentMonth;
+                    return { idx, amount: getMonthPayout(chit, idx) };
+                  })();
+                  return (
+                    <div
+                      style={{
+                        background: proj?.isShortfall
+                          ? 'var(--status-pending-bg)'
+                          : 'var(--bg-subtle)',
+                        border: proj?.isShortfall
+                          ? '1px solid rgba(220, 38, 38, 0.32)'
+                          : '1px solid var(--border-subtle)',
+                        borderRadius: 12,
+                        padding: '9px 11px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                          <Calendar
+                            size={14}
+                            color={
+                              proj?.isShortfall
+                                ? 'var(--status-pending)'
+                                : 'var(--brand-primary-text)'
+                            }
+                            style={{ flexShrink: 0 }}
+                          />
+                          <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-primary)' }}>
+                            {schedYM ? 'Planned Payout' : 'Plan Payout Month'}
+                          </span>
+                          {estForSched && (
+                            <span className="helper-text num">
+                              (M{estForSched.idx} • Est. {formatINR(estForSched.amount)})
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                          <input
+                            type="month"
+                            aria-label={`Plan future payout month for ${getChitDisplayName(chit)}`}
+                            className="field-input"
+                            style={{
+                              minHeight: 30,
+                              height: 30,
+                              padding: '0 8px',
+                              fontSize: 12,
+                              width: 138,
+                            }}
+                            value={schedYM}
+                            onChange={(e) => {
+                              const nextYM = e.target.value || undefined;
+                              onUpdateChit({
+                                ...chit,
+                                scheduledPayoutMonth: nextYM,
+                              });
+                              onShowToast(
+                                nextYM
+                                  ? `Planned payout for ${getCalendarMonthLabel(nextYM, 1)} ✓`
+                                  : 'Cleared planned payout month'
+                              );
+                            }}
+                          />
+                          {schedYM && (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{ minHeight: 30, padding: '0 8px', fontSize: 11.5 }}
+                              onClick={() => {
+                                onUpdateChit({ ...chit, scheduledPayoutMonth: undefined });
+                                onShowToast('Cleared planned payout month');
+                              }}
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {proj && (
+                        <div
+                          className="num"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                            flexWrap: 'wrap',
+                            fontSize: 11.8,
+                            fontWeight: 700,
+                            color: proj.isShortfall
+                              ? 'var(--status-pending)'
+                              : 'var(--status-paid)',
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            {proj.isShortfall ? (
+                              <>
+                                <AlertCircle size={13} />
+                                Paying {formatINR(proj.shortfallAmount)} more than receiving in{' '}
+                                {proj.label}
+                              </>
+                            ) : (
+                              <>
+                                <CheckCircle2 size={13} />
+                                {proj.label} covered (+{formatCompactINR(proj.net)} left)
+                              </>
+                            )}
+                          </span>
+                          <span style={{ fontWeight: 600, opacity: 0.88 }}>
+                            In {formatCompactINR(proj.totalReceiving)} vs Out{' '}
+                            {formatCompactINR(proj.totalPaying)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Clear Payout Month Summary Strip if lifted */}
                 {chit.liftMonth && (
                   <div
@@ -1613,6 +1757,48 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     </span>
                   </div>
                 </div>
+
+                {(() => {
+                  const targetYM =
+                    payoutMonth ||
+                    getCalendarYearMonth(liftChit.startMonth, Number(liftMonthVal) || liftChit.currentMonth);
+                  const proj = getMonthCashflowProjection(appData, targetYM, {
+                    excludeChitIds: [liftChit.id],
+                    additionalPayout: grossPayoutNum,
+                  });
+                  return (
+                    <div
+                      className="num"
+                      style={{
+                        background: proj.isShortfall
+                          ? 'var(--status-pending-bg)'
+                          : 'var(--status-paid-bg)',
+                        border: proj.isShortfall
+                          ? '1px solid rgba(220, 38, 38, 0.32)'
+                          : '1px solid rgba(21, 115, 71, 0.25)',
+                        borderRadius: 11,
+                        padding: '9px 11px',
+                        fontSize: 12.2,
+                        color: proj.isShortfall
+                          ? 'var(--status-pending)'
+                          : 'var(--status-paid)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 2,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700 }}>
+                        {proj.isShortfall ? <AlertCircle size={14} /> : <CheckCircle2 size={14} />}
+                        {proj.isShortfall
+                          ? `${proj.label}: Paying ${formatINR(proj.shortfallAmount)} more than receiving`
+                          : `${proj.label}: Covered (+${formatINR(proj.net)} surplus)`}
+                      </div>
+                      <div style={{ fontSize: 11.5, opacity: 0.9 }}>
+                        Receiving {formatINR(proj.totalReceiving)} vs Paying {formatINR(proj.totalPaying)}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <label
                   style={{

@@ -27,6 +27,7 @@ import {
   getCompletedChitsForDelete,
   getCurrentYearMonth,
   getFinishingSoonChits,
+  getMonthCashflowProjection,
   getMonthlyCashFlowReport,
   getOutOfSyncChitsCount,
   getOwnerDashboard,
@@ -41,6 +42,7 @@ interface HomeViewProps {
   data: AppData;
   onOpenPerson: (memberId: string) => void;
   onOpenPeopleTab: () => void;
+  onOpenPayouts: () => void;
   onOpenAddChit: () => void;
   onOpenInterest: () => void;
   onQuickCollect: (chitId: string, month: number) => void;
@@ -58,6 +60,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   data,
   onOpenPerson,
   onOpenPeopleTab,
+  onOpenPayouts,
   onOpenAddChit,
   onOpenInterest,
   onQuickCollect,
@@ -589,6 +592,57 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Cash Shortfall Signal on Home (Paying > Receiving this month) */}
+      {(() => {
+        const curCashflow = getMonthCashflowProjection(data, getCurrentYearMonth());
+        if (!curCashflow.isShortfall) return null;
+        return (
+          <button
+            type="button"
+            className="card card-interactive"
+            style={{
+              width: '100%',
+              textAlign: 'left',
+              background: 'var(--status-pending-bg)',
+              borderColor: 'rgba(220, 38, 38, 0.34)',
+              padding: '11px 13px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+            onClick={onOpenPayouts}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
+              <AlertCircle
+                size={17}
+                color="var(--status-pending)"
+                style={{ flexShrink: 0, marginTop: 1 }}
+              />
+              <div style={{ minWidth: 0 }}>
+                <p
+                  className="num"
+                  style={{
+                    margin: 0,
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: 'var(--status-pending)',
+                  }}
+                >
+                  {curCashflow.label}: Paying {formatINR(curCashflow.shortfallAmount)} more than
+                  receiving
+                </p>
+                <p className="row-meta num" style={{ marginTop: 2 }}>
+                  Receiving {formatCompactINR(curCashflow.totalReceiving)} vs Paying{' '}
+                  {formatCompactINR(curCashflow.totalPaying)} • Tap to review Payouts
+                </p>
+              </div>
+            </div>
+            <ArrowRight size={16} color="var(--status-pending)" style={{ flexShrink: 0 }} />
+          </button>
+        );
+      })()}
 
       {/* Cash-Flow Snapshot */}
       <section className="kpi-grid-2" aria-label="Cash flow overview">

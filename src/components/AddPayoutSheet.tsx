@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Award, Clock, Plus, Trash2, Users } from 'lucide-react';
-import type { ManualPayout, Member, PaymentMode, PersonChit } from '../types';
+import { AlertCircle, Award, CheckCircle2, Clock, Plus, Trash2, Users } from 'lucide-react';
+import type { AppData, ManualPayout, Member, PaymentMode, PersonChit } from '../types';
 import {
+  formatCompactINR,
   formatINR,
   generateId,
   getCalendarMonthLabel,
   getChitDisplayName,
   getCurrentYearMonth,
+  getMonthCashflowProjection,
   getMonthPayout,
   todayISO,
 } from '../utils/chitMath';
@@ -21,6 +23,7 @@ export interface PayoutSubmission {
 interface AddPayoutSheetProps {
   open: boolean;
   onClose: () => void;
+  appData: AppData;
   members: Member[];
   chits: PersonChit[];
   preselectedMemberId?: string | null;
@@ -61,6 +64,7 @@ function getMonthIndexForYM(chit: PersonChit, ym: string): number {
 export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
   open,
   onClose,
+  appData,
   members,
   chits,
   preselectedMemberId,
@@ -551,6 +555,47 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
             </strong>
           </div>
         )}
+
+        {payoutMonth && (() => {
+          const linkedIds = recipients.map((r) => r.chitId).filter(Boolean);
+          const proj = getMonthCashflowProjection(appData, payoutMonth, {
+            excludeChitIds: linkedIds,
+            additionalPayout: totalCombined,
+          });
+          return (
+            <div
+              className="num"
+              style={{
+                background: proj.isShortfall
+                  ? 'var(--status-pending-bg)'
+                  : 'var(--status-paid-bg)',
+                border: proj.isShortfall
+                  ? '1px solid rgba(220, 38, 38, 0.34)'
+                  : '1px solid rgba(21, 115, 71, 0.25)',
+                borderRadius: 12,
+                padding: '10px 12px',
+                fontSize: 12.2,
+                color: proj.isShortfall ? 'var(--status-pending)' : 'var(--status-paid)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 3,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700 }}>
+                {proj.isShortfall ? <AlertCircle size={15} /> : <CheckCircle2 size={15} />}
+                {proj.isShortfall
+                  ? `${proj.label}: Paying ${formatINR(proj.shortfallAmount)} more than receiving`
+                  : `${proj.label}: Covered (+${formatINR(proj.net)} left)`}
+              </div>
+              <div style={{ fontSize: 11.5, opacity: 0.9 }}>
+                Receiving {formatCompactINR(proj.totalReceiving)} (Chits{' '}
+                {formatCompactINR(proj.expectedChitInflow)} + Int{' '}
+                {formatCompactINR(proj.expectedInterestInflow)}) vs Paying{' '}
+                {formatCompactINR(proj.totalPaying)}
+              </div>
+            </div>
+          );
+        })()}
 
         <button type="submit" className="btn btn-primary btn-full">
           {payoutStatus === 'pending' ? <Clock size={16} /> : <Award size={16} />}

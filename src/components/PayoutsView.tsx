@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Award,
   Calendar,
   Check,
+  CheckCircle2,
   ChevronRight,
   Clock,
   Plus,
@@ -18,6 +20,7 @@ import {
   getCalendarYearMonth,
   getChitDisplayName,
   getCurrentYearMonth,
+  getMonthCashflowProjection,
   getMonthPayout,
 } from '../utils/chitMath';
 import { formatShortDate } from '../utils/interestMath';
@@ -308,6 +311,8 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
         const needToPayTotal = items
           .filter((i) => i.status === 'need_to_pay')
           .reduce((s, i) => s + i.amount, 0);
+        const cashflow: ReturnType<typeof getMonthCashflowProjection> | null =
+          getMonthCashflowProjection(data, ym);
         return {
           key: ym,
           ym,
@@ -318,6 +323,7 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
           totalAmount: paidOutTotal + needToPayTotal,
           paidOutTotal,
           needToPayTotal,
+          cashflow: cashflow as ReturnType<typeof getMonthCashflowProjection> | null,
         };
       });
 
@@ -333,11 +339,26 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
         totalAmount: unscheduled.reduce((s, i) => s + i.amount, 0),
         paidOutTotal: 0,
         needToPayTotal: 0,
+        cashflow: null,
       });
     }
 
     return groups;
-  }, [filteredRecords, curYM, statusFilter, query]);
+  }, [filteredRecords, curYM, statusFilter, query, data]);
+
+  // Alert list of current/future months where Paying > Receiving
+  const shortfallMonths = useMemo(() => {
+    const monthsSet = new Set<string>();
+    for (const r of records) {
+      if (r.payoutYM && r.payoutYM >= curYM) {
+        monthsSet.add(r.payoutYM);
+      }
+    }
+    return Array.from(monthsSet)
+      .sort()
+      .map((ym) => getMonthCashflowProjection(data, ym))
+      .filter((p) => p.isShortfall);
+  }, [records, curYM, data]);
 
   // Group by Person
   const personGroups = useMemo(() => {
@@ -551,6 +572,46 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
         </div>
       </section>
 
+      {/* Cash Shortfall Warning Banner (when Paying > Receiving in any current/upcoming month) */}
+      {shortfallMonths.length > 0 && (
+        <div
+          className="card"
+          style={{
+            background: 'var(--status-pending-bg)',
+            borderColor: 'rgba(220, 38, 38, 0.34)',
+            padding: '11px 13px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 5,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 7,
+              color: 'var(--status-pending)',
+              fontWeight: 700,
+              fontSize: 13.5,
+            }}
+          >
+            <AlertCircle size={16} style={{ flexShrink: 0 }} />
+            <span>Paying more than receiving in {shortfallMonths.length} {shortfallMonths.length === 1 ? 'month' : 'months'}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {shortfallMonths.map((m) => (
+              <span
+                key={m.yearMonth}
+                className="badge badge-pending num"
+                style={{ fontSize: 11.5 }}
+              >
+                {m.label}: −{formatCompactINR(m.shortfallAmount)} (In {formatCompactINR(m.totalReceiving)} vs Out {formatCompactINR(m.totalPaying)})
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Top Mode Switcher: By Month vs By Person */}
       <div className="segmented">
         <button
@@ -615,80 +676,134 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
         ) : (
           <div className="list-stack" style={{ gap: 12 }}>
             {monthGroups.map((group) => (
-              <div key={group.key} className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              <div
+                key={group.key}
+                className="card"
+                style={{
+                  padding: 0,
+                  overflow: 'hidden',
+                  borderColor: group.cashflow?.isShortfall
+                    ? 'rgba(220, 38, 38, 0.35)'
+                    : undefined,
+                }}
+              >
                 <div
                   style={{
                     padding: '11px 14px',
-                    background: group.needToPayTotal > 0
+                    background: group.cashflow?.isShortfall
+                      ? 'var(--status-pending-bg)'
+                      : group.needToPayTotal > 0
                       ? 'var(--status-partial-bg)'
                       : group.isCurrentMonth
                       ? 'var(--brand-gold-soft)'
                       : 'var(--bg-subtle)',
                     borderBottom: '1px solid var(--border-subtle)',
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
+                    flexDirection: 'column',
+                    gap: 6,
                   }}
                 >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <Calendar
-                        size={15}
-                        color={
-                          group.needToPayTotal > 0
-                            ? 'var(--status-partial)'
-                            : group.isCurrentMonth
-                            ? 'var(--brand-gold-ink-strong)'
-                            : 'var(--brand-primary-text)'
-                        }
-                      />
-                      <span
-                        style={{
-                          fontFamily: 'var(--font-display)',
-                          fontWeight: 700,
-                          fontSize: 14.5,
-                          color: 'var(--ink-primary)',
-                        }}
-                      >
-                        {group.label}
-                      </span>
-                      {group.isCurrentMonth && (
-                        <span className="badge badge-gold">This Month</span>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <Calendar
+                          size={15}
+                          color={
+                            group.cashflow?.isShortfall
+                              ? 'var(--status-pending)'
+                              : group.needToPayTotal > 0
+                              ? 'var(--status-partial)'
+                              : group.isCurrentMonth
+                              ? 'var(--brand-gold-ink-strong)'
+                              : 'var(--brand-primary-text)'
+                          }
+                        />
+                        <span
+                          style={{
+                            fontFamily: 'var(--font-display)',
+                            fontWeight: 700,
+                            fontSize: 14.5,
+                            color: 'var(--ink-primary)',
+                          }}
+                        >
+                          {group.label}
+                        </span>
+                        {group.isCurrentMonth && (
+                          <span className="badge badge-gold">This Month</span>
+                        )}
+                        {group.isFutureMonth && (
+                          <span className="badge badge-brand">Upcoming</span>
+                        )}
+                        <span className="helper-text num">({group.items.length})</span>
+                      </div>
+                      {(group.needToPayTotal > 0 || group.paidOutTotal > 0) && (
+                        <p className="helper-text num" style={{ marginTop: 2 }}>
+                          {group.needToPayTotal > 0 && (
+                            <span style={{ color: 'var(--status-partial)', fontWeight: 700 }}>
+                              Need to Pay: {formatINR(group.needToPayTotal)}
+                            </span>
+                          )}
+                          {group.needToPayTotal > 0 && group.paidOutTotal > 0 ? '  •  ' : ''}
+                          {group.paidOutTotal > 0 && (
+                            <span style={{ color: 'var(--status-paid)', fontWeight: 600 }}>
+                              Paid: {formatINR(group.paidOutTotal)}
+                            </span>
+                          )}
+                        </p>
                       )}
-                      {group.isFutureMonth && (
-                        <span className="badge badge-brand">Upcoming</span>
-                      )}
-                      <span className="helper-text num">({group.items.length})</span>
                     </div>
-                    {(group.needToPayTotal > 0 || group.paidOutTotal > 0) && (
-                      <p className="helper-text num" style={{ marginTop: 2 }}>
-                        {group.needToPayTotal > 0 && (
-                          <span style={{ color: 'var(--status-partial)', fontWeight: 700 }}>
-                            Need to Pay: {formatINR(group.needToPayTotal)}
-                          </span>
-                        )}
-                        {group.needToPayTotal > 0 && group.paidOutTotal > 0 ? '  •  ' : ''}
-                        {group.paidOutTotal > 0 && (
-                          <span style={{ color: 'var(--status-paid)', fontWeight: 600 }}>
-                            Paid: {formatINR(group.paidOutTotal)}
-                          </span>
-                        )}
-                      </p>
-                    )}
+                    <span
+                      className="num"
+                      style={{
+                        fontFamily: 'var(--font-display)',
+                        fontWeight: 800,
+                        fontSize: 14.5,
+                        color: 'var(--ink-primary)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {formatINR(group.totalAmount)}
+                    </span>
                   </div>
-                  <span
-                    className="num"
-                    style={{
-                      fontFamily: 'var(--font-display)',
-                      fontWeight: 800,
-                      fontSize: 14.5,
-                      color: 'var(--ink-primary)',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {formatINR(group.totalAmount)}
-                  </span>
+
+                  {/* Receiving vs Paying Signal */}
+                  {group.cashflow && (
+                    <div
+                      className="num"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        flexWrap: 'wrap',
+                        fontSize: 11.8,
+                        fontWeight: 700,
+                        paddingTop: 5,
+                        borderTop: '1px solid rgba(128, 128, 128, 0.16)',
+                        color: group.cashflow.isShortfall
+                          ? 'var(--status-pending)'
+                          : 'var(--status-paid)',
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        {group.cashflow.isShortfall ? (
+                          <>
+                            <AlertCircle size={13} />
+                            Paying {formatINR(group.cashflow.shortfallAmount)} more than receiving
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 size={13} />
+                            Covered (+{formatCompactINR(group.cashflow.net)} surplus)
+                          </>
+                        )}
+                      </span>
+                      <span style={{ fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                        In {formatCompactINR(group.cashflow.totalReceiving)} vs Out{' '}
+                        {formatCompactINR(group.cashflow.totalPaying)}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div>
