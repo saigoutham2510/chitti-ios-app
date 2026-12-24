@@ -1430,6 +1430,9 @@ export const App: React.FC = () => {
               );
             }}
             onDeleteChit={handleDeleteChit}
+            onUpdateLoan={handleUpdateLoan}
+            onDeleteLoan={handleDeleteLoan}
+            onQuickPayLoanInterest={handleQuickPayLoanInterest}
             onOpenCollect={(chitId, month) => setCollectTarget({ chitId, month })}
             onQuickPayFull={handleQuickPayFull}
             onMarkMonthsPaid={handleMarkMonthsPaid}

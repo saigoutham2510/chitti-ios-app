@@ -46,6 +46,7 @@ import {
   openWhatsApp,
 } from '../utils/whatsapp';
 import { BottomSheet } from './BottomSheet';
+import { PersonLoansSection } from './PersonLoansSection';
 
 interface PersonDetailViewProps {
   appData: AppData;
@@ -62,6 +63,9 @@ interface PersonDetailViewProps {
   onUpdateChit: (chit: PersonChit) => void;
   onAddChits: (chits: PersonChit[]) => void;
   onDeleteChit: (chitId: string) => void;
+  onUpdateLoan: (loan: MoneyLoan) => void;
+  onDeleteLoan: (loanId: string) => void;
+  onQuickPayLoanInterest: (loanId: string) => void;
   onOpenCollect: (chitId: string, month: number) => void;
   onQuickPayFull: (chitId: string, month: number) => void;
   onMarkMonthsPaid: (chitId: string, months: number[], mode: PaymentMode) => void;
@@ -86,12 +90,14 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   onUpdateChit,
   onAddChits,
   onDeleteChit,
+  onUpdateLoan,
+  onDeleteLoan,
+  onQuickPayLoanInterest,
   onOpenCollect,
   onQuickPayFull,
   onMarkMonthsPaid,
   onQuickPayAllForPerson,
   onSettlePersonDuesFromPayout,
-  onOpenInterestTab,
   onShowToast,
 }) => {
   // Edit Person Modal
@@ -686,38 +692,18 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
         </div>
       )}
 
-      {/* Active Money Interest Card (if linked to this person) */}
-      {totals.activeLoans.length > 0 && (
-        <div
-          className="card"
-          style={{
-            background: 'var(--brand-gold-soft)',
-            borderColor: 'rgba(184, 134, 45, 0.28)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-          }}
-        >
-          <div>
-            <p className="row-title" style={{ fontSize: 14, color: 'var(--brand-gold-ink)' }}>
-              <Percent size={14} /> Money Interest ({totals.activeLoans.length} active)
-            </p>
-            <p className="row-meta num" style={{ color: 'var(--brand-gold-ink)' }}>
-              Principal {formatINR(totals.loanPrincipal)} • Int. Pending{' '}
-              <strong>{formatINR(totals.loanIntDue)}</strong>
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            style={{ background: 'var(--bg-surface)' }}
-            onClick={onOpenInterestTab}
-          >
-            Open
-          </button>
-        </div>
-      )}
+      {/* Inline Money Interest Cards (same style & controls as Chits right below) */}
+      <PersonLoansSection
+        loans={loans}
+        member={member}
+        organizerName={organizerName}
+        defaultPayMode={appData.settings.defaultPaymentMode ?? 'UPI'}
+        onAddInterestForPerson={onAddInterestForPerson}
+        onUpdateLoan={onUpdateLoan}
+        onDeleteLoan={onDeleteLoan}
+        onQuickPayLoanInterest={onQuickPayLoanInterest}
+        onShowToast={onShowToast}
+      />
 
       {/* Chits Section Header */}
       <div className="section-header" style={{ marginBottom: 0 }}>
