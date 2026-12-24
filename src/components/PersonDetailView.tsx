@@ -828,16 +828,49 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         {getCalendarMonthLabel(chit.startMonth, 1)} →{' '}
                         {getEndMonthLabel(chit.startMonth, chit.durationMonths)}
                       </span>
-                      <span>•</span>
-                      <span>
-                        {chit.durationMonths === 25
-                          ? `${formatINR(chit.baseInstallment)}/mo (Fixed)`
-                          : chit.payoutDisbursed ||
-                            (chit.liftMonth != null && chit.liftMonth <= chit.currentMonth)
-                          ? `${formatINR(chit.baseInstallment + chit.postLiftExtra)}/mo (Post-Lift)`
-                          : `${formatINR(chit.baseInstallment)}/mo (+${formatINR(chit.postLiftExtra)} post-lift)`}
-                      </span>
                     </p>
+                    {(() => {
+                      const isFixed = chit.durationMonths === 25 || chit.postLiftExtra <= 0;
+                      const preAmt = chit.baseInstallment;
+                      const postAmt = chit.baseInstallment + chit.postLiftExtra;
+                      const isPostActive = Boolean(
+                        !isFixed &&
+                          (chit.payoutDisbursed ||
+                            (chit.liftMonth != null && chit.liftMonth <= chit.currentMonth))
+                      );
+                      return (
+                        <p
+                          className="row-meta num"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            flexWrap: 'wrap',
+                            marginTop: 2,
+                          }}
+                        >
+                          <span
+                            style={
+                              !isPostActive
+                                ? { color: 'var(--brand-primary-text)', fontWeight: 700 }
+                                : undefined
+                            }
+                          >
+                            Pre: {formatINR(preAmt)}/mo
+                          </span>
+                          <span>•</span>
+                          <span
+                            style={
+                              isPostActive
+                                ? { color: 'var(--brand-gold-ink-strong)', fontWeight: 700 }
+                                : undefined
+                            }
+                          >
+                            Post: {formatINR(postAmt)}/mo{isFixed ? ' (Fixed)' : ''}
+                          </span>
+                        </p>
+                      );
+                    })()}
                     {chit.scheduledPayoutMonth && !chit.payoutDisbursed && (
                       <p className="row-meta" style={{ color: 'var(--brand-primary-text)', fontWeight: 600 }}>
                         Scheduled Payout: {getCalendarMonthLabel(chit.scheduledPayoutMonth, 1)}
