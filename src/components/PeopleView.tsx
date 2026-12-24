@@ -130,14 +130,15 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         maxLateDays,
         activeLoansCount: activeLoans.length,
         loanInterestDue,
+        combinedPendingDue: totalDue + loanInterestDue,
       };
     });
   }, [data.members, data.chits, data.loans]);
 
   const filteredPeople = personRows.filter((row) => {
-    if (personFilter === 'due' && row.totalDue <= 0) return false;
+    if (personFilter === 'due' && row.combinedPendingDue <= 0) return false;
     if (personFilter === 'late' && !row.hasLatePayment) return false;
-    if (personFilter === 'paid' && row.totalDue > 0) return false;
+    if (personFilter === 'paid' && row.combinedPendingDue > 0) return false;
     const q = query.trim().toLowerCase();
     if (!q) return true;
     const qDigits = q.replace('#', '');
@@ -366,7 +367,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
               className={`segmented-btn ${personFilter === 'due' ? 'active' : ''}`}
               onClick={() => setPersonFilter('due')}
             >
-              Due ({personRows.filter((r) => r.totalDue > 0).length})
+              Due ({personRows.filter((r) => r.combinedPendingDue > 0).length})
             </button>
             <button
               type="button"
@@ -380,7 +381,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
               className={`segmented-btn ${personFilter === 'paid' ? 'active' : ''}`}
               onClick={() => setPersonFilter('paid')}
             >
-              Paid ({personRows.filter((r) => r.totalDue === 0).length})
+              Paid ({personRows.filter((r) => r.combinedPendingDue === 0).length})
             </button>
           </div>
 
@@ -423,9 +424,9 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                     </button>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                      {row.totalDue > 0 ? (
+                      {row.combinedPendingDue > 0 ? (
                         <>
-                          <span className="badge badge-pending num">{formatINR(row.totalDue)} due</span>
+                          <span className="badge badge-pending num">{formatINR(row.combinedPendingDue)} due</span>
                           <button
                             type="button"
                             className="btn btn-whatsapp btn-sm"
@@ -433,7 +434,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                             onClick={() => {
                               const msg = composeCombinedMemberReminderMessage({
                                 memberName: row.member.name,
-                                totalDue: row.totalDue,
+                                totalDue: row.combinedPendingDue,
                                 organizerName: data.settings.organizerName,
                               });
                               openWhatsApp(row.member.phone, msg);

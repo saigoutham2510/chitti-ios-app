@@ -151,6 +151,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       loanPrincipal += s.principalRemaining;
       loanIntDue += s.interestBalanceDue;
     }
+    const combinedPendingDue = totalDue + loanIntDue;
     const combinedTotalAmount = activeChitValue + loanPrincipal;
     return {
       totalDue,
@@ -160,6 +161,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       activeLoans,
       loanPrincipal,
       loanIntDue,
+      combinedPendingDue,
       combinedTotalAmount,
     };
   }, [chits, loans]);
@@ -294,13 +296,13 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   };
 
   const handleSendTotalReminder = () => {
-    if (totals.totalDue <= 0) {
-      onShowToast('No pending chit dues for this person.');
+    if (totals.combinedPendingDue <= 0) {
+      onShowToast('No pending dues for this person.');
       return;
     }
     const msg = composeCombinedMemberReminderMessage({
       memberName: member.name,
-      totalDue: totals.totalDue,
+      totalDue: totals.combinedPendingDue,
       organizerName,
     });
     openWhatsApp(member.phone, msg);
@@ -384,20 +386,24 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       <section className="hero-card" style={{ padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
           <div>
-            <p className="hero-eyebrow">Total Pending Across All Chits</p>
+            <p className="hero-eyebrow">
+              {totals.loanIntDue > 0 ? 'Total Pending (Chits + Interest)' : 'Total Pending Across All Chits'}
+            </p>
             <p
               className="hero-amount num"
-              style={{ color: totals.totalDue > 0 ? '#fca5a5' : '#86efac' }}
+              style={{ color: totals.combinedPendingDue > 0 ? '#fca5a5' : '#86efac' }}
             >
-              {totals.totalDue > 0 ? formatINR(totals.totalDue) : 'All Paid'}
+              {totals.combinedPendingDue > 0 ? formatINR(totals.combinedPendingDue) : 'All Paid'}
             </p>
             {totals.loanIntDue > 0 && (
               <p className="hero-of num" style={{ margin: '4px 0 0', color: '#f5dfa2' }}>
-                + {formatINR(totals.loanIntDue)} interest pending
+                {totals.totalDue > 0
+                  ? `Chits ${formatINR(totals.totalDue)} + Interest ${formatINR(totals.loanIntDue)}`
+                  : `Interest ${formatINR(totals.loanIntDue)} pending`}
               </p>
             )}
           </div>
-          {totals.totalDue > 0 && (
+          {totals.combinedPendingDue > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
               <button
                 type="button"
@@ -408,15 +414,17 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 <MessageCircle size={14} />
                 Remind
               </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ background: 'rgba(255,255,255,0.18)', color: '#f5dfa2' }}
-                onClick={() => onQuickPayAllForPerson(member.id)}
-              >
-                <CheckCheck size={14} />
-                Pay All
-              </button>
+              {totals.totalDue > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ background: 'rgba(255,255,255,0.18)', color: '#f5dfa2' }}
+                  onClick={() => onQuickPayAllForPerson(member.id)}
+                >
+                  <CheckCheck size={14} />
+                  {totals.loanIntDue > 0 ? 'Pay Chits' : 'Pay All'}
+                </button>
+              )}
             </div>
           )}
         </div>
