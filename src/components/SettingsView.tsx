@@ -76,7 +76,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     e.preventDefault();
     onUpdateSettings({
       ...data.settings,
-      organizerName: orgName.trim() || 'Chitti',
+      organizerName: orgName.trim() || 'Jade',
       organizerPhone: orgPhone.trim(),
       organizerUpi: '',
       passcodeEnabled: pinEnabled,
@@ -227,7 +227,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="field-input"
               value={orgName}
               onChange={(e) => setOrgName(e.target.value)}
-              placeholder="e.g., Chitti"
+              placeholder="e.g., Jade"
             />
           </div>
           <div className="field-group">
@@ -288,12 +288,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <p className="helper-text">
           {directOverwriteSupported ? (
             <>
-              Pick <code>Chitti-Backup.json</code> once — every save after that updates the{' '}
+              Pick <code>Jade-Backup.json</code> once — every save after that updates the{' '}
               <strong>exact same file in place</strong> with no duplicates.
             </>
           ) : (
             <>
-              Tap <strong>Save to iCloud</strong> → choose <strong>Save to Files → Replace</strong> to keep one up-to-date <code>Chitti-Backup.json</code> file on your iPhone &amp; iCloud Drive.
+              Tap <strong>Save to iCloud</strong> → choose <strong>Save to Files → Replace</strong> to keep one up-to-date <code>Jade-Backup.json</code> file on your iPhone &amp; iCloud Drive.
             </>
           )}
         </p>
@@ -322,8 +322,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 });
                 onShowToast(
                   res === 'overwritten'
-                    ? `Saved to ${name || 'Chitti-Backup.json'} ✓`
-                    : 'Chitti-Backup.json downloaded ✓'
+                    ? `Saved to ${name || 'Jade-Backup.json'} ✓`
+                    : 'Jade-Backup.json downloaded ✓'
                 );
               }}
             >
@@ -350,10 +350,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               });
               onShowToast(
                 res === 'overwritten'
-                  ? `Updated ${savedName || 'Chitti-Backup.json'} in place ✓`
+                  ? `Updated ${savedName || 'Jade-Backup.json'} in place ✓`
                   : res === 'shared'
                   ? 'Saved to iCloud / Files ✓'
-                  : 'Chitti-Backup.json downloaded ✓'
+                  : 'Jade-Backup.json downloaded ✓'
               );
             }}
           >

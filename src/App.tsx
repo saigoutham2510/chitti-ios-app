@@ -703,10 +703,10 @@ export const App: React.FC = () => {
     }));
     showToast(
       res === 'overwritten'
-        ? 'Updated Chitti-Backup.json in place ✓'
+        ? 'Updated Jade-Backup.json in place ✓'
         : res === 'shared'
         ? 'Backup saved to iCloud / Files ✓'
-        : 'Chitti-Backup.json downloaded ✓'
+        : 'Jade-Backup.json downloaded ✓'
     );
   };
 
@@ -798,10 +798,10 @@ export const App: React.FC = () => {
       {/* Top Sticky Bar */}
       <header className="top-bar">
         <div className="top-bar-brand">
-          <img src={appIcon} alt="Chitti icon" className="top-bar-logo" />
+          <img src={appIcon} alt="Jade icon" className="top-bar-logo" />
           <div style={{ minWidth: 0 }}>
-            <p className="top-bar-title">{data.settings.organizerName || 'Chitti'}</p>
-            <p className="top-bar-subtitle">Owner Ledger • By Person</p>
+            <p className="top-bar-title">{data.settings.organizerName || 'Jade'}</p>
+            <p className="top-bar-subtitle">By Person</p>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

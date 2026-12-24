@@ -44,7 +44,7 @@ export const PasscodeLock: React.FC<PasscodeLockProps> = ({
     <div className="pin-screen">
       <img
         src={appIcon}
-        alt="Chitti"
+        alt="Jade"
         style={{ width: 64, height: 64, borderRadius: 16, boxShadow: '0 8px 24px rgba(0,0,0,0.3)' }}
       />
       <div style={{ textAlign: 'center' }}>

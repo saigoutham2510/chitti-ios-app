@@ -409,7 +409,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                       <div>
                         <p className="row-title" style={{ fontSize: 15.5 }}>
                           {loan.borrowerName}
-                          {loan.memberId && <span className="badge badge-brand">Chitti Member</span>}
+                          {loan.memberId && <span className="badge badge-brand">Linked Person</span>}
                         </p>
                         <p className="row-meta">
                           Taken {formatShortDate(loan.startDate)} ({s.elapsed.months}m {s.elapsed.days}d)
@@ -699,7 +699,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
           {members.length > 0 && (
             <div className="field-group">
               <label className="field-label" htmlFor="loan-link-member">
-                Link Existing Chitti Member (Optional)
+                Link Existing Person (Optional)
               </label>
               <select
                 id="loan-link-member"

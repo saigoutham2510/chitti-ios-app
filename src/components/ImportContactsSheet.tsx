@@ -374,7 +374,7 @@ export const ImportContactsSheet: React.FC<ImportContactsSheetProps> = ({
                             <p className="row-meta num">{c.phone}</p>
                           </div>
                           {alreadySaved ? (
-                            <span className="badge badge-paid">In Chitti</span>
+                            <span className="badge badge-paid">In Jade</span>
                           ) : (
                             <button
                               type="button"

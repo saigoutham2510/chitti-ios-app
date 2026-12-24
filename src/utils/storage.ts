@@ -18,7 +18,7 @@ export function createEmptyData(): AppData {
     chits: [],
     loans: [],
     settings: {
-      organizerName: 'Chitti',
+      organizerName: 'Jade',
       organizerPhone: '',
       organizerUpi: '',
       passcodeEnabled: false,
@@ -266,7 +266,7 @@ export function createSampleData(): AppData {
     chits,
     loans,
     settings: {
-      organizerName: 'Chitti',
+      organizerName: 'Jade',
       organizerPhone: '',
       organizerUpi: '',
       passcodeEnabled: false,
@@ -280,10 +280,11 @@ export function createSampleData(): AppData {
 export function normalizeToV2(parsed: any): AppData | null {
   if (!parsed || !Array.isArray(parsed.members)) return null;
 
+  const rawName = parsed.settings?.organizerName;
   const cleanName =
-    parsed.settings?.organizerName === 'Goutham Chits'
-      ? 'Chitti'
-      : parsed.settings?.organizerName || 'Chitti';
+    !rawName || rawName === 'Goutham Chits' || rawName === 'Chitti'
+      ? 'Jade'
+      : rawName;
 
   const rawTheme = parsed.settings?.themeMode;
   const themeMode =
@@ -550,7 +551,7 @@ export async function exportJsonBackup(
     settings: { ...data.settings, gistToken: undefined },
   };
   const jsonText = JSON.stringify(safeCopy, null, 2);
-  const fileName = 'Chitti-Backup.json';
+  const fileName = 'Jade-Backup.json';
 
   // 1) Desktop Chrome / Edge / Brave: Overwrite the same file in place via File System Access API
   if (supportsDirectFileOverwrite()) {
@@ -565,14 +566,14 @@ export async function exportJsonBackup(
       }
     }
 
-    // First time (or "Change file"): open native Save dialog so user picks/replaces Chitti-Backup.json
+    // First time (or "Change file"): open native Save dialog so user picks/replaces Jade-Backup.json
     try {
       const picked = await pickerWin.showSaveFilePicker!({
-        id: 'chitti-backup',
+        id: 'jade-backup',
         suggestedName: fileName,
         types: [
           {
-            description: 'Chitti Backup JSON',
+            description: 'Jade Backup JSON',
             accept: { 'application/json': ['.json'] },
           },
         ],
@@ -600,7 +601,7 @@ export async function exportJsonBackup(
       if (!nav.canShare || nav.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: 'Chitti Backup',
+          title: 'Jade Backup',
         });
         return 'shared';
       }
@@ -672,7 +673,7 @@ export function exportAllChitsCsv(data: AppData): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `chitti-people-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `jade-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -688,10 +689,10 @@ export async function pushDataToGist(
     settings: { ...data.settings, gistToken: undefined },
   };
   const body = {
-    description: 'Chitti Personal Chit Manager — Private Cloud Backup',
+    description: 'Jade — Private Cloud Backup',
     public: false,
     files: {
-      'chitti-backup.json': {
+      'jade-backup.json': {
         content: JSON.stringify(safePayload, null, 2),
       },
     },
@@ -731,9 +732,9 @@ export async function pullDataFromGist(token: string, gistId: string): Promise<A
     throw new Error(`Unable to fetch cloud backup (${res.status}). Check Token and Gist ID.`);
   }
   const json = (await res.json()) as { files?: Record<string, { content?: string }> };
-  const file = json.files?.['chitti-backup.json'];
+  const file = json.files?.['jade-backup.json'] ?? json.files?.['chitti-backup.json'];
   if (!file?.content) {
-    throw new Error('Backup file chitti-backup.json not found in this Gist.');
+    throw new Error('Backup file jade-backup.json not found in this Gist.');
   }
   const normalized = normalizeToV2(JSON.parse(file.content));
   if (!normalized) {

@@ -1,7 +1,7 @@
 {
-  "name": "Chitti — Personal Chit Manager",
-  "short_name": "Chitti",
-  "description": "Personal chit ledger, fixed payout charts, WhatsApp reminders, and member view for iPhone.",
+  "name": "Jade",
+  "short_name": "Jade",
+  "description": "Jade — Private personal ledger.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
