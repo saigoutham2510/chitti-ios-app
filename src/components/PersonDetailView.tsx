@@ -133,8 +133,12 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     let totalDue = 0;
     let totalPaid = 0;
     let activeCount = 0;
+    let activeChitValue = 0;
     for (const c of chits) {
-      if (c.status === 'active') activeCount += 1;
+      if (c.status === 'active') {
+        activeCount += 1;
+        activeChitValue += c.chitValue;
+      }
       const life = getChitLifetimeSummary(c);
       totalDue += life.overdueTillCurrent;
       totalPaid += life.totalPaid;
@@ -147,13 +151,16 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       loanPrincipal += s.principalRemaining;
       loanIntDue += s.interestBalanceDue;
     }
+    const combinedTotalAmount = activeChitValue + loanPrincipal;
     return {
       totalDue,
       totalPaid,
       activeCount,
+      activeChitValue,
       activeLoans,
       loanPrincipal,
       loanIntDue,
+      combinedTotalAmount,
     };
   }, [chits, loans]);
 
@@ -384,6 +391,11 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
             >
               {totals.totalDue > 0 ? formatINR(totals.totalDue) : 'All Paid'}
             </p>
+            {totals.loanIntDue > 0 && (
+              <p className="hero-of num" style={{ margin: '4px 0 0', color: '#f5dfa2' }}>
+                + {formatINR(totals.loanIntDue)} interest pending
+              </p>
+            )}
           </div>
           {totals.totalDue > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
@@ -409,20 +421,45 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           )}
         </div>
 
-        <div className="hero-metrics" style={{ marginTop: 14 }}>
+        {/* Combined Total Exposure: Active Chits Amount + Loan Principal */}
+        <div
+          style={{
+            marginTop: 14,
+            padding: '10px 12px',
+            borderRadius: 14,
+            background: 'rgba(255, 255, 255, 0.1)',
+            border: '1px solid rgba(245, 223, 162, 0.24)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+            <span className="hero-metric-label" style={{ margin: 0, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+              Total Amount (Chits + Principal)
+            </span>
+            <span className="num" style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 800, color: '#f5dfa2' }}>
+              {formatINR(totals.combinedTotalAmount)}
+            </span>
+          </div>
+          <p className="num" style={{ margin: '4px 0 0', fontSize: 12, color: 'rgba(255,255,255,0.82)' }}>
+            Chits ({totals.activeCount}): <strong>{formatINR(totals.activeChitValue)}</strong>
+            {'  +  '}
+            Principal ({totals.activeLoans.length}): <strong>{formatINR(totals.loanPrincipal)}</strong>
+          </p>
+        </div>
+
+        <div className="hero-metrics" style={{ marginTop: 12 }}>
           <div>
-            <p className="hero-metric-label">Active Chits</p>
-            <p className="hero-metric-val num">{totals.activeCount}</p>
+            <p className="hero-metric-label">Chit Amount</p>
+            <p className="hero-metric-val num">{formatINR(totals.activeChitValue)}</p>
           </div>
           <div>
-            <p className="hero-metric-label">Total Paid</p>
+            <p className="hero-metric-label">Principal</p>
             <p className="hero-metric-val num" style={{ color: '#f5dfa2' }}>
-              {formatINR(totals.totalPaid)}
+              {formatINR(totals.loanPrincipal)}
             </p>
           </div>
           <div>
-            <p className="hero-metric-label">Interest Loans</p>
-            <p className="hero-metric-val num">{totals.activeLoans.length}</p>
+            <p className="hero-metric-label">Total Paid</p>
+            <p className="hero-metric-val num">{formatINR(totals.totalPaid)}</p>
           </div>
         </div>
       </section>

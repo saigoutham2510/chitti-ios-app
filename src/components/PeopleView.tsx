@@ -81,10 +81,12 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
       const activeChits = chits.filter((c) => c.status === 'active');
       let totalDue = 0;
       let totalPaid = 0;
+      let activeChitValue = 0;
       let goodForDeleteCount = 0;
       let periodCompletedCount = 0;
       const ledgerNums: string[] = [];
       for (const c of chits) {
+        if (c.status === 'active') activeChitValue += c.chitValue;
         if (c.ledgerNo) ledgerNums.push(c.ledgerNo.toLowerCase());
         const life = getChitLifetimeSummary(c);
         totalDue += life.overdueTillCurrent;
@@ -95,9 +97,12 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
       }
 
       const activeLoans = data.loans.filter((l) => l.memberId === m.id && l.status === 'active');
+      let loanPrincipal = 0;
       let loanInterestDue = 0;
       for (const l of activeLoans) {
-        loanInterestDue += getLoanLiveSummary(l).interestBalanceDue;
+        const s = getLoanLiveSummary(l);
+        loanPrincipal += s.principalRemaining;
+        loanInterestDue += s.interestBalanceDue;
       }
 
       return {
@@ -107,6 +112,9 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         ledgerNums,
         totalDue,
         totalPaid,
+        activeChitValue,
+        loanPrincipal,
+        combinedTotalAmount: activeChitValue + loanPrincipal,
         goodForDeleteCount,
         periodCompletedCount,
         activeLoansCount: activeLoans.length,
@@ -376,6 +384,14 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                       <p className="row-title" style={{ fontSize: 15.5 }}>
                         {row.member.name}
                         {row.activeLoansCount > 0 && <span className="badge badge-gold">+Loan</span>}
+                      </p>
+                      <p className="row-meta num">
+                        Total <strong style={{ color: 'var(--ink-primary)' }}>{formatINR(row.combinedTotalAmount)}</strong>
+                        {row.loanPrincipal > 0
+                          ? ` (${formatCompactINR(row.activeChitValue)} chits + ${formatCompactINR(row.loanPrincipal)} principal)`
+                          : row.activeChitValue > 0
+                          ? ` (${row.activeChits.length} chit${row.activeChits.length > 1 ? 's' : ''})`
+                          : ''}
                       </p>
                       <p className="row-meta num">
                         {row.member.phone || 'No phone'} • Paid {formatINR(row.totalPaid)}
