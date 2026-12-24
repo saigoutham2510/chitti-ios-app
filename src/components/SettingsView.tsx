@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   CheckCircle2,
-  Cloud,
-  CloudDownload,
-  CloudUpload,
   Download,
   Lock,
   Moon,
+  RefreshCw,
   RotateCcw,
   ScanFace,
+  ShieldCheck,
   Smartphone,
   Sun,
   Trash2,
@@ -27,13 +27,15 @@ import {
   exportJsonBackup,
   getLinkedBackupFileName,
   normalizeToV2,
-  pullDataFromGist,
-  pushDataToGist,
   supportsDirectFileOverwrite,
 } from '../utils/storage';
 
 interface SettingsViewProps {
   data: AppData;
+  syncConfigured: boolean;
+  syncStatus: 'idle' | 'syncing' | 'synced' | 'dirty' | 'error';
+  lastVaultSyncAt?: string;
+  onOpenSyncSheet: () => void;
   onUpdateSettings: (settings: AppSettings) => void;
   onReplaceAllData: (next: AppData) => void;
   onLockNow: () => void;
@@ -42,6 +44,10 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   data,
+  syncConfigured,
+  syncStatus,
+  lastVaultSyncAt,
+  onOpenSyncSheet,
   onUpdateSettings,
   onReplaceAllData,
   onLockNow,
@@ -55,10 +61,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [bioSupported, setBioSupported] = useState(false);
   const [bioRegistered, setBioRegistered] = useState(() => hasRegisteredBiometric());
   const [bioBusy, setBioBusy] = useState(false);
-
-  const [gistToken, setGistToken] = useState(data.settings.gistToken ?? '');
-  const [gistId, setGistId] = useState(data.settings.gistId ?? '');
-  const [syncing, setSyncing] = useState(false);
   const [linkedFileName, setLinkedFileName] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -174,8 +176,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       organizerUpi: '',
       passcodeEnabled: pinEnabled,
       passcode: /^\d{4}$/.test(pinCode) ? pinCode : '1234',
-      gistToken: gistToken.trim() || undefined,
-      gistId: gistId.trim() || undefined,
     });
     onShowToast('Settings saved');
   };
@@ -195,7 +195,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           settings: {
             ...data.settings,
             ...normalized.settings,
-            gistToken: data.settings.gistToken,
           },
         });
         onShowToast('Backup restored successfully!');
@@ -207,60 +206,89 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     e.target.value = '';
   };
 
-  const handlePushCloud = async () => {
-    if (!gistToken.trim()) {
-      onShowToast('Paste a GitHub Personal Access Token (gist scope) first.');
-      return;
-    }
-    setSyncing(true);
-    try {
-      const res = await pushDataToGist(data, gistToken, gistId.trim() || undefined);
-      setGistId(res.gistId);
-      onUpdateSettings({
-        ...data.settings,
-        gistToken: gistToken.trim(),
-        gistId: res.gistId,
-        lastSyncedAt: res.syncedAt,
-        lastBackupAt: res.syncedAt,
-      });
-      onShowToast('Backed up to your private GitHub Cloud Gist!');
-    } catch (err) {
-      onShowToast(err instanceof Error ? err.message : 'Cloud backup failed');
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  const handlePullCloud = async () => {
-    if (!gistToken.trim() || !gistId.trim()) {
-      onShowToast('Enter both GitHub Token and Gist ID to restore.');
-      return;
-    }
-    setSyncing(true);
-    try {
-      const restored = await pullDataFromGist(gistToken, gistId);
-      onReplaceAllData({
-        ...restored,
-        settings: {
-          ...restored.settings,
-          gistToken: gistToken.trim(),
-          gistId: gistId.trim(),
-          lastSyncedAt: new Date().toISOString(),
-        },
-      });
-      onShowToast('Restored latest data from GitHub Cloud!');
-    } catch (err) {
-      onShowToast(err instanceof Error ? err.message : 'Cloud restore failed');
-    } finally {
-      setSyncing(false);
-    }
-  };
-
   return (
     <div className="list-stack" style={{ gap: 16 }}>
       <h1 className="section-title" style={{ fontSize: 19 }}>
-        Settings & Backup
+        Settings &amp; Sync
       </h1>
+
+      {/* Encrypted Multi-Device Cloud Vault + iCloud Files Sync */}
+      <button
+        type="button"
+        className="card card-interactive"
+        style={{
+          width: '100%',
+          textAlign: 'left',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          borderColor: syncConfigured ? 'rgba(14, 77, 58, 0.3)' : undefined,
+          background: syncConfigured ? 'var(--brand-primary-soft)' : undefined,
+        }}
+        onClick={onOpenSyncSheet}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
+          <span
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              background: syncConfigured ? 'var(--brand-primary)' : 'var(--brand-primary-soft)',
+              color: syncConfigured ? '#ffffff' : 'var(--brand-primary-text)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            {syncStatus === 'syncing' ? (
+              <RefreshCw size={18} className="spin-icon" />
+            ) : (
+              <ShieldCheck size={19} />
+            )}
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <p className="row-title" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span>Sync Across Devices</span>
+              <span
+                className={`badge ${
+                  syncConfigured
+                    ? syncStatus === 'error'
+                      ? 'badge-pending'
+                      : syncStatus === 'dirty'
+                      ? 'badge-partial'
+                      : 'badge-paid'
+                    : 'badge-upcoming'
+                }`}
+              >
+                {syncConfigured
+                  ? syncStatus === 'syncing'
+                    ? 'Syncing…'
+                    : syncStatus === 'dirty'
+                    ? 'Pending'
+                    : syncStatus === 'error'
+                    ? 'Error'
+                    : 'Encrypted'
+                  : 'Set Up'}
+              </span>
+            </p>
+            <p className="row-meta">
+              {syncConfigured
+                ? lastVaultSyncAt
+                  ? `Private vault synced ${new Date(lastVaultSyncAt).toLocaleString('en-IN', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}`
+                  : 'Private AES-256 GitHub vault + iCloud Files'
+                : 'Private AES-256 GitHub vault & iCloud/Files merge'}
+            </p>
+          </div>
+        </div>
+        <ArrowRight size={16} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
+      </button>
 
       {/* App Lock (Face ID & 4-Digit PIN) */}
       <section className="card list-stack" style={{ gap: 12 }}>
@@ -604,65 +632,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             style={{ display: 'none' }}
             onChange={handleImportFile}
           />
-        </div>
-      </section>
-
-      {/* Private GitHub Gist Cloud Sync */}
-      <section className="card list-stack" style={{ gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Cloud size={18} color="var(--brand-primary-text)" />
-          <p className="row-title">Cloud Sync Across Devices (Private GitHub Gist)</p>
-        </div>
-        <p className="helper-text">
-          Sync your books across iPhone, iPad, and laptop using a private GitHub Gist. Create a fine-grained or classic GitHub token with <code>gist</code> scope.
-        </p>
-        <div className="field-group">
-          <label className="field-label" htmlFor="gist-token">GitHub Personal Access Token</label>
-          <input
-            id="gist-token"
-            type="password"
-            className="field-input"
-            value={gistToken}
-            onChange={(e) => setGistToken(e.target.value)}
-            placeholder="ghp_..."
-          />
-        </div>
-        <div className="field-group">
-          <label className="field-label" htmlFor="gist-id">Backup Gist ID (Auto-filled on first push)</label>
-          <input
-            id="gist-id"
-            className="field-input"
-            value={gistId}
-            onChange={(e) => setGistId(e.target.value)}
-            placeholder="Leave blank on first backup"
-          />
-        </div>
-        {data.settings.lastSyncedAt && (
-          <p className="helper-text">
-            Last synced: {new Date(data.settings.lastSyncedAt).toLocaleString('en-IN')}
-          </p>
-        )}
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            style={{ flex: 1 }}
-            disabled={syncing}
-            onClick={handlePushCloud}
-          >
-            <CloudUpload size={16} />
-            {syncing ? 'Syncing...' : 'Backup Now'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline"
-            style={{ flex: 1 }}
-            disabled={syncing}
-            onClick={handlePullCloud}
-          >
-            <CloudDownload size={16} />
-            Pull Latest
-          </button>
         </div>
       </section>
 

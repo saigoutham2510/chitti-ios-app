@@ -9,6 +9,7 @@ import {
   MessageCircle,
   Percent,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Settings,
@@ -35,6 +36,12 @@ import {
 } from './utils/chitMath';
 import { formatShortDate, getLoanLiveSummary } from './utils/interestMath';
 import { createEmptyData, exportJsonBackup, loadAppData, saveAppData } from './utils/storage';
+import {
+  isVaultSyncConfigured,
+  loadVaultSyncConfig,
+  runVaultSync,
+  type VaultSyncConfig,
+} from './utils/githubSync';
 import { composeSimpleReceiptMessage, openWhatsApp } from './utils/whatsapp';
 import { HomeView } from './components/HomeView';
 import { PeopleView } from './components/PeopleView';
@@ -50,6 +57,7 @@ import { PaymentSheet } from './components/PaymentSheet';
 import { PasscodeLock } from './components/PasscodeLock';
 import { BottomSheet } from './components/BottomSheet';
 import { MergePeopleSheet, type MergePeoplePayload } from './components/MergePeopleSheet';
+import { SyncSheet } from './components/SyncSheet';
 import { decodeImportFromHash } from './utils/importLink';
 import appIcon from './assets/app-icon.png';
 
@@ -95,6 +103,22 @@ export const App: React.FC = () => {
   // Privacy blur toggle (1-tap hide all rupee amounts in public)
   const [privacyBlur, setPrivacyBlur] = useState<boolean>(false);
 
+  // Encrypted Private GitHub Vault Sync state
+  const [syncConfig, setSyncConfig] = useState<VaultSyncConfig>(() => loadVaultSyncConfig());
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'dirty' | 'error'>(
+    () => (isVaultSyncConfigured(loadVaultSyncConfig()) ? 'synced' : 'idle')
+  );
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [showSyncSheet, setShowSyncSheet] = useState(false);
+
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const syncConfigRef = useRef(syncConfig);
+  syncConfigRef.current = syncConfig;
+  const syncInFlightRef = useRef(false);
+  const skipNextAutoPushRef = useRef(true);
+  const didInitialAutoSyncRef = useRef(false);
+
   // Sync privacy blur attribute on root element
   useEffect(() => {
     document.documentElement.setAttribute('data-privacy', privacyBlur ? 'blur' : 'off');
@@ -120,6 +144,42 @@ export const App: React.FC = () => {
     });
   };
 
+  const triggerVaultSync = async (
+    mode: 'smart' | 'push' | 'pull' = 'smart',
+    overrideCfg?: VaultSyncConfig,
+    silent = false
+  ) => {
+    const cfg = overrideCfg ?? syncConfigRef.current;
+    if (!isVaultSyncConfigured(cfg) || syncInFlightRef.current) return;
+
+    syncInFlightRef.current = true;
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      const result = await runVaultSync(cfg, dataRef.current, mode);
+      setSyncConfig(result.config);
+      syncConfigRef.current = result.config;
+      if (result.data) {
+        skipNextAutoPushRef.current = true;
+        setData(result.data);
+        dataRef.current = result.data;
+      }
+      setSyncStatus('synced');
+      if (!silent || result.action === 'pulled' || result.action === 'merged') {
+        showToast(result.message);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Cloud sync failed';
+      setSyncError(msg);
+      setSyncStatus('error');
+      if (!silent) {
+        showToast(msg);
+      }
+    } finally {
+      syncInFlightRef.current = false;
+    }
+  };
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), toast.durationMs);
@@ -140,10 +200,39 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('hashchange', checkHash);
   }, []);
 
-  // Persist every data change automatically
+  // Persist every data change automatically + debounced background auto-sync
   useEffect(() => {
     saveAppData(data);
+
+    if (skipNextAutoPushRef.current) {
+      skipNextAutoPushRef.current = false;
+      return;
+    }
+
+    const cfg = syncConfigRef.current;
+    if (!isVaultSyncConfigured(cfg)) return;
+
+    setSyncStatus((prev) => (prev === 'syncing' ? prev : 'dirty'));
+    if (!cfg.autoSync || data.isSampleData) return;
+
+    const timer = window.setTimeout(() => {
+      if (navigator.onLine === false) return;
+      void triggerVaultSync('smart', undefined, true);
+    }, 2600);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
+
+  // Auto-pull latest encrypted vault when opening Jade (once unlocked)
+  useEffect(() => {
+    if (!unlocked || didInitialAutoSyncRef.current) return;
+    const cfg = syncConfigRef.current;
+    if (!isVaultSyncConfigured(cfg) || !cfg.autoSync) return;
+    didInitialAutoSyncRef.current = true;
+    if (navigator.onLine === false) return;
+    void triggerVaultSync('smart', cfg, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unlocked]);
 
   // Apply Appearance theme ('system' follows iPhone Dark/Light live, or 'light' / 'dark')
   useEffect(() => {
@@ -178,25 +267,28 @@ export const App: React.FC = () => {
     return () => mq.removeEventListener('change', onChange);
   }, [data.settings.themeMode]);
 
-  // Auto-lock when app stays in background > 30s (so quick WhatsApp reminder hops stay smooth)
+  // Auto-lock (>30s background) + auto-pull encrypted vault on returning to Jade (>15s background)
   const hiddenAtRef = useRef<number | null>(null);
   useEffect(() => {
-    if (!data.settings.passcodeEnabled) {
-      hiddenAtRef.current = null;
-      return;
-    }
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         hiddenAtRef.current = Date.now();
       } else if (document.visibilityState === 'visible') {
-        if (hiddenAtRef.current && Date.now() - hiddenAtRef.current >= 30_000) {
+        const awayMs = hiddenAtRef.current ? Date.now() - hiddenAtRef.current : 0;
+        if (data.settings.passcodeEnabled && awayMs >= 30_000) {
           setUnlocked(false);
+        } else if (awayMs >= 15_000 && navigator.onLine !== false) {
+          const cfg = syncConfigRef.current;
+          if (isVaultSyncConfigured(cfg) && cfg.autoSync) {
+            void triggerVaultSync('smart', cfg, true);
+          }
         }
         hiddenAtRef.current = null;
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.settings.passcodeEnabled]);
 
   if (data.settings.passcodeEnabled && !unlocked) {
@@ -1215,6 +1307,39 @@ export const App: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
+            className="icon-btn"
+            style={{ position: 'relative' }}
+            aria-label="Sync across devices"
+            title={
+              isVaultSyncConfigured(syncConfig)
+                ? syncStatus === 'syncing'
+                  ? 'Syncing encrypted vault…'
+                  : syncStatus === 'dirty'
+                  ? 'Unsynced changes — tap to sync'
+                  : syncStatus === 'error'
+                  ? 'Sync error — tap to view'
+                  : 'Encrypted vault synced'
+                : 'Sync across devices'
+            }
+            onClick={() => setShowSyncSheet(true)}
+          >
+            <RefreshCw size={16} className={syncStatus === 'syncing' ? 'spin-icon' : ''} />
+            {isVaultSyncConfigured(syncConfig) && (
+              <span
+                className="sync-dot"
+                style={{
+                  background:
+                    syncStatus === 'error'
+                      ? '#dc2626'
+                      : syncStatus === 'dirty'
+                      ? '#d97706'
+                      : '#16a34a',
+                }}
+              />
+            )}
+          </button>
+          <button
+            type="button"
             className={`icon-btn ${privacyBlur ? 'primary' : ''}`}
             aria-label={privacyBlur ? 'Show amounts' : 'Hide amounts'}
             title={privacyBlur ? 'Show amounts' : 'Hide amounts'}
@@ -1358,6 +1483,10 @@ export const App: React.FC = () => {
         ) : (
           <SettingsView
             data={data}
+            syncConfigured={isVaultSyncConfigured(syncConfig)}
+            syncStatus={syncStatus}
+            lastVaultSyncAt={syncConfig.lastSyncedAt}
+            onOpenSyncSheet={() => setShowSyncSheet(true)}
             onUpdateSettings={handleUpdateSettings}
             onReplaceAllData={(next) => {
               setData(next);
@@ -1402,6 +1531,39 @@ export const App: React.FC = () => {
       </nav>
 
       {/* Global Modals */}
+      <SyncSheet
+        open={showSyncSheet}
+        onClose={() => setShowSyncSheet(false)}
+        data={data}
+        syncConfig={syncConfig}
+        syncStatus={syncStatus}
+        syncError={syncError}
+        onUpdateSyncConfig={(nextCfg) => {
+          setSyncConfig(nextCfg);
+          syncConfigRef.current = nextCfg;
+          if (!isVaultSyncConfigured(nextCfg)) {
+            setSyncStatus('idle');
+            setSyncError(null);
+          }
+        }}
+        onTriggerSync={(mode, overrideCfg) => triggerVaultSync(mode, overrideCfg, false)}
+        onApplyMergedData={(next, toastMsg) => {
+          setData(next);
+          setSelectedPersonId(null);
+          showToast(toastMsg);
+        }}
+        onMarkBackupSaved={() => {
+          updateData((prev) => ({
+            ...prev,
+            settings: {
+              ...prev.settings,
+              lastBackupAt: new Date().toISOString(),
+            },
+          }));
+        }}
+        onShowToast={showToast}
+      />
+
       <BottomSheet
         open={showAddChoice}
         onClose={() => setShowAddChoice(false)}

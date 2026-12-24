@@ -633,6 +633,40 @@ export async function exportJsonBackup(
   return 'downloaded';
 }
 
+export async function exportEncryptedVaultFile(
+  encryptedJsonText: string,
+  fileName = 'Jade-Vault.enc.json'
+): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([encryptedJsonText], fileName, { type: 'application/json' });
+      const nav = navigator as Navigator & {
+        canShare?: (shareData?: ShareData) => boolean;
+      };
+      if (!nav.canShare || nav.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: 'Jade Encrypted Vault',
+        });
+        return 'shared';
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return 'cancelled';
+      }
+    }
+  }
+
+  const blob = new Blob([encryptedJsonText], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(url);
+  return 'downloaded';
+}
+
 export function exportAllChitsCsv(data: AppData): void {
   const memberMap = new Map(data.members.map((m) => [m.id, m]));
   const maxMonths = Math.max(20, ...data.chits.map((c) => c.durationMonths));
