@@ -144,35 +144,43 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     let totalPaid = 0;
     let activeCount = 0;
     let activeChitValue = 0;
+    let chitsRemaining = 0;
     for (const c of chits) {
+      const life = getChitLifetimeSummary(c);
       if (c.status === 'active') {
         activeCount += 1;
         activeChitValue += c.chitValue;
+        chitsRemaining += Math.max(0, life.totalPayableFullTerm - life.totalPaid);
       }
-      const life = getChitLifetimeSummary(c);
       totalDue += life.overdueTillCurrent;
       totalPaid += life.totalPaid;
     }
     const activeLoans = loans.filter((l) => l.status === 'active');
     let loanPrincipal = 0;
     let loanIntDue = 0;
+    let monthlyInterestIncome = 0;
     for (const l of activeLoans) {
       const s = getLoanLiveSummary(l);
       loanPrincipal += s.principalRemaining;
       loanIntDue += s.interestBalanceDue;
+      monthlyInterestIncome += s.monthlyInterestOnRemaining;
     }
     const combinedPendingDue = totalDue + loanIntDue;
     const combinedTotalAmount = activeChitValue + loanPrincipal;
+    const totalOwed = chitsRemaining + loanPrincipal + loanIntDue;
     return {
       totalDue,
       totalPaid,
       activeCount,
       activeChitValue,
+      chitsRemaining,
       activeLoans,
       loanPrincipal,
       loanIntDue,
+      monthlyInterestIncome,
       combinedPendingDue,
       combinedTotalAmount,
+      totalOwed,
     };
   }, [chits, loans]);
 
@@ -529,11 +537,11 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           )}
         </div>
 
-        {/* Combined Total Exposure: Active Chits Amount + Loan Principal */}
+        {/* Combined Total Exposure + Total They Owe */}
         <div
           style={{
             marginTop: 14,
-            padding: '10px 12px',
+            padding: '11px 12px',
             borderRadius: 14,
             background: 'rgba(255, 255, 255, 0.1)',
             border: '1px solid rgba(245, 223, 162, 0.24)',
@@ -551,6 +559,46 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
             Chits ({totals.activeCount}): <strong>{formatINR(totals.activeChitValue)}</strong>
             {'  +  '}
             Principal ({totals.activeLoans.length}): <strong>{formatINR(totals.loanPrincipal)}</strong>
+          </p>
+
+          <div style={{ height: 1, background: 'rgba(255,255,255,0.14)', margin: '9px 0' }} />
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+            <span className="hero-metric-label" style={{ margin: 0, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+              Total They Owe
+            </span>
+            <span
+              className="num"
+              style={{
+                fontFamily: 'var(--font-display)',
+                fontSize: 18,
+                fontWeight: 800,
+                color: totals.totalOwed > 0 ? '#fca5a5' : '#86efac',
+              }}
+            >
+              {formatINR(totals.totalOwed)}
+            </span>
+          </div>
+          <p className="num" style={{ margin: '4px 0 0', fontSize: 12, color: 'rgba(255,255,255,0.82)' }}>
+            Chits Left: <strong>{formatINR(totals.chitsRemaining)}</strong>
+            {totals.loanPrincipal > 0 && (
+              <>
+                {'  +  '}Principal: <strong>{formatINR(totals.loanPrincipal)}</strong>
+              </>
+            )}
+            {totals.loanIntDue > 0 && (
+              <>
+                {'  +  '}Int. Due: <strong>{formatINR(totals.loanIntDue)}</strong>
+              </>
+            )}
+            {totals.monthlyInterestIncome > 0 && (
+              <>
+                {'  •  '}
+                <span style={{ color: '#f5dfa2' }}>
+                  +{formatINR(totals.monthlyInterestIncome)}/mo int.
+                </span>
+              </>
+            )}
           </p>
         </div>
 

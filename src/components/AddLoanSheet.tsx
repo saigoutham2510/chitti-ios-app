@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import type { InterestRateUnit, LoanPayment, Member, MoneyLoan } from '../types';
 import { formatINR, generateId, todayISO } from '../utils/chitMath';
@@ -8,6 +8,13 @@ import {
   getNextInterestDueDate,
 } from '../utils/interestMath';
 import { BottomSheet } from './BottomSheet';
+
+function parseNum(raw: string): number {
+  const cleaned = raw.replace(/,/g, '').trim();
+  if (!cleaned) return 0;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
 
 interface AddLoanSheetProps {
   open: boolean;
@@ -35,29 +42,33 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
   const [suretyNote, setSuretyNote] = useState('');
   const [loanNotes, setLoanNotes] = useState('');
   const [markPastPaid, setMarkPastPaid] = useState(true);
-  const [pastMonthsCount, setPastMonthsCount] = useState(0);
+  const [pastMonthsStr, setPastMonthsStr] = useState('0');
+  const wasOpenRef = useRef(false);
 
+  // Only reset fields when sheet opens (never mid-typing if members/sync updates!)
   useEffect(() => {
-    if (!open) return;
-    if (defaultMemberId) {
-      const m = members.find((item) => item.id === defaultMemberId);
-      setLinkedMemberId(m ? m.id : '');
-      setBorrowerName(m ? m.name : '');
-      setBorrowerPhone(m ? m.phone : '');
-    } else {
-      setLinkedMemberId('');
-      setBorrowerName('');
-      setBorrowerPhone('');
+    if (open && !wasOpenRef.current) {
+      if (defaultMemberId) {
+        const m = members.find((item) => item.id === defaultMemberId);
+        setLinkedMemberId(m ? m.id : '');
+        setBorrowerName(m ? m.name : '');
+        setBorrowerPhone(m ? m.phone : '');
+      } else {
+        setLinkedMemberId('');
+        setBorrowerName('');
+        setBorrowerPhone('');
+      }
+      setPrincipal('100000');
+      setRatePercent('2');
+      setRateUnit('monthly');
+      setStartDate(todayISO());
+      setDueDate('');
+      setSuretyNote('');
+      setLoanNotes('');
+      setMarkPastPaid(true);
+      setPastMonthsStr('0');
     }
-    setPrincipal('100000');
-    setRatePercent('2');
-    setRateUnit('monthly');
-    setStartDate(todayISO());
-    setDueDate('');
-    setSuretyNote('');
-    setLoanNotes('');
-    setMarkPastPaid(true);
-    setPastMonthsCount(0);
+    wasOpenRef.current = open;
   }, [open, defaultMemberId, members]);
 
   const completedCycles = startDate ? getNextInterestDueDate(startDate).completedCycles : 0;
@@ -65,7 +76,7 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
   const handleStartDateChange = (nextDate: string) => {
     setStartDate(nextDate);
     const cycles = nextDate ? getNextInterestDueDate(nextDate).completedCycles : 0;
-    setPastMonthsCount(cycles);
+    setPastMonthsStr(String(cycles));
     if (cycles > 0) setMarkPastPaid(true);
   };
 
@@ -78,11 +89,12 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
     }
   };
 
-  const principalNum = Math.max(0, Number(principal) || 0);
-  const rateNum = Math.max(0, Number(ratePercent) || 0);
+  const principalNum = Math.max(0, parseNum(principal));
+  const rateNum = Math.max(0, parseNum(ratePercent));
   const monthlyRate = rateUnit === 'monthly' ? rateNum : rateNum / 12;
   const estMonthlyInterest = Math.round((principalNum * monthlyRate) / 100);
-  const safePastCount = Math.max(0, Math.min(completedCycles, pastMonthsCount));
+  const estYearlyInterest = Math.round((principalNum * monthlyRate * 12) / 100);
+  const safePastCount = Math.max(0, Math.min(completedCycles, Math.floor(parseNum(pastMonthsStr))));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,12 +192,12 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
             <label className="field-label" htmlFor="al-principal">Principal (₹)</label>
             <input
               id="al-principal"
-              type="number"
-              inputMode="numeric"
-              min={1}
+              type="text"
+              inputMode="decimal"
               className="field-input num"
               value={principal}
-              onChange={(e) => setPrincipal(e.target.value)}
+              onChange={(e) => setPrincipal(e.target.value.replace(/[^0-9.,]/g, ''))}
+              placeholder="e.g. 100000"
               required
             />
           </div>
@@ -193,13 +205,12 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
             <label className="field-label" htmlFor="al-rate">Interest %</label>
             <input
               id="al-rate"
-              type="number"
-              step="0.1"
+              type="text"
               inputMode="decimal"
-              min={0}
               className="field-input num"
               value={ratePercent}
-              onChange={(e) => setRatePercent(e.target.value)}
+              onChange={(e) => setRatePercent(e.target.value.replace(/[^0-9.]/g, ''))}
+              placeholder="e.g. 1.5 or 2"
               required
             />
           </div>
@@ -223,6 +234,33 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
               % / Year
             </button>
           </div>
+        </div>
+
+        {/* Live Interest You Will Get Preview */}
+        <div
+          className="card"
+          style={{
+            background: 'var(--brand-gold-soft)',
+            borderColor: 'rgba(184, 134, 45, 0.34)',
+            padding: '10px 12px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+            <span className="field-label" style={{ color: 'var(--brand-gold-ink)', margin: 0 }}>
+              Interest You Will Get
+            </span>
+            <span className="num" style={{ fontSize: 16, fontWeight: 800, color: 'var(--brand-gold-ink-strong)' }}>
+              {formatINR(estMonthlyInterest)} / mo
+            </span>
+          </div>
+          <p className="helper-text num" style={{ color: 'var(--brand-gold-ink)', marginTop: 4 }}>
+            Yearly: <strong>{formatINR(estYearlyInterest)}/yr</strong>
+            {completedCycles > 0 ? (
+              <> • Accrued so far ({completedCycles} mo{completedCycles > 1 ? 's' : ''}): <strong>{formatINR(completedCycles * estMonthlyInterest)}</strong></>
+            ) : (
+              <> • Cycles run from <strong>{formatShortDate(startDate)}</strong></>
+            )}
+          </p>
         </div>
 
         <div className="field-row-2">
@@ -285,15 +323,10 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
             {markPastPaid && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <input
-                  type="number"
-                  min={1}
-                  max={completedCycles}
-                  value={safePastCount}
-                  onChange={(e) =>
-                    setPastMonthsCount(
-                      Math.max(1, Math.min(completedCycles, Number(e.target.value) || 1))
-                    )
-                  }
+                  type="text"
+                  inputMode="numeric"
+                  value={pastMonthsStr}
+                  onChange={(e) => setPastMonthsStr(e.target.value.replace(/[^0-9]/g, ''))}
                   className="field-input num"
                   style={{ width: 68, minHeight: 34, padding: '4px 8px', fontSize: 13.5 }}
                 />
@@ -305,20 +338,6 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
             )}
           </div>
         )}
-
-        <div
-          className="card"
-          style={{
-            background: 'var(--brand-gold-soft)',
-            borderColor: 'rgba(184, 134, 45, 0.28)',
-            padding: '10px 12px',
-          }}
-        >
-          <p className="helper-text num" style={{ color: 'var(--brand-gold-ink)', fontWeight: 600 }}>
-            Monthly Interest: <strong>{formatINR(estMonthlyInterest)}/mo</strong> • Cycles run
-            month-to-month from <strong>{formatShortDate(startDate)}</strong> (principal only).
-          </p>
-        </div>
 
         <div className="field-group">
           <label className="field-label" htmlFor="al-surety">Pro-Note / Cheque / Surety</label>

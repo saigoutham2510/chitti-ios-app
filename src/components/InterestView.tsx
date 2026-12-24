@@ -52,6 +52,13 @@ interface InterestViewProps {
   onShowToast: (msg: string) => void;
 }
 
+function parseNum(raw: string): number {
+  const cleaned = raw.replace(/,/g, '').trim();
+  if (!cleaned) return 0;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export const InterestView: React.FC<InterestViewProps> = ({
   loans,
   members,
@@ -81,7 +88,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const [suretyNote, setSuretyNote] = useState('');
   const [loanNotes, setLoanNotes] = useState('');
   const [markPastPaid, setMarkPastPaid] = useState(true);
-  const [pastMonthsCount, setPastMonthsCount] = useState(0);
+  const [pastMonthsStr, setPastMonthsStr] = useState('0');
 
   // Selected Loan Detail / Payment Sheet
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
@@ -110,8 +117,8 @@ export const InterestView: React.FC<InterestViewProps> = ({
     if (durationMode === 'dates') {
       const dur = calculateDuration(calcStart, calcEnd);
       return calculateInterest({
-        principal: Number(calcPrincipal) || 0,
-        ratePercent: Number(calcRate) || 0,
+        principal: Math.max(0, parseNum(calcPrincipal)),
+        ratePercent: Math.max(0, parseNum(calcRate)),
         rateUnit: calcUnit,
         months: dur.months,
         days: dur.days,
@@ -119,19 +126,24 @@ export const InterestView: React.FC<InterestViewProps> = ({
       });
     }
     return calculateInterest({
-      principal: Number(calcPrincipal) || 0,
-      ratePercent: Number(calcRate) || 0,
+      principal: Math.max(0, parseNum(calcPrincipal)),
+      ratePercent: Math.max(0, parseNum(calcRate)),
       rateUnit: calcUnit,
-      months: Number(calcMonths) || 0,
-      days: Number(calcDays) || 0,
+      months: Math.max(0, Math.floor(parseNum(calcMonths))),
+      days: Math.max(0, Math.floor(parseNum(calcDays))),
     });
   }, [calcPrincipal, calcRate, calcUnit, durationMode, calcMonths, calcDays, calcStart, calcEnd]);
 
   const formCompletedCycles = startDate ? getNextInterestDueDate(startDate).completedCycles : 0;
-  const formMonthlyRate =
-    rateUnit === 'monthly' ? Math.max(0, Number(ratePercent) || 0) : Math.max(0, Number(ratePercent) || 0) / 12;
-  const formEstMonthlyInt = Math.round((Math.max(0, Number(principal) || 0) * formMonthlyRate) / 100);
-  const safeFormPastCount = Math.max(0, Math.min(formCompletedCycles, pastMonthsCount));
+  const formPrincipalNum = Math.max(0, parseNum(principal));
+  const formRateNum = Math.max(0, parseNum(ratePercent));
+  const formMonthlyRate = rateUnit === 'monthly' ? formRateNum : formRateNum / 12;
+  const formEstMonthlyInt = Math.round((formPrincipalNum * formMonthlyRate) / 100);
+  const formEstYearlyInt = Math.round((formPrincipalNum * formMonthlyRate * 12) / 100);
+  const safeFormPastCount = Math.max(
+    0,
+    Math.min(formCompletedCycles, Math.floor(parseNum(pastMonthsStr)))
+  );
 
   const openNewLoanModal = (prefill?: {
     principal?: number;
@@ -153,7 +165,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
     setSuretyNote('');
     setLoanNotes('');
     setMarkPastPaid(true);
-    setPastMonthsCount(initCycles);
+    setPastMonthsStr(String(initCycles));
     setShowLoanForm(true);
   };
 
@@ -183,8 +195,8 @@ export const InterestView: React.FC<InterestViewProps> = ({
 
   const handleSaveLoanForm = (e: React.FormEvent) => {
     e.preventDefault();
-    const pVal = Number(principal);
-    const rVal = Number(ratePercent);
+    const pVal = parseNum(principal);
+    const rVal = parseNum(ratePercent);
     if (!borrowerName.trim() || !pVal || pVal <= 0 || rVal < 0) return;
 
     if (editingLoanId) {
@@ -272,7 +284,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const handleRecordLoanPayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedLoan) return;
-    const amt = Number(payAmount);
+    const amt = parseNum(payAmount);
     if (!amt || amt <= 0) return;
 
     const entry: LoanPayment = {
@@ -711,11 +723,12 @@ export const InterestView: React.FC<InterestViewProps> = ({
               <label className="field-label" htmlFor="calc-principal">Principal Amount (₹)</label>
               <input
                 id="calc-principal"
-                type="number"
-                inputMode="numeric"
+                type="text"
+                inputMode="decimal"
                 className="field-input num"
                 value={calcPrincipal}
-                onChange={(e) => setCalcPrincipal(e.target.value)}
+                onChange={(e) => setCalcPrincipal(e.target.value.replace(/[^0-9.,]/g, ''))}
+                placeholder="e.g. 100000"
               />
             </div>
 
@@ -724,12 +737,12 @@ export const InterestView: React.FC<InterestViewProps> = ({
                 <label className="field-label" htmlFor="calc-rate">Interest Rate (%)</label>
                 <input
                   id="calc-rate"
-                  type="number"
-                  step="0.1"
+                  type="text"
                   inputMode="decimal"
                   className="field-input num"
                   value={calcRate}
-                  onChange={(e) => setCalcRate(e.target.value)}
+                  onChange={(e) => setCalcRate(e.target.value.replace(/[^0-9.]/g, ''))}
+                  placeholder="e.g. 1.5 or 2"
                 />
               </div>
               <div className="field-group">
@@ -795,23 +808,22 @@ export const InterestView: React.FC<InterestViewProps> = ({
                   <label className="field-label" htmlFor="calc-m">Months</label>
                   <input
                     id="calc-m"
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="numeric"
                     className="field-input num"
                     value={calcMonths}
-                    onChange={(e) => setCalcMonths(e.target.value)}
+                    onChange={(e) => setCalcMonths(e.target.value.replace(/[^0-9]/g, ''))}
                   />
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="calc-d">Extra Days</label>
                   <input
                     id="calc-d"
-                    type="number"
-                    min={0}
-                    max={30}
+                    type="text"
+                    inputMode="numeric"
                     className="field-input num"
                     value={calcDays}
-                    onChange={(e) => setCalcDays(e.target.value)}
+                    onChange={(e) => setCalcDays(e.target.value.replace(/[^0-9]/g, ''))}
                   />
                 </div>
               </div>
@@ -879,8 +891,8 @@ export const InterestView: React.FC<InterestViewProps> = ({
               className="btn btn-primary btn-full"
               onClick={() =>
                 openNewLoanModal({
-                  principal: Number(calcPrincipal) || 100000,
-                  rate: Number(calcRate) || 2,
+                  principal: parseNum(calcPrincipal) || 100000,
+                  rate: parseNum(calcRate) || 2,
                   unit: calcUnit,
                   start: durationMode === 'dates' ? calcStart : todayISO(),
                 })
@@ -954,12 +966,12 @@ export const InterestView: React.FC<InterestViewProps> = ({
               <label className="field-label" htmlFor="loan-principal">Principal (₹)</label>
               <input
                 id="loan-principal"
-                type="number"
-                inputMode="numeric"
-                min={1}
+                type="text"
+                inputMode="decimal"
                 className="field-input num"
                 value={principal}
-                onChange={(e) => setPrincipal(e.target.value)}
+                onChange={(e) => setPrincipal(e.target.value.replace(/[^0-9.,]/g, ''))}
+                placeholder="e.g. 100000"
                 required
               />
             </div>
@@ -967,13 +979,12 @@ export const InterestView: React.FC<InterestViewProps> = ({
               <label className="field-label" htmlFor="loan-rate">Interest %</label>
               <input
                 id="loan-rate"
-                type="number"
-                step="0.1"
+                type="text"
                 inputMode="decimal"
-                min={0}
                 className="field-input num"
                 value={ratePercent}
-                onChange={(e) => setRatePercent(e.target.value)}
+                onChange={(e) => setRatePercent(e.target.value.replace(/[^0-9.]/g, ''))}
+                placeholder="e.g. 1.5 or 2"
                 required
               />
             </div>
@@ -999,6 +1010,33 @@ export const InterestView: React.FC<InterestViewProps> = ({
             </div>
           </div>
 
+          {/* Live Interest You Will Get Preview */}
+          <div
+            className="card"
+            style={{
+              background: 'var(--brand-gold-soft)',
+              borderColor: 'rgba(184, 134, 45, 0.34)',
+              padding: '10px 12px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+              <span className="field-label" style={{ color: 'var(--brand-gold-ink)', margin: 0 }}>
+                Interest You Will Get
+              </span>
+              <span className="num" style={{ fontSize: 16, fontWeight: 800, color: 'var(--brand-gold-ink-strong)' }}>
+                {formatINR(formEstMonthlyInt)} / mo
+              </span>
+            </div>
+            <p className="helper-text num" style={{ color: 'var(--brand-gold-ink)', marginTop: 4 }}>
+              Yearly: <strong>{formatINR(formEstYearlyInt)}/yr</strong>
+              {formCompletedCycles > 0 ? (
+                <> • Accrued so far ({formCompletedCycles} mo{formCompletedCycles > 1 ? 's' : ''}): <strong>{formatINR(formCompletedCycles * formEstMonthlyInt)}</strong></>
+              ) : (
+                <> • Cycles run from <strong>{formatShortDate(startDate)}</strong></>
+              )}
+            </p>
+          </div>
+
           <div className="field-row-2">
             <div className="field-group">
               <label className="field-label" htmlFor="loan-start">Date Taken</label>
@@ -1012,7 +1050,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                   setStartDate(nextDate);
                   if (!editingLoanId) {
                     const cycles = nextDate ? getNextInterestDueDate(nextDate).completedCycles : 0;
-                    setPastMonthsCount(cycles);
+                    setPastMonthsStr(String(cycles));
                     if (cycles > 0) setMarkPastPaid(true);
                   }
                 }}
@@ -1067,15 +1105,10 @@ export const InterestView: React.FC<InterestViewProps> = ({
               {markPastPaid && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <input
-                    type="number"
-                    min={1}
-                    max={formCompletedCycles}
-                    value={safeFormPastCount}
-                    onChange={(e) =>
-                      setPastMonthsCount(
-                        Math.max(1, Math.min(formCompletedCycles, Number(e.target.value) || 1))
-                      )
-                    }
+                    type="text"
+                    inputMode="numeric"
+                    value={pastMonthsStr}
+                    onChange={(e) => setPastMonthsStr(e.target.value.replace(/[^0-9]/g, ''))}
                     className="field-input num"
                     style={{ width: 68, minHeight: 34, padding: '4px 8px', fontSize: 13.5 }}
                   />
@@ -1432,12 +1465,12 @@ export const InterestView: React.FC<InterestViewProps> = ({
                     </label>
                     <input
                       id="lp-amt"
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
+                      type="text"
+                      inputMode="decimal"
                       className="field-input num"
                       value={payAmount}
-                      onChange={(e) => setPayAmount(e.target.value)}
+                      onChange={(e) => setPayAmount(e.target.value.replace(/[^0-9.,]/g, ''))}
+                      placeholder="Enter amount"
                       required
                     />
                   </div>
