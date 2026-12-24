@@ -219,7 +219,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     setDeductPendingDues(totals.totalDue > 0 && !c.payoutDisbursed);
     setMarkDeductedPaid(false);
     setExtraDeductionStr('0');
-    setPayoutDisbursed(c.payoutDisbursed);
+    setPayoutDisbursed(c.liftMonth ? c.payoutDisbursed : true);
     setPayoutMonth(defaultYM);
     setPayoutDate(defaultDate);
     setPayoutMode(c.payoutMode ?? 'Bank');
@@ -936,11 +936,31 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     <button
                       type="button"
                       className="btn btn-outline btn-sm"
-                      style={{ background: 'var(--bg-surface)' }}
+                      disabled={chit.payoutDisbursed}
+                      style={{
+                        background: chit.payoutDisbursed
+                          ? 'var(--status-paid-bg)'
+                          : 'var(--bg-surface)',
+                        color: chit.payoutDisbursed ? 'var(--status-paid)' : undefined,
+                        borderColor: chit.payoutDisbursed
+                          ? 'rgba(21, 115, 71, 0.28)'
+                          : undefined,
+                      }}
+                      title={
+                        chit.payoutDisbursed
+                          ? 'Already paid out'
+                          : chit.liftMonth
+                          ? 'Mark payout disbursed'
+                          : 'Record lift and payout'
+                      }
                       onClick={() => openLiftModal(chit)}
                     >
                       <Award size={14} />
-                      {chit.liftMonth ? `Payout` : 'Lift / Pay'}
+                      {chit.payoutDisbursed
+                        ? 'Paid Out'
+                        : chit.liftMonth
+                        ? 'Payout'
+                        : 'Lift / Pay'}
                     </button>
                   </div>
                 </div>

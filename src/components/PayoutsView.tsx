@@ -4,7 +4,9 @@ import {
   Calendar,
   ChevronRight,
   Clock,
+  Plus,
   Search,
+  Trash2,
   User,
 } from 'lucide-react';
 import type { AppData, PaymentMode, PersonChit } from '../types';
@@ -22,6 +24,8 @@ import { formatShortDate } from '../utils/interestMath';
 interface PayoutsViewProps {
   data: AppData;
   onOpenPerson: (memberId: string) => void;
+  onOpenAddPayout: () => void;
+  onDeleteManualPayout: (id: string) => void;
 }
 
 type PayoutViewMode = 'by_month' | 'by_person';
@@ -29,13 +33,16 @@ type PayoutStatusFilter = 'all' | 'paid_out' | 'pending' | 'not_lifted';
 type PayoutItemStatus = 'paid_out' | 'lifted_pending' | 'scheduled' | 'not_lifted';
 
 interface PayoutRecord {
-  chit: PersonChit;
-  chitId: string;
-  memberId: string;
+  id: string;
+  source: 'chit' | 'manual';
+  chit?: PersonChit;
+  manualPayoutId?: string;
+  memberId: string | null;
+  personKey: string;
   memberName: string;
   memberPhone: string;
   chitName: string;
-  chitValue: number;
+  chitValue: number | null;
   status: PayoutItemStatus;
   /** YYYY-MM key for monthly grouping, or null if not lifted/scheduled yet */
   payoutYM: string | null;
@@ -56,7 +63,12 @@ function getScheduledMonthIndex(chit: PersonChit, schedYM: string): number {
   return chit.currentMonth;
 }
 
-export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) => {
+export const PayoutsView: React.FC<PayoutsViewProps> = ({
+  data,
+  onOpenPerson,
+  onOpenAddPayout,
+  onDeleteManualPayout,
+}) => {
   const [viewMode, setViewMode] = useState<PayoutViewMode>('by_month');
   const [statusFilter, setStatusFilter] = useState<PayoutStatusFilter>('all');
   const [query, setQuery] = useState('');
@@ -88,9 +100,11 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
             : chit.month1Payout;
 
         list.push({
+          id: `chit_${chit.id}`,
+          source: 'chit',
           chit,
-          chitId: chit.id,
           memberId: chit.memberId,
+          personKey: chit.memberId,
           memberName,
           memberPhone,
           chitName,
@@ -107,9 +121,11 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
       } else if (chit.liftMonth != null) {
         const payoutYM = getCalendarYearMonth(chit.startMonth, chit.liftMonth);
         list.push({
+          id: `chit_${chit.id}`,
+          source: 'chit',
           chit,
-          chitId: chit.id,
           memberId: chit.memberId,
+          personKey: chit.memberId,
           memberName,
           memberPhone,
           chitName,
@@ -125,9 +141,11 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
         const schedYM = chit.scheduledPayoutMonth;
         const idx = getScheduledMonthIndex(chit, schedYM);
         list.push({
+          id: `chit_${chit.id}`,
+          source: 'chit',
           chit,
-          chitId: chit.id,
           memberId: chit.memberId,
+          personKey: chit.memberId,
           memberName,
           memberPhone,
           chitName,
@@ -141,9 +159,11 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
         });
       } else if (chit.status === 'active') {
         list.push({
+          id: `chit_${chit.id}`,
+          source: 'chit',
           chit,
-          chitId: chit.id,
           memberId: chit.memberId,
+          personKey: chit.memberId,
           memberName,
           memberPhone,
           chitName,
@@ -158,8 +178,37 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
       }
     }
 
+    // Include manual / split payouts (e.g., when paying out 2 people)
+    for (const mp of data.extraPayouts ?? []) {
+      const mem = mp.memberId ? memberMap.get(mp.memberId) : undefined;
+      const ym =
+        mp.payoutMonth && /^\d{4}-\d{2}$/.test(mp.payoutMonth)
+          ? mp.payoutMonth
+          : mp.payoutDate.slice(0, 7);
+      const name = mem?.name ?? mp.personName;
+      list.push({
+        id: `manual_${mp.id}`,
+        source: 'manual',
+        manualPayoutId: mp.id,
+        memberId: mem?.id ?? null,
+        personKey: mem?.id ?? `custom:${name.toLowerCase()}`,
+        memberName: name,
+        memberPhone: mem?.phone ?? '',
+        chitName: mp.chitLabel || 'Payout',
+        chitValue: null,
+        status: 'paid_out',
+        payoutYM: ym,
+        payoutMonthLabel: getCalendarMonthLabel(ym, 1),
+        payoutMonthIndex: null,
+        amount: mp.amount,
+        payoutDate: mp.payoutDate,
+        payoutMode: mp.mode,
+        suretyNote: mp.note,
+      });
+    }
+
     return list;
-  }, [data.chits, data.members]);
+  }, [data.chits, data.extraPayouts, data.members]);
 
   const summary = useMemo(() => {
     let totalPaidOut = 0;
@@ -283,7 +332,8 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
     const map = new Map<
       string,
       {
-        memberId: string;
+        personKey: string;
+        memberId: string | null;
         memberName: string;
         memberPhone: string;
         items: PayoutRecord[];
@@ -296,9 +346,10 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
     >();
 
     for (const r of filteredRecords) {
-      let bucket = map.get(r.memberId);
+      let bucket = map.get(r.personKey);
       if (!bucket) {
         bucket = {
+          personKey: r.personKey,
           memberId: r.memberId,
           memberName: r.memberName,
           memberPhone: r.memberPhone,
@@ -309,7 +360,7 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
           pendingCount: 0,
           notLiftedCount: 0,
         };
-        map.set(r.memberId, bucket);
+        map.set(r.personKey, bucket);
       }
       bucket.items.push(r);
       if (r.status === 'paid_out') {
@@ -369,12 +420,30 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
     <div className="list-stack" style={{ gap: 14 }}>
       {/* Payouts Overview Hero Card */}
       <section className="hero-card" style={{ padding: 18 }} aria-label="Payouts overview">
-        <p className="hero-eyebrow">Total Payouts Paid Out</p>
-        <div className="hero-amount-row">
-          <h1 className="hero-amount num">{formatINR(summary.totalPaidOut)}</h1>
-          <span className="hero-of num">
-            {summary.paidOutCount} {summary.paidOutCount === 1 ? 'chit' : 'chits'}
-          </span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+          <div>
+            <p className="hero-eyebrow">Total Payouts Paid Out</p>
+            <div className="hero-amount-row">
+              <h1 className="hero-amount num">{formatINR(summary.totalPaidOut)}</h1>
+              <span className="hero-of num">
+                {summary.paidOutCount} {summary.paidOutCount === 1 ? 'payout' : 'payouts'}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{
+              background: 'rgba(255,255,255,0.18)',
+              color: '#f5dfa2',
+              flexShrink: 0,
+              padding: '0 10px',
+            }}
+            onClick={onOpenAddPayout}
+          >
+            <Plus size={14} />
+            Add
+          </button>
         </div>
 
         <div className="hero-metrics" style={{ marginTop: 14 }}>
@@ -459,7 +528,7 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
             <h3>No payouts found</h3>
             <p>
               {statusFilter === 'all'
-                ? 'Mark a chit as Lifted / Paid Out or set a Scheduled Payout month on any person to see monthly payouts here.'
+                ? 'Tap + Add Payout or mark a chit as Lifted / Paid Out on any person to see monthly payouts here.'
                 : 'Try another filter or search term.'}
             </p>
           </div>
@@ -524,18 +593,25 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
 
                 <div>
                   {group.items.map((item) => (
-                    <button
-                      key={item.chitId}
-                      type="button"
+                    <div
+                      key={item.id}
                       className="list-row"
-                      style={{ width: '100%', textAlign: 'left', padding: '11px 14px' }}
-                      onClick={() => onOpenPerson(item.memberId)}
+                      style={{ padding: '11px 14px' }}
                     >
-                      <div className="row-main">
+                      <button
+                        type="button"
+                        className="row-main"
+                        style={{ textAlign: 'left', cursor: item.memberId ? 'pointer' : 'default' }}
+                        onClick={() => {
+                          if (item.memberId) onOpenPerson(item.memberId);
+                        }}
+                      >
                         <p className="row-title" style={{ fontSize: 14.5 }}>
                           <span>{item.memberName}</span>
                           <span className="badge badge-brand num">
-                            {formatCompactINR(item.chitValue)}
+                            {item.chitValue != null
+                              ? formatCompactINR(item.chitValue)
+                              : item.chitName}
                           </span>
                         </p>
                         <p className="row-meta num">
@@ -544,28 +620,49 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
                           {item.payoutMode ? ` • ${item.payoutMode}` : ''}
                           {item.suretyNote ? ` • ${item.suretyNote}` : ''}
                         </p>
+                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        <div className="row-right">
+                          <span
+                            className="num"
+                            style={{
+                              fontWeight: 700,
+                              fontSize: 14.5,
+                              color:
+                                item.status === 'paid_out'
+                                  ? 'var(--brand-gold-ink-strong)'
+                                  : item.status === 'lifted_pending'
+                                  ? 'var(--status-partial)'
+                                  : 'var(--ink-primary)',
+                            }}
+                          >
+                            {item.status === 'not_lifted'
+                              ? `Est. ${formatINR(item.amount)}`
+                              : formatINR(item.amount)}
+                          </span>
+                          {renderStatusBadge(item.status)}
+                        </div>
+                        {item.source === 'manual' && item.manualPayoutId && (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            style={{ width: 30, height: 30, color: 'var(--status-pending)' }}
+                            aria-label={`Delete payout for ${item.memberName}`}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Delete ${formatINR(item.amount)} payout for ${item.memberName}?`
+                                )
+                              ) {
+                                onDeleteManualPayout(item.manualPayoutId!);
+                              }
+                            }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
-                      <div className="row-right">
-                        <span
-                          className="num"
-                          style={{
-                            fontWeight: 700,
-                            fontSize: 14.5,
-                            color:
-                              item.status === 'paid_out'
-                                ? 'var(--brand-gold-ink-strong)'
-                                : item.status === 'lifted_pending'
-                                ? 'var(--status-partial)'
-                                : 'var(--ink-primary)',
-                          }}
-                        >
-                          {item.status === 'not_lifted'
-                            ? `Est. ${formatINR(item.amount)}`
-                            : formatINR(item.amount)}
-                        </span>
-                        {renderStatusBadge(item.status)}
-                      </div>
-                    </button>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -585,7 +682,7 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
         ) : (
           <div className="list-stack" style={{ gap: 10 }}>
             {personGroups.map((group) => (
-              <div key={group.memberId} className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              <div key={group.personKey} className="card" style={{ padding: 0, overflow: 'hidden' }}>
                 <button
                   type="button"
                   style={{
@@ -598,8 +695,11 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 10,
+                    cursor: group.memberId ? 'pointer' : 'default',
                   }}
-                  onClick={() => onOpenPerson(group.memberId)}
+                  onClick={() => {
+                    if (group.memberId) onOpenPerson(group.memberId);
+                  }}
                 >
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <p className="row-title" style={{ fontSize: 15 }}>
@@ -629,53 +729,82 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({ data, onOpenPerson }) 
                         : ''}
                     </p>
                   </div>
-                  <ChevronRight size={16} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                  {group.memberId && (
+                    <ChevronRight size={16} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                  )}
                 </button>
 
                 <div>
                   {group.items.map((item) => (
-                    <button
-                      key={item.chitId}
-                      type="button"
+                    <div
+                      key={item.id}
                       className="list-row"
-                      style={{ width: '100%', textAlign: 'left', padding: '10px 14px' }}
-                      onClick={() => onOpenPerson(item.memberId)}
+                      style={{ padding: '10px 14px' }}
                     >
-                      <div className="row-main">
+                      <button
+                        type="button"
+                        className="row-main"
+                        style={{ textAlign: 'left', cursor: item.memberId ? 'pointer' : 'default' }}
+                        onClick={() => {
+                          if (item.memberId) onOpenPerson(item.memberId);
+                        }}
+                      >
                         <p className="row-title" style={{ fontSize: 14 }}>
                           <span>{item.chitName}</span>
                         </p>
                         <p className="row-meta num">
-                          {item.status === 'not_lifted'
+                          {item.status === 'not_lifted' && item.chit
                             ? `Started ${getCalendarMonthLabel(item.chit.startMonth, 1)} • M${item.chit.currentMonth}/${item.chit.durationMonths}`
                             : `${item.payoutMonthLabel}${
                                 item.payoutMonthIndex != null ? ` (M${item.payoutMonthIndex})` : ''
                               }`}
                           {item.payoutDate ? ` • ${formatShortDate(item.payoutDate)}` : ''}
                           {item.payoutMode ? ` • ${item.payoutMode}` : ''}
+                          {item.suretyNote ? ` • ${item.suretyNote}` : ''}
                         </p>
+                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        <div className="row-right">
+                          <span
+                            className="num"
+                            style={{
+                              fontWeight: 700,
+                              fontSize: 14,
+                              color:
+                                item.status === 'paid_out'
+                                  ? 'var(--brand-gold-ink-strong)'
+                                  : item.status === 'lifted_pending'
+                                  ? 'var(--status-partial)'
+                                  : 'var(--ink-primary)',
+                            }}
+                          >
+                            {item.status === 'not_lifted'
+                              ? `Est. ${formatINR(item.amount)}`
+                              : formatINR(item.amount)}
+                          </span>
+                          {renderStatusBadge(item.status)}
+                        </div>
+                        {item.source === 'manual' && item.manualPayoutId && (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            style={{ width: 30, height: 30, color: 'var(--status-pending)' }}
+                            aria-label={`Delete payout for ${item.memberName}`}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Delete ${formatINR(item.amount)} payout for ${item.memberName}?`
+                                )
+                              ) {
+                                onDeleteManualPayout(item.manualPayoutId!);
+                              }
+                            }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
-                      <div className="row-right">
-                        <span
-                          className="num"
-                          style={{
-                            fontWeight: 700,
-                            fontSize: 14,
-                            color:
-                              item.status === 'paid_out'
-                                ? 'var(--brand-gold-ink-strong)'
-                                : item.status === 'lifted_pending'
-                                ? 'var(--status-partial)'
-                                : 'var(--ink-primary)',
-                          }}
-                        >
-                          {item.status === 'not_lifted'
-                            ? `Est. ${formatINR(item.amount)}`
-                            : formatINR(item.amount)}
-                        </span>
-                        {renderStatusBadge(item.status)}
-                      </div>
-                    </button>
+                    </div>
                   ))}
                 </div>
               </div>

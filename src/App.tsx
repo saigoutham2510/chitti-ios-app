@@ -42,6 +42,7 @@ import { ChartsView } from './components/ChartsView';
 import { SettingsView } from './components/SettingsView';
 import { AddChitSheet } from './components/AddChitSheet';
 import { AddLoanSheet } from './components/AddLoanSheet';
+import { AddPayoutSheet, type PayoutSubmission } from './components/AddPayoutSheet';
 import { PaymentSheet } from './components/PaymentSheet';
 import { PasscodeLock } from './components/PasscodeLock';
 import { BottomSheet } from './components/BottomSheet';
@@ -71,6 +72,10 @@ export const App: React.FC = () => {
   const [addLoanModal, setAddLoanModal] = useState<{ open: boolean; memberId?: string | null }>({
     open: false,
   });
+  const [addPayoutModal, setAddPayoutModal] = useState<{
+    open: boolean;
+    memberId?: string | null;
+  }>({ open: false });
   const [mergeModal, setMergeModal] = useState<{
     open: boolean;
     preselectedMemberId?: string | null;
@@ -354,6 +359,15 @@ export const App: React.FC = () => {
         }
         return l;
       }),
+      extraPayouts: (prev.extraPayouts ?? []).map((ep) => {
+        if (ep.memberId && secondarySet.has(ep.memberId)) {
+          return { ...ep, memberId: payload.primaryMemberId, personName: payload.primaryName };
+        }
+        if (ep.memberId === payload.primaryMemberId) {
+          return { ...ep, personName: payload.primaryName };
+        }
+        return ep;
+      }),
     }));
 
     setActiveTab('people');
@@ -369,6 +383,45 @@ export const App: React.FC = () => {
         }));
         showToast('Merge undone');
       },
+    });
+  };
+
+  const handleSavePayouts = (result: PayoutSubmission) => {
+    const updatedMap = new Map(result.chitUpdates.map((c) => [c.id, c]));
+    updateData((prev) => ({
+      ...prev,
+      isSampleData: false,
+      chits:
+        updatedMap.size > 0
+          ? prev.chits.map((c) => updatedMap.get(c.id) ?? c)
+          : prev.chits,
+      extraPayouts:
+        result.manualPayouts.length > 0
+          ? [...result.manualPayouts, ...(prev.extraPayouts ?? [])]
+          : prev.extraPayouts ?? [],
+    }));
+    const totalCount = result.chitUpdates.length + result.manualPayouts.length;
+    showToast(
+      totalCount > 1 ? `Recorded ${totalCount} payouts ✓` : 'Payout recorded ✓'
+    );
+  };
+
+  const handleDeleteManualPayout = (id: string) => {
+    const existing = (data.extraPayouts ?? []).find((p) => p.id === id);
+    updateData((prev) => ({
+      ...prev,
+      extraPayouts: (prev.extraPayouts ?? []).filter((p) => p.id !== id),
+    }));
+    showToast('Payout deleted', {
+      undoAction: existing
+        ? () => {
+            updateData((prev) => ({
+              ...prev,
+              extraPayouts: [existing, ...(prev.extraPayouts ?? [])],
+            }));
+            showToast('Payout restored');
+          }
+        : undefined,
     });
   };
 
@@ -1091,10 +1144,12 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="icon-btn primary"
-            aria-label="Add new chit or interest entry"
+            aria-label="Add new chit, interest, or payout entry"
             onClick={() => {
               if (!selectedPerson && activeTab === 'interest') {
                 setAddLoanModal({ open: true, memberId: null });
+              } else if (!selectedPerson && activeTab === 'payouts') {
+                setAddPayoutModal({ open: true, memberId: null });
               } else {
                 setShowAddChoice(true);
               }
@@ -1170,6 +1225,8 @@ export const App: React.FC = () => {
               setActiveTab('people');
               setSelectedPersonId(id);
             }}
+            onOpenAddPayout={() => setAddPayoutModal({ open: true, memberId: null })}
+            onDeleteManualPayout={handleDeleteManualPayout}
           />
         ) : activeTab === 'interest' ? (
           <InterestView
@@ -1327,6 +1384,50 @@ export const App: React.FC = () => {
             </div>
             <Plus size={18} color="var(--brand-gold-ink-strong)" style={{ flexShrink: 0 }} />
           </button>
+
+          <button
+            type="button"
+            className="card card-interactive"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              textAlign: 'left',
+              padding: '15px 16px',
+            }}
+            onClick={() => {
+              setShowAddChoice(false);
+              setAddPayoutModal({ open: true, memberId: selectedPerson?.id ?? null });
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 12,
+                  background: 'var(--status-paid-bg)',
+                  color: 'var(--status-paid)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Award size={20} />
+              </span>
+              <div>
+                <p className="row-title" style={{ fontSize: 15 }}>
+                  Add Payout
+                </p>
+                <p className="row-meta">
+                  Pay out 1 or 2 people (split) or mark a chit Paid Out
+                </p>
+              </div>
+            </div>
+            <Plus size={18} color="var(--status-paid)" style={{ flexShrink: 0 }} />
+          </button>
         </div>
       </BottomSheet>
 
@@ -1347,6 +1448,15 @@ export const App: React.FC = () => {
           handleAddLoan(loan);
           showToast(`Added ${formatINR(loan.principal)} interest entry for ${loan.borrowerName} ✓`);
         }}
+      />
+
+      <AddPayoutSheet
+        open={addPayoutModal.open}
+        members={data.members}
+        chits={data.chits}
+        preselectedMemberId={addPayoutModal.memberId}
+        onClose={() => setAddPayoutModal({ open: false })}
+        onSubmit={handleSavePayouts}
       />
 
       <MergePeopleSheet

@@ -334,6 +334,7 @@ export function normalizeToV2(parsed: any): AppData | null {
       members: parsed.members,
       chits: normalizedChits,
       loans: Array.isArray(parsed.loans) ? parsed.loans : [],
+      extraPayouts: Array.isArray(parsed.extraPayouts) ? parsed.extraPayouts : [],
       settings: baseSettings,
     };
   }

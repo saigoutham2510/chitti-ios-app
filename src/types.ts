@@ -93,12 +93,27 @@ export interface MoneyLoan {
   createdAt: string;
 }
 
+export interface ManualPayout {
+  id: string;
+  memberId?: string;
+  personName: string;
+  chitId?: string;
+  chitLabel?: string;
+  amount: number;
+  payoutMonth: string; // YYYY-MM
+  payoutDate: string; // YYYY-MM-DD
+  mode: PaymentMode;
+  note?: string;
+  createdAt: string;
+}
+
 export interface AppData {
   version: number;
   isSampleData?: boolean;
   members: Member[];
   chits: PersonChit[];
   loans: MoneyLoan[];
+  extraPayouts?: ManualPayout[];
   settings: AppSettings;
 }
 
