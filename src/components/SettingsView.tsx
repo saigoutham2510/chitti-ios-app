@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   Cloud,
   CloudDownload,
   CloudUpload,
@@ -7,12 +8,19 @@ import {
   Lock,
   Moon,
   RotateCcw,
+  ScanFace,
   Smartphone,
   Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
 import type { AppData, AppSettings, ThemeMode } from '../types';
+import {
+  clearBiometricCredential,
+  hasRegisteredBiometric,
+  isBiometricSupported,
+  registerBiometricUnlock,
+} from '../utils/biometrics';
 import {
   createEmptyData,
   createSampleData,
@@ -28,6 +36,7 @@ interface SettingsViewProps {
   data: AppData;
   onUpdateSettings: (settings: AppSettings) => void;
   onReplaceAllData: (next: AppData) => void;
+  onLockNow: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -35,6 +44,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   data,
   onUpdateSettings,
   onReplaceAllData,
+  onLockNow,
   onShowToast,
 }) => {
   const [orgName, setOrgName] = useState(data.settings.organizerName);
@@ -42,6 +52,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [pinEnabled, setPinEnabled] = useState(data.settings.passcodeEnabled);
   const [pinCode, setPinCode] = useState(data.settings.passcode || '1234');
+  const [bioSupported, setBioSupported] = useState(false);
+  const [bioRegistered, setBioRegistered] = useState(() => hasRegisteredBiometric());
+  const [bioBusy, setBioBusy] = useState(false);
 
   const [gistToken, setGistToken] = useState(data.settings.gistToken ?? '');
   const [gistId, setGistId] = useState(data.settings.gistId ?? '');
@@ -55,6 +68,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!directOverwriteSupported) return;
     void getLinkedBackupFileName().then(setLinkedFileName);
   }, [directOverwriteSupported]);
+
+  useEffect(() => {
+    let active = true;
+    void isBiometricSupported().then((ok) => {
+      if (active) setBioSupported(ok);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const themeMode: ThemeMode = data.settings.themeMode ?? 'system';
 
@@ -70,6 +93,76 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         ? 'Dark mode'
         : 'Light mode';
     onShowToast(`Theme: ${label}`);
+  };
+
+  const handleToggleLock = (enabled: boolean) => {
+    setPinEnabled(enabled);
+    const validPin = /^\d{4}$/.test(pinCode) ? pinCode : '1234';
+    if (!enabled) {
+      clearBiometricCredential();
+      setBioRegistered(false);
+    }
+    onUpdateSettings({
+      ...data.settings,
+      passcodeEnabled: enabled,
+      passcode: validPin,
+      biometricEnabled: enabled ? Boolean(data.settings.biometricEnabled && bioRegistered) : false,
+    });
+    onShowToast(enabled ? `App Lock enabled (PIN ${validPin}) ✓` : 'App Lock disabled');
+  };
+
+  const handleSavePinOnly = () => {
+    if (!/^\d{4}$/.test(pinCode)) {
+      onShowToast('Enter a 4-digit numeric PIN');
+      return;
+    }
+    onUpdateSettings({
+      ...data.settings,
+      passcodeEnabled: true,
+      passcode: pinCode,
+    });
+    setPinEnabled(true);
+    onShowToast('4-digit PIN saved ✓');
+  };
+
+  const handleEnableFaceId = async () => {
+    if (bioBusy) return;
+    setBioBusy(true);
+    try {
+      const ok = await registerBiometricUnlock(orgName.trim() || 'Jade');
+      if (!ok) {
+        onShowToast('Face ID setup cancelled.');
+        return;
+      }
+      const validPin = /^\d{4}$/.test(pinCode) ? pinCode : '1234';
+      setPinEnabled(true);
+      setBioRegistered(true);
+      onUpdateSettings({
+        ...data.settings,
+        passcodeEnabled: true,
+        passcode: validPin,
+        biometricEnabled: true,
+      });
+      onShowToast('Face ID / Touch ID enabled ✓');
+    } catch (err) {
+      onShowToast(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Face ID setup cancelled or unsupported on this device.'
+      );
+    } finally {
+      setBioBusy(false);
+    }
+  };
+
+  const handleDisableFaceId = () => {
+    clearBiometricCredential();
+    setBioRegistered(false);
+    onUpdateSettings({
+      ...data.settings,
+      biometricEnabled: false,
+    });
+    onShowToast('Face ID disabled (PIN still active)');
   };
 
   const handleSaveProfile = (e: React.FormEvent) => {
@@ -169,6 +262,140 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         Settings & Backup
       </h1>
 
+      {/* App Lock (Face ID & 4-Digit PIN) */}
+      <section className="card list-stack" style={{ gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            <span
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 10,
+                background: pinEnabled ? 'var(--status-paid-bg)' : 'var(--bg-subtle)',
+                color: pinEnabled ? 'var(--status-paid)' : 'var(--ink-secondary)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Lock size={17} />
+            </span>
+            <div>
+              <p className="row-title" style={{ fontSize: 15 }}>
+                App Lock (Face ID & PIN)
+              </p>
+              <p className="helper-text">
+                Keep Jade private — locks automatically when you leave the app
+              </p>
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            aria-label="Enable App Lock"
+            checked={pinEnabled}
+            onChange={(e) => handleToggleLock(e.target.checked)}
+            style={{ width: 22, height: 22, accentColor: 'var(--brand-primary)', flexShrink: 0 }}
+          />
+        </div>
+
+        {pinEnabled && (
+          <div className="list-stack" style={{ gap: 10 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+              <div className="field-group" style={{ flex: 1 }}>
+                <label className="field-label" htmlFor="set-pin">
+                  4-Digit PIN (Fallback)
+                </label>
+                <input
+                  id="set-pin"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  className="field-input num"
+                  value={pinCode}
+                  onChange={(e) => setPinCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="4 digits"
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ minHeight: 42, padding: '0 14px' }}
+                onClick={handleSavePinOnly}
+              >
+                Save PIN
+              </button>
+            </div>
+
+            {/* Face ID / Touch ID Setup */}
+            <div
+              style={{
+                background: 'var(--bg-subtle)',
+                borderRadius: 12,
+                padding: '10px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <ScanFace size={18} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
+                <div>
+                  <p className="row-title" style={{ fontSize: 13.5 }}>
+                    Face ID / Touch ID
+                    {data.settings.biometricEnabled && bioRegistered && (
+                      <span className="badge badge-paid">
+                        <CheckCircle2 size={11} /> Active
+                      </span>
+                    )}
+                  </p>
+                  <p className="helper-text">
+                    {!bioSupported
+                      ? 'Supported on iPhone Safari / Home Screen app'
+                      : data.settings.biometricEnabled && bioRegistered
+                      ? 'Tap Face ID on lock screen to unlock instantly'
+                      : 'Use your iPhone Face ID to unlock Jade'}
+                  </p>
+                </div>
+              </div>
+              {bioSupported &&
+                (data.settings.biometricEnabled && bioRegistered ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={handleDisableFaceId}
+                  >
+                    Turn Off
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={bioBusy}
+                    onClick={() => {
+                      void handleEnableFaceId();
+                    }}
+                  >
+                    <ScanFace size={14} />
+                    {bioBusy ? 'Setting up...' : 'Enable Face ID'}
+                  </button>
+                ))}
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-outline btn-full btn-sm"
+              onClick={onLockNow}
+            >
+              <Lock size={14} />
+              Lock Jade Now (Test Unlock)
+            </button>
+          </div>
+        )}
+      </section>
+
       {/* Appearance (Auto / Light / Dark) */}
       <section className="card list-stack" style={{ gap: 10 }}>
         <div>
@@ -216,9 +443,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </ol>
       </section>
 
-      {/* Organizer Profile & Passcode */}
+      {/* Organizer Profile */}
       <form onSubmit={handleSaveProfile} className="card list-stack" style={{ gap: 12 }}>
-        <p className="row-title">App Profile & Security</p>
+        <p className="row-title">App Profile</p>
         <div className="field-row-2">
           <div className="field-group">
             <label className="field-label" htmlFor="set-name">App Header Name</label>
@@ -243,42 +470,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        <div className="divider" />
-
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Lock size={16} color="var(--brand-primary-text)" />
-            <div>
-              <p className="row-title" style={{ fontSize: 14 }}>4-Digit iPhone App Lock</p>
-              <p className="helper-text">Require PIN when opening Organizer mode</p>
-            </div>
-          </div>
-          <input
-            type="checkbox"
-            checked={pinEnabled}
-            onChange={(e) => setPinEnabled(e.target.checked)}
-            style={{ width: 20, height: 20, accentColor: 'var(--brand-primary)' }}
-          />
-        </div>
-
-        {pinEnabled && (
-          <div className="field-group">
-            <label className="field-label" htmlFor="set-pin">4-Digit Passcode</label>
-            <input
-              id="set-pin"
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              className="field-input num"
-              value={pinCode}
-              onChange={(e) => setPinCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder="4 digits"
-            />
-          </div>
-        )}
-
         <button type="submit" className="btn btn-primary btn-full">
-          Save Profile & Security
+          Save Profile
         </button>
       </form>
 

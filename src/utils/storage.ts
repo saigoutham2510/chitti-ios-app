@@ -298,6 +298,7 @@ export function normalizeToV2(parsed: any): AppData | null {
     organizerUpi: '',
     passcodeEnabled: Boolean(parsed.settings?.passcodeEnabled),
     passcode: parsed.settings?.passcode || '1234',
+    biometricEnabled: Boolean(parsed.settings?.biometricEnabled),
     themeMode,
     gistToken: parsed.settings?.gistToken,
     gistId: parsed.settings?.gistId,

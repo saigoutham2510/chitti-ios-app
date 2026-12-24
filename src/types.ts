@@ -55,6 +55,7 @@ export interface AppSettings {
   organizerUpi: string;
   passcodeEnabled: boolean;
   passcode: string; // 4-digit PIN (local device lock)
+  biometricEnabled?: boolean; // Face ID / Touch ID unlock via WebAuthn
   themeMode?: ThemeMode; // 'system' (default) | 'light' | 'dark'
   gistToken?: string;
   gistId?: string;

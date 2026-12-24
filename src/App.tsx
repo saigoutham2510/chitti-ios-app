@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Award,
   Calculator,
   Home,
+  Lock,
   MessageCircle,
   Percent,
   Plus,
@@ -168,11 +169,33 @@ export const App: React.FC = () => {
     return () => mq.removeEventListener('change', onChange);
   }, [data.settings.themeMode]);
 
+  // Auto-lock when app stays in background > 30s (so quick WhatsApp reminder hops stay smooth)
+  const hiddenAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!data.settings.passcodeEnabled) {
+      hiddenAtRef.current = null;
+      return;
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAtRef.current = Date.now();
+      } else if (document.visibilityState === 'visible') {
+        if (hiddenAtRef.current && Date.now() - hiddenAtRef.current >= 30_000) {
+          setUnlocked(false);
+        }
+        hiddenAtRef.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [data.settings.passcodeEnabled]);
+
   if (data.settings.passcodeEnabled && !unlocked) {
     return (
       <PasscodeLock
         expectedPin={data.settings.passcode}
         organizerName={data.settings.organizerName}
+        biometricEnabled={data.settings.biometricEnabled}
         onUnlock={() => setUnlocked(true)}
       />
     );
@@ -1179,6 +1202,17 @@ export const App: React.FC = () => {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+          {data.settings.passcodeEnabled && (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Lock Jade now"
+              title="Lock Jade"
+              onClick={() => setUnlocked(false)}
+            >
+              <Lock size={16} />
+            </button>
+          )}
           <button
             type="button"
             className="icon-btn"
@@ -1308,6 +1342,7 @@ export const App: React.FC = () => {
               setData(next);
               setSelectedPersonId(null);
             }}
+            onLockNow={() => setUnlocked(false)}
             onShowToast={showToast}
           />
         )}
