@@ -1,7 +1,7 @@
 import type { PersonChit } from '../types';
 import {
-  formatCompactINR,
   formatINR,
+  getCalendarYearMonth,
   getChitLifetimeSummary,
   getChitMonthState,
 } from './chitMath';
@@ -232,11 +232,92 @@ function formatPlainINR(amount: number): string {
   return formatINR(Math.round(amount)).replace(/^₹/, '');
 }
 
+function formatOrdinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+function formatMonthHeader(yearMonth: string): string {
+  const [yStr, mStr] = yearMonth.split('-');
+  const year = Number(yStr) || new Date().getFullYear();
+  const mIdx = (Number(mStr) || 1) - 1;
+  const mon = SHORT_MONTHS[Math.max(0, Math.min(11, mIdx))] ?? 'Jan';
+  return `${mon} - ${year}`;
+}
+
 /**
- * Clean, mobile-friendly WhatsApp summary table for a person's chit(s).
- * Uses a compact ASCII monospace block (<= 34 chars/line) so columns align
- * cleanly on iPhone WhatsApp without wrapping. Omits start/end dates and shows
- * only Chit, Month, Rate Type (Base / Post-Lift / Lifted), Amount Due, and Total.
+ * Keeps custom short labels intact (e.g. "str", "Mom") while trimming redundant
+ * primary member name repeats created when merging accounts
+ * (e.g. "Suresh Rao (Aunty)" -> "Aunty", "Ravi (Suresh R.)" -> "Ravi").
+ */
+function compactChitLabel(rawLabel: string | undefined, memberName: string): string {
+  const label = rawLabel?.trim() || '';
+  if (!label) return '';
+
+  const lowerLabel = label.toLowerCase();
+  const lowerMember = memberName.trim().toLowerCase();
+
+  // Case 1: "<MemberName> (<SubLabel>)" -> "<SubLabel>"
+  if (lowerMember && lowerLabel.startsWith(lowerMember)) {
+    const rest = label.slice(memberName.trim().length).trim();
+    const m = rest.match(/^\(([^)]+)\)$/);
+    if (m && m[1].trim()) return m[1].trim();
+  }
+
+  // Case 2: "<OtherName> (<Reference to MemberName>)" -> "<OtherName>"
+  const parenMatch = label.match(/^(.+?)\s*\(([^)]+)\)$/);
+  if (parenMatch) {
+    const before = parenMatch[1].trim();
+    const inside = parenMatch[2].trim().toLowerCase();
+    const memberFirstWord = lowerMember.split(/\s+/)[0] || '';
+    const stem = memberFirstWord.slice(0, Math.min(5, memberFirstWord.length));
+    if (before && stem.length >= 4 && inside.includes(stem)) {
+      return before;
+    }
+  }
+
+  return label;
+}
+
+/**
+ * Ultra-simple notebook-style WhatsApp summary for a person's chits:
+ *
+ * ```
+ * Dec - 2026
+ *
+ *   38,500 - 7th month
+ *   37,500 - 6th month
+ *   37,500 - 6th month
+ *   36,500 - 5th month
+ *   10,000 - str 3rd month
+ * --------
+ * 1,60,000
+ * ```
  */
 export function composePersonChitSummaryMessage(params: {
   memberName: string;
@@ -244,129 +325,70 @@ export function composePersonChitSummaryMessage(params: {
 }): string {
   const activeChits = params.chits.filter((c) => c.status === 'active');
   const targetChits = activeChits.length > 0 ? activeChits : params.chits;
-  const multi = targetChits.length > 1;
 
   let grandPending = 0;
   let grandMonthly = 0;
+  let latestYM = '';
 
-  const rowData = targetChits.map((chit, idx) => {
+  const rowData = targetChits.map((chit) => {
     const curState = getChitMonthState(chit, chit.currentMonth);
     const life = getChitLifetimeSummary(chit);
-    const isLifted = chit.liftMonth != null || Boolean(chit.payoutDisbursed);
+    const ym = getCalendarYearMonth(chit.startMonth, chit.currentMonth);
+    if (ym > latestYM) latestYM = ym;
 
     grandPending += life.overdueTillCurrent;
     grandMonthly += curState.due;
 
-    const shortVal = formatCompactINR(chit.chitValue).replace(/^₹/, '');
-    const chitCol = multi ? `${idx + 1}. ${shortVal}` : shortVal;
-    const moCol = `${chit.currentMonth}/${chit.durationMonths}`;
-
-    let typeCol: string;
-    if (chit.status === 'completed') {
-      typeCol = 'Done';
-    } else if (curState.isPostLiftRate && chit.postLiftExtra > 0) {
-      typeCol = 'Post-Lift';
-    } else if (isLifted) {
-      typeCol = 'Lifted';
-    } else {
-      typeCol = 'Base';
+    let pendingMonths = 0;
+    for (let m = 1; m <= chit.currentMonth; m++) {
+      if (getChitMonthState(chit, m).remaining > 0) pendingMonths += 1;
     }
 
+    const shortLabel = compactChitLabel(chit.label, params.memberName);
+    const ordinal = formatOrdinal(chit.currentMonth);
+    const monthText = `${shortLabel ? `${shortLabel} ` : ''}${ordinal} month`;
+
     return {
-      idx: idx + 1,
-      label: chit.label?.trim() || '',
-      chitCol,
-      moCol,
-      typeCol,
+      monthText,
       overdue: life.overdueTillCurrent,
       monthlyDue: curState.due,
-      completed: chit.status === 'completed',
+      pendingMonths,
     };
   });
 
+  if (!latestYM) {
+    const now = new Date();
+    latestYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }
+
   const hasPending = grandPending > 0;
-  const dueHeader = hasPending ? 'Due' : 'Amt/Mo';
-  const totalLabel = hasPending ? 'TOTAL DUE' : 'TOTAL/MO';
   const totalAmount = hasPending ? grandPending : grandMonthly;
   const totalStr = formatPlainINR(totalAmount);
 
-  const formattedRows = rowData.map((r) => ({
-    ...r,
-    amtCol: hasPending
+  const formattedRows = rowData.map((r) => {
+    const amtCol = hasPending
       ? r.overdue > 0
         ? formatPlainINR(r.overdue)
         : 'Paid'
-      : r.completed
-      ? 'Paid'
-      : formatPlainINR(r.monthlyDue),
-  }));
+      : formatPlainINR(r.monthlyDue);
+    const extraMos = hasPending && r.pendingMonths > 1 ? ` (${r.pendingMonths} mos)` : '';
+    return {
+      amtCol,
+      desc: `${r.monthText}${extraMos}`,
+    };
+  });
 
-  const chitW = Math.max('Chit'.length, ...formattedRows.map((r) => r.chitCol.length));
-  const moW = Math.max('Mo'.length, ...formattedRows.map((r) => r.moCol.length));
-  const typeW = Math.max('Type'.length, ...formattedRows.map((r) => r.typeCol.length));
-  const amtW = Math.max(
-    dueHeader.length,
-    totalStr.length,
-    ...formattedRows.map((r) => r.amtCol.length)
-  );
+  const amtW = Math.max(totalStr.length, ...formattedRows.map((r) => r.amtCol.length));
+  const divider = '-'.repeat(amtW);
 
-  // Use 2-space column gaps when table fits comfortably on iPhone (<= 34 chars), else 1-space gap
-  const gapLen = chitW + moW + typeW + amtW + 6 <= 34 ? 2 : 1;
-  const gap = ' '.repeat(gapLen);
-  const lineWidth = Math.max(
-    chitW + moW + typeW + amtW + gapLen * 3,
-    totalLabel.length + 2 + totalStr.length
-  );
-  const divider = '-'.repeat(lineWidth);
-
-  const buildRow = (c1: string, c2: string, c3: string, c4: string) => {
-    const left = `${c1.padEnd(chitW)}${gap}${c2.padEnd(moW)}${gap}${c3.padEnd(typeW)}`;
-    const rightGap = Math.max(1, lineWidth - left.length - c4.length);
-    return `${left}${' '.repeat(rightGap)}${c4}`;
-  };
-
-  const totalGap = Math.max(1, lineWidth - totalLabel.length - totalStr.length);
-  const totalRow = `${totalLabel}${' '.repeat(totalGap)}${totalStr}`;
-
-  const tableLines = [
-    buildRow('Chit', 'Mo', 'Type', dueHeader),
+  const blockLines = [
+    formatMonthHeader(latestYM),
+    ``,
+    ...formattedRows.map((r) => `${r.amtCol.padStart(amtW)} - ${r.desc}`),
     divider,
-    ...formattedRows.map((r) => buildRow(r.chitCol, r.moCol, r.typeCol, r.amtCol)),
-    divider,
-    totalRow,
+    totalStr.padStart(amtW),
   ];
 
-  const labeledRows = formattedRows.filter((r) => r.label);
-
-  const lines: string[] = [
-    `Namaste ${params.memberName} garu,`,
-    ``,
-    targetChits.length === 1
-      ? `*Chit Summary*`
-      : `*Chit Summary (${targetChits.length} Chits)*`,
-    ``,
-    '```',
-    ...tableLines,
-    '```',
-  ];
-
-  if (labeledRows.length > 0) {
-    lines.push(``);
-    lines.push(`*Chit Names:*`);
-    labeledRows.forEach((r) => {
-      lines.push(multi ? `${r.idx}) ${r.label}` : `• ${r.label}`);
-    });
-  }
-
-  lines.push(``);
-  if (hasPending) {
-    lines.push(`*Total Due: ${formatINR(grandPending)}*`);
-  } else {
-    lines.push(`_All chits paid up to current month._`);
-  }
-  lines.push(``);
-  lines.push(`Thank you!`);
-
-  return lines.join('\n');
+  return ['```', ...blockLines, '```'].join('\n');
 }
 
