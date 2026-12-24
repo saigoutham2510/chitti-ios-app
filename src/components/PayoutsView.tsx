@@ -228,8 +228,12 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
     let paidOutCount = 0;
     let pendingTotal = 0;
     let pendingCount = 0;
+    let thisMonthPaid = 0;
+    let thisMonthPaidCount = 0;
     let thisMonthNeedToPay = 0;
+    let thisMonthNeedToPayCount = 0;
     let thisMonthTotal = 0;
+    let thisMonthCount = 0;
     let notLiftedCount = 0;
 
     for (const r of records) {
@@ -245,19 +249,32 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
 
       if (r.payoutYM === curYM) {
         thisMonthTotal += r.amount;
-        if (r.status === 'need_to_pay') {
+        thisMonthCount += 1;
+        if (r.status === 'paid_out') {
+          thisMonthPaid += r.amount;
+          thisMonthPaidCount += 1;
+        } else if (r.status === 'need_to_pay') {
           thisMonthNeedToPay += r.amount;
+          thisMonthNeedToPayCount += 1;
         }
       }
     }
+
+    const thisMonthPaidPct =
+      thisMonthTotal > 0 ? Math.min(100, Math.round((thisMonthPaid / thisMonthTotal) * 100)) : 0;
 
     return {
       totalPaidOut,
       paidOutCount,
       pendingTotal,
       pendingCount,
+      thisMonthPaid,
+      thisMonthPaidCount,
       thisMonthNeedToPay,
+      thisMonthNeedToPayCount,
       thisMonthTotal,
+      thisMonthCount,
+      thisMonthPaidPct,
       notLiftedCount,
     };
   }, [records, curYM]);
@@ -517,21 +534,26 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
 
   return (
     <div className="list-stack" style={{ gap: 14 }}>
-      {/* Payouts Overview Hero Card */}
-      <section className="hero-card" style={{ padding: 18 }} aria-label="Payouts overview">
+      {/* Current Month Payouts Hero Card */}
+      <section className="hero-card" style={{ padding: 18 }} aria-label="Current month payouts overview">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
           <div>
-            <p className="hero-eyebrow">Need to Pay (Scheduled / Pending)</p>
+            <p className="hero-eyebrow">{curMonthLabel} Payouts • Need to Pay</p>
             <div className="hero-amount-row">
               <h1
                 className="hero-amount num"
-                style={{ color: summary.pendingTotal > 0 ? '#fde68a' : '#86efac' }}
+                style={{ color: summary.thisMonthNeedToPay > 0 ? '#fca5a5' : '#86efac' }}
               >
-                {summary.pendingTotal > 0 ? formatINR(summary.pendingTotal) : 'All Paid'}
+                {summary.thisMonthNeedToPay > 0
+                  ? formatINR(summary.thisMonthNeedToPay)
+                  : summary.thisMonthTotal > 0
+                  ? 'All Paid'
+                  : '₹0'}
               </h1>
-              {summary.pendingCount > 0 && (
+              {summary.thisMonthNeedToPayCount > 0 && (
                 <span className="hero-of num">
-                  {summary.pendingCount} {summary.pendingCount === 1 ? 'payout' : 'payouts'}
+                  {summary.thisMonthNeedToPayCount}{' '}
+                  {summary.thisMonthNeedToPayCount === 1 ? 'left' : 'left'}
                 </span>
               )}
             </div>
@@ -552,22 +574,59 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
           </button>
         </div>
 
+        {summary.thisMonthTotal > 0 && (
+          <div style={{ marginTop: 12 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: 12,
+                color: 'rgba(255,255,255,0.8)',
+                marginBottom: 5,
+              }}
+              className="num"
+            >
+              <span>
+                Paid: <strong style={{ color: '#86efac' }}>{formatINR(summary.thisMonthPaid)}</strong>
+              </span>
+              <span>
+                of {formatINR(summary.thisMonthTotal)} ({summary.thisMonthPaidPct}%)
+              </span>
+            </div>
+            <div className="progress-track" style={{ margin: 0, height: 8 }}>
+              <div
+                className="progress-fill"
+                style={{
+                  width: `${summary.thisMonthPaidPct}%`,
+                  minWidth: summary.thisMonthPaid > 0 ? 4 : 0,
+                  background: 'linear-gradient(90deg, #34d399 0%, #6ee7b7 100%)',
+                }}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="hero-metrics" style={{ marginTop: 14 }}>
           <div>
-            <p className="hero-metric-label">Total Paid</p>
+            <p className="hero-metric-label">Paid ({curMonthLabel})</p>
             <p className="hero-metric-val num" style={{ color: '#86efac' }}>
-              {formatCompactINR(summary.totalPaidOut)}
+              {formatINR(summary.thisMonthPaid)}
             </p>
           </div>
           <div>
-            <p className="hero-metric-label">{curMonthLabel}</p>
+            <p className="hero-metric-label">Need to Pay</p>
+            <p
+              className="hero-metric-val num"
+              style={{ color: summary.thisMonthNeedToPay > 0 ? '#fca5a5' : '#86efac' }}
+            >
+              {formatINR(summary.thisMonthNeedToPay)}
+            </p>
+          </div>
+          <div>
+            <p className="hero-metric-label">Total ({summary.thisMonthCount})</p>
             <p className="hero-metric-val num" style={{ color: '#f5dfa2' }}>
               {formatCompactINR(summary.thisMonthTotal)}
             </p>
-          </div>
-          <div>
-            <p className="hero-metric-label">Not Lifted</p>
-            <p className="hero-metric-val num">{summary.notLiftedCount}</p>
           </div>
         </div>
       </section>
