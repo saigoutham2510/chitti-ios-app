@@ -6,6 +6,7 @@ import {
   Percent,
   Plus,
   RotateCcw,
+  Save,
   Settings,
   Users,
 } from 'lucide-react';
@@ -839,11 +840,23 @@ export const App: React.FC = () => {
             <p className="top-bar-subtitle">By Person</p>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Save backup file"
+            title="Save backup"
+            onClick={() => {
+              void handleQuickBackup();
+            }}
+          >
+            <Save size={17} />
+          </button>
           <button
             type="button"
             className={`icon-btn ${activeTab === 'settings' && !selectedPerson ? 'primary' : ''}`}
             aria-label="Settings and Backup"
+            title="Settings"
             onClick={() => {
               setSelectedPersonId(null);
               setActiveTab(activeTab === 'settings' ? 'home' : 'settings');
