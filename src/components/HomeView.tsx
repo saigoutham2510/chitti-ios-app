@@ -25,7 +25,7 @@ import type { AppData } from '../types';
 import {
   formatCompactINR,
   formatINR,
-  getChitLifetimeSummary,
+  getChitMonthState,
   getCompletedChitsForDelete,
   getCurrentYearMonth,
   getFinishingSoonChits,
@@ -200,10 +200,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )
       : 0;
 
-  const allTimeCollectedCombined =
-    metrics.allTimeCollected + interest.totalInterestCollected;
-  const allTimePendingCombined =
-    metrics.allTimePendingTillCurrent + interest.totalUnpaidInterest;
+  const currentMonthPendingPeopleCount = useMemo(() => {
+    const ids = new Set<string>();
+    for (const chit of data.chits) {
+      if (chit.status !== 'active') continue;
+      const curDue = getChitMonthState(chit, chit.currentMonth).remaining;
+      if (curDue > 0) ids.add(chit.memberId);
+    }
+    return ids.size;
+  }, [data.chits]);
 
   // Backup safety check (nudge if real data exists and never backed up or > 7 days old)
   const backupAgeDays = data.settings.lastBackupAt
@@ -715,39 +720,39 @@ export const HomeView: React.FC<HomeViewProps> = ({
         );
       })()}
 
-      {/* Cash-Flow Snapshot */}
-      <section className="kpi-grid-2" aria-label="Cash flow overview">
+      {/* Cash-Flow Snapshot (Current Month Only) */}
+      <section className="kpi-grid-2" aria-label="Monthly cash flow overview">
         <button
           type="button"
           className="kpi-tile"
           style={{ textAlign: 'left' }}
           onClick={() => setShowMonthlyReport(true)}
         >
-          <p className="kpi-label">Total Collected</p>
-          <p className="kpi-value num">{formatCompactINR(allTimeCollectedCombined)}</p>
+          <p className="kpi-label">{currentMonthReport.label} Collected</p>
+          <p className="kpi-value num">{formatCompactINR(combinedCollected)}</p>
           <p className="kpi-sub num">
-            Payouts Paid: {formatCompactINR(metrics.allTimeDisbursed)}
+            Payouts Paid: {formatCompactINR(currentMonthReport.payoutsDisbursed)}
           </p>
         </button>
         <div className="kpi-tile">
-          <p className="kpi-label">Total Pending Due</p>
+          <p className="kpi-label">{currentMonthReport.label} Pending</p>
           <p
             className="kpi-value num"
             style={{
               color:
-                allTimePendingCombined > 0
+                combinedPending > 0
                   ? 'var(--status-pending)'
                   : 'var(--status-paid)',
             }}
           >
-            {formatCompactINR(allTimePendingCombined)}
+            {formatCompactINR(combinedPending)}
           </p>
           <p className="kpi-sub num">
-            {interest.totalUnpaidInterest > 0
-              ? `Incl. ${formatCompactINR(interest.totalUnpaidInterest)} interest`
-              : `${metrics.pendingByPerson.length} ${
-                  metrics.pendingByPerson.length === 1 ? 'person' : 'people'
-                } due`}
+            {interest.currentMonthInterestPending > 0
+              ? `Incl. ${formatCompactINR(interest.currentMonthInterestPending)} interest`
+              : `${currentMonthPendingPeopleCount} ${
+                  currentMonthPendingPeopleCount === 1 ? 'person' : 'people'
+                } due this mo`}
           </p>
         </div>
       </section>
@@ -1077,9 +1082,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               Money Interest ({interest.activeLoansCount} active)
             </p>
             <p className="row-meta num">
-              Out {formatCompactINR(interest.totalPrincipalOut)} •{' '}
-              <strong>{formatCompactINR(interest.monthlyInterestIncome)}/mo</strong> • Due{' '}
-              {formatCompactINR(interest.totalUnpaidInterest)}
+              {currentMonthReport.label}:{' '}
+              <strong>{formatCompactINR(interest.currentMonthInterestCollected)}</strong> /{' '}
+              {formatCompactINR(interest.currentMonthInterestExpected)} • Pending{' '}
+              {formatCompactINR(interest.currentMonthInterestPending)}
             </p>
           </div>
         </div>
@@ -1432,7 +1438,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               );
               let due = 0;
               for (const c of personChits) {
-                due += getChitLifetimeSummary(c).overdueTillCurrent;
+                due += getChitMonthState(c, c.currentMonth).remaining;
               }
               return (
                 <button

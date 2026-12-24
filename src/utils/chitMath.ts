@@ -753,21 +753,27 @@ export function getMonthlyCashFlowReport(
       }
     }
 
-    if (chit.liftMonth && chit.payoutDisbursed && chit.payoutDate?.startsWith(yearMonth)) {
-      const payout = getMonthPayout(chit, chit.liftMonth);
-      const pMode = chit.payoutMode ?? 'Bank';
-      payoutsDisbursed += payout;
-      payoutsCount += 1;
-      payoutByMode[pMode] = (payoutByMode[pMode] ?? 0) + payout;
-      transactions.push({
-        id: `payout_${chit.id}`,
-        date: chit.payoutDate,
-        personName,
-        title: `Payout • ${chitName} (M${chit.liftMonth})`,
-        amount: payout,
-        mode: pMode,
-        kind: 'payout_out',
-      });
+    if (chit.liftMonth && chit.payoutDisbursed) {
+      const pYM =
+        chit.payoutDate && /^\d{4}-\d{2}/.test(chit.payoutDate)
+          ? chit.payoutDate.slice(0, 7)
+          : getCalendarYearMonth(chit.startMonth, chit.liftMonth);
+      if (pYM === yearMonth) {
+        const payout = getMonthPayout(chit, chit.liftMonth);
+        const pMode = chit.payoutMode ?? 'Bank';
+        payoutsDisbursed += payout;
+        payoutsCount += 1;
+        payoutByMode[pMode] = (payoutByMode[pMode] ?? 0) + payout;
+        transactions.push({
+          id: `payout_${chit.id}`,
+          date: chit.payoutDate || `${pYM}-15`,
+          personName,
+          title: `Payout • ${chitName} (M${chit.liftMonth})`,
+          amount: payout,
+          mode: pMode,
+          kind: 'payout_out',
+        });
+      }
     }
   }
 
