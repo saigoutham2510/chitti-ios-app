@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jade-pwa-v22';
+const CACHE_NAME = 'jade-pwa-v23';
 const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest?v=3', './icons/icon-180.png?v=2', './icons/icon-192.png?v=2'];
 
 self.addEventListener('install', (event) => {

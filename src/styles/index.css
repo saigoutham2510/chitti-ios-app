@@ -1342,5 +1342,126 @@ button {
   background: var(--bg-subtle);
 }
 
+/* Illustrated Guide Cards in Charts Tab */
+.chart-story-card {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-story-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0e4d3a;
+  overflow: hidden;
+}
+
+.chart-story-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.chart-story-badge {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: rgba(9, 35, 26, 0.78);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(245, 223, 162, 0.32);
+  color: #f5dfa2;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.chart-story-chip {
+  position: absolute;
+  bottom: 9px;
+  right: 9px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(9, 35, 26, 0.84);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.chart-story-body {
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chart-story-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.chart-story-desc {
+  margin: 0;
+  font-size: 12.8px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+.pay-method-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.pay-method-tile {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 10px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.pay-method-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--brand-primary-soft);
+  color: var(--brand-primary-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pay-method-name {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.pay-method-sub {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ink-muted);
+}
+
+
 
 

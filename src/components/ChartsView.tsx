@@ -1,7 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { Calculator, Copy, Info, MessageCircle } from 'lucide-react';
+import {
+  Banknote,
+  Building2,
+  Calculator,
+  CalendarClock,
+  Copy,
+  Info,
+  MessageCircle,
+  Smartphone,
+} from 'lucide-react';
 import { PRESET_PLANS, formatINR, getMonthPayout, simulateLift } from '../utils/chitMath';
 import { composeChitPlanExplanationMessage, openWhatsApp } from '../utils/whatsapp';
+import stepSavingImg from '../assets/charts/step-saving.webp';
+import stepPayoutImg from '../assets/charts/step-payout.webp';
+import stepPostLiftImg from '../assets/charts/step-postlift.webp';
+import paymentMethodsImg from '../assets/charts/payment-methods.webp';
 
 interface ChartsViewProps {
   onShowToast?: (msg: string) => void;
@@ -276,39 +289,84 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
           </div>
         </div>
 
-        <div className="list-stack" style={{ gap: 9, fontSize: 13.2, color: 'var(--ink-secondary)' }}>
-          <div>
-            <strong style={{ color: 'var(--ink-primary)' }}>1. Simple Monthly Saving</strong>
-            <p style={{ margin: '2px 0 0' }}>
-              {plan.durationMonths} members join together for {plan.durationMonths} months. Every member pays{' '}
-              <strong className="num">{formatINR(plan.baseInstallment)}</strong> each month on time.
-            </p>
+        {/* Illustrated 3-Step Visual Guide */}
+        <div className="list-stack" style={{ gap: 10 }}>
+          {/* Step 1: Monthly Saving */}
+          <div className="chart-story-card">
+            <div className="chart-story-media">
+              <img
+                src={stepSavingImg}
+                alt="Members contributing monthly savings together"
+                loading="lazy"
+              />
+              <span className="chart-story-badge">Step 1</span>
+              <span className="chart-story-chip num">
+                {formatINR(plan.baseInstallment)} / mo
+              </span>
+            </div>
+            <div className="chart-story-body">
+              <h3 className="chart-story-title">Simple Monthly Saving</h3>
+              <p className="chart-story-desc">
+                {plan.durationMonths} members join together for {plan.durationMonths} months. Everyone pays{' '}
+                <strong className="num">{formatINR(plan.baseInstallment)}</strong> every month between the <strong>1st–10th</strong>.
+              </p>
+            </div>
           </div>
 
-          <div>
-            <strong style={{ color: 'var(--ink-primary)' }}>2. Fixed Monthly Payout (No Bidding)</strong>
-            <p style={{ margin: '2px 0 0' }}>
-              Every month, one member lifts the chit at the exact amount shown in the table below. No auction or confusion—the payout increases by{' '}
-              <strong className="num">+{formatINR(plan.monthlyIncrement)}</strong> every single month.
-            </p>
+          {/* Step 2: Growing Fixed Payout */}
+          <div className="chart-story-card">
+            <div className="chart-story-media">
+              <img
+                src={stepPayoutImg}
+                alt="Monthly payout growing steadily with no bidding"
+                loading="lazy"
+              />
+              <span className="chart-story-badge">Step 2</span>
+              <span className="chart-story-chip num">
+                +{formatINR(plan.monthlyIncrement)} / month
+              </span>
+            </div>
+            <div className="chart-story-body">
+              <h3 className="chart-story-title">Fixed Monthly Payout (No Bidding)</h3>
+              <p className="chart-story-desc">
+                One member lifts the chit each month at the exact fixed chart amount — growing from{' '}
+                <strong className="num">{formatINR(getMonthPayout(plan, 1))}</strong> in Month 1 up to{' '}
+                <strong className="num">{formatINR(lastMonthPayout)}</strong> in Month {plan.durationMonths}.
+              </p>
+            </div>
           </div>
 
-          <div>
-            <strong style={{ color: 'var(--ink-primary)' }}>3. Simple Rule After You Lift</strong>
-            {plan.postLiftExtra === 0 ? (
-              <p style={{ margin: '2px 0 0' }}>
-                • <strong>Fixed monthly payment:</strong> You pay the exact same{' '}
-                <strong className="num">{formatINR(plan.baseInstallment)}/mo</strong> for all{' '}
-                {plan.durationMonths} months — <strong>even after lifting</strong> (no extra increase).
-              </p>
-            ) : (
-              <p style={{ margin: '2px 0 0' }}>
-                • Before lifting: pay <strong className="num">{formatINR(plan.baseInstallment)}/mo</strong>.<br />
-                • In your lift month: pay regular <strong className="num">{formatINR(plan.baseInstallment)}</strong>.<br />
-                • From the <strong>next month onwards</strong>: pay{' '}
-                <strong className="num">{formatINR(postLiftMonthly)}/mo</strong> (+{formatINR(plan.postLiftExtra)} extra) until Month {plan.durationMonths}.
-              </p>
-            )}
+          {/* Step 3: Pre vs Post Lift Rule */}
+          <div className="chart-story-card">
+            <div className="chart-story-media">
+              <img
+                src={stepPostLiftImg}
+                alt="Pre-lift and post-lift monthly payment rule"
+                loading="lazy"
+              />
+              <span className="chart-story-badge">Step 3</span>
+              <span className="chart-story-chip num">
+                {plan.postLiftExtra === 0
+                  ? `Fixed ${formatINR(plan.baseInstallment)}/mo`
+                  : `Pre ${formatINR(plan.baseInstallment)} → Post ${formatINR(postLiftMonthly)}`}
+              </span>
+            </div>
+            <div className="chart-story-body">
+              <h3 className="chart-story-title">Simple Rule After You Lift</h3>
+              {plan.postLiftExtra === 0 ? (
+                <p className="chart-story-desc">
+                  <strong>Fixed monthly payment:</strong> You pay the exact same{' '}
+                  <strong className="num">{formatINR(plan.baseInstallment)}/mo</strong> for all{' '}
+                  {plan.durationMonths} months — <strong>even after lifting</strong> (no extra increase).
+                </p>
+              ) : (
+                <p className="chart-story-desc">
+                  Pay <strong className="num">{formatINR(plan.baseInstallment)}/mo</strong> before lifting (including your lift month). From the{' '}
+                  <strong>next month onward</strong>, pay{' '}
+                  <strong className="num">{formatINR(postLiftMonthly)}/mo</strong> (+{formatINR(plan.postLiftExtra)} extra) until Month {plan.durationMonths}.
+                </p>
+              )}
+            </div>
           </div>
 
           <div
@@ -341,6 +399,74 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
               )}
             </p>
           </div>
+        </div>
+      </section>
+
+      {/* Illustrated Payment Methods & Due Window Card */}
+      <section className="card list-stack" style={{ gap: 11 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <h2 className="section-title" style={{ fontSize: 15.5, margin: 0 }}>
+            Payment Methods
+          </h2>
+          <span className="badge badge-brand" style={{ fontSize: 11 }}>
+            UPI • Bank • Cash
+          </span>
+        </div>
+
+        <div className="chart-story-card" style={{ border: 'none', background: 'transparent' }}>
+          <div className="chart-story-media" style={{ borderRadius: 12 }}>
+            <img
+              src={paymentMethodsImg}
+              alt="UPI, Bank Transfer, and Cash payment methods"
+              loading="lazy"
+            />
+            <span className="chart-story-badge">3 Easy Ways</span>
+            <span className="chart-story-chip">Instant Receipt</span>
+          </div>
+        </div>
+
+        <div className="pay-method-grid">
+          <div className="pay-method-tile">
+            <span className="pay-method-icon">
+              <Smartphone size={16} />
+            </span>
+            <p className="pay-method-name">UPI</p>
+            <p className="pay-method-sub">GPay, PhonePe, Paytm for quick monthly pay</p>
+          </div>
+          <div className="pay-method-tile">
+            <span className="pay-method-icon">
+              <Building2 size={16} />
+            </span>
+            <p className="pay-method-name">Bank</p>
+            <p className="pay-method-sub">IMPS / NEFT / RTGS for large payouts</p>
+          </div>
+          <div className="pay-method-tile">
+            <span className="pay-method-icon">
+              <Banknote size={16} />
+            </span>
+            <p className="pay-method-name">Cash</p>
+            <p className="pay-method-sub">Direct handover logged right away</p>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '9px 11px',
+            borderRadius: 11,
+            background: 'var(--brand-gold-soft)',
+            border: '1px solid rgba(184, 134, 45, 0.24)',
+            color: 'var(--brand-gold-ink)',
+            fontSize: 12.2,
+          }}
+        >
+          <CalendarClock size={16} style={{ flexShrink: 0 }} />
+          <span>
+            <strong>Due Window:</strong> Pay monthly installments between the{' '}
+            <strong>1st and 10th</strong> of every month. Payments after the 10th are marked late.
+          </span>
         </div>
       </section>
 
