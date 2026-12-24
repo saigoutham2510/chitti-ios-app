@@ -191,11 +191,25 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteChit = (chitId: string) => {
+    const deletedIndex = data.chits.findIndex((c) => c.id === chitId);
+    const deletedChit = deletedIndex >= 0 ? data.chits[deletedIndex] : null;
     updateData((prev) => ({
       ...prev,
       chits: prev.chits.filter((c) => c.id !== chitId),
     }));
-    showToast('Chit deleted');
+    showToast('Chit deleted', {
+      undoAction: deletedChit
+        ? () => {
+            updateData((prev) => {
+              if (prev.chits.some((c) => c.id === deletedChit.id)) return prev;
+              const next = [...prev.chits];
+              next.splice(Math.min(deletedIndex, next.length), 0, deletedChit);
+              return { ...prev, chits: next };
+            });
+            showToast('Chit restored');
+          }
+        : undefined,
+    });
   };
 
   const handleAddMember = (member: Member) => {
@@ -813,6 +827,7 @@ export const App: React.FC = () => {
             onQuickPayFull={handleQuickPayFull}
             onQuickPayAllForPerson={handleQuickPayAllForPerson}
             onMarkChitSettled={handleMarkChitSettled}
+            onDeleteChit={handleDeleteChit}
             onSyncAllMonths={handleSyncAllMonths}
             onQuickBackup={handleQuickBackup}
             onClearSampleData={handleClearSampleData}

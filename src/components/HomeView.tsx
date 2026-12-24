@@ -16,6 +16,7 @@ import {
   Search,
   ShieldAlert,
   Sparkles,
+  Trash2,
   Users,
 } from 'lucide-react';
 import type { AppData } from '../types';
@@ -23,6 +24,7 @@ import {
   formatCompactINR,
   formatINR,
   getChitLifetimeSummary,
+  getCompletedChitsForDelete,
   getCurrentYearMonth,
   getFinishingSoonChits,
   getMonthlyCashFlowReport,
@@ -45,6 +47,7 @@ interface HomeViewProps {
   onQuickPayFull: (chitId: string, month: number) => void;
   onQuickPayAllForPerson: (memberId: string) => void;
   onMarkChitSettled: (chitId: string) => void;
+  onDeleteChit: (chitId: string) => void;
   onSyncAllMonths: () => void;
   onQuickBackup: () => void;
   onClearSampleData: () => void;
@@ -61,6 +64,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onQuickPayFull,
   onQuickPayAllForPerson,
   onMarkChitSettled,
+  onDeleteChit,
   onSyncAllMonths,
   onQuickBackup,
   onClearSampleData,
@@ -69,6 +73,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showAllPending, setShowAllPending] = useState(false);
   const [pendingSearch, setPendingSearch] = useState('');
   const [showAllFinishing, setShowAllFinishing] = useState(false);
+  const [showCompletedDeleteList, setShowCompletedDeleteList] = useState(false);
   const [showReminderQueue, setShowReminderQueue] = useState(false);
   const [showMonthlyReport, setShowMonthlyReport] = useState(false);
 
@@ -76,6 +81,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const interest = useMemo(() => getInterestPortfolio(data.loans), [data.loans]);
   const payouts = useMemo(() => getUpcomingPayouts(data), [data]);
   const finishingChits = useMemo(() => getFinishingSoonChits(data), [data]);
+  const completedForDelete = useMemo(() => getCompletedChitsForDelete(data), [data]);
   const outOfSyncCount = useMemo(() => getOutOfSyncChitsCount(data.chits), [data.chits]);
   const currentMonthReport = useMemo(
     () => getMonthlyCashFlowReport(data, getCurrentYearMonth()),
@@ -197,6 +203,170 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </button>
         </div>
       )}
+
+      {/* Period Completed — Good for Delete Banner */}
+      {completedForDelete.length > 0 && (() => {
+        const goodCount = completedForDelete.filter((x) => x.readiness.isGoodForDelete).length;
+        const reviewCount = completedForDelete.length - goodCount;
+        const allReady = reviewCount === 0;
+        return (
+          <div
+            className="card list-stack"
+            style={{
+              background: allReady ? 'var(--status-paid-bg)' : 'var(--status-partial-bg)',
+              borderColor: allReady
+                ? 'rgba(21, 115, 71, 0.28)'
+                : 'rgba(180, 83, 9, 0.28)',
+              padding: '11px 13px',
+              gap: 10,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
+                {allReady ? (
+                  <CheckCircle2
+                    size={17}
+                    color="var(--status-paid)"
+                    style={{ flexShrink: 0, marginTop: 1 }}
+                  />
+                ) : (
+                  <AlertCircle
+                    size={17}
+                    color="var(--status-partial)"
+                    style={{ flexShrink: 0, marginTop: 1 }}
+                  />
+                )}
+                <div style={{ minWidth: 0 }}>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: allReady ? 'var(--status-paid)' : 'var(--status-partial)',
+                    }}
+                  >
+                    {completedForDelete.length} Completed Chit
+                    {completedForDelete.length > 1 ? 's' : ''} — Good for Delete
+                  </p>
+                  <p
+                    style={{
+                      margin: '2px 0 0',
+                      fontSize: 11.8,
+                      color: allReady ? '#145a38' : '#7c3a0a',
+                    }}
+                  >
+                    {allReady
+                      ? 'Period finished & paid up — check and delete.'
+                      : `${goodCount > 0 ? `${goodCount} ready • ` : ''}${reviewCount} need quick check before delete.`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ background: '#fff', flexShrink: 0 }}
+                onClick={() => setShowCompletedDeleteList((v) => !v)}
+              >
+                {showCompletedDeleteList ? 'Hide' : 'Review'}
+              </button>
+            </div>
+
+            {showCompletedDeleteList && (
+              <div
+                style={{
+                  background: '#fff',
+                  borderRadius: 12,
+                  border: '1px solid var(--border-subtle)',
+                  overflow: 'hidden',
+                }}
+              >
+                {completedForDelete.map((item) => {
+                  const r = item.readiness;
+                  return (
+                    <div
+                      key={item.chitId}
+                      className="list-row"
+                      style={{ padding: '10px 12px' }}
+                    >
+                      <button
+                        type="button"
+                        className="row-main"
+                        style={{ textAlign: 'left' }}
+                        onClick={() => onOpenPerson(item.memberId)}
+                      >
+                        <p className="row-title" style={{ fontSize: 13.5 }}>
+                          {item.memberName}
+                          <span
+                            className={`badge ${
+                              r.isGoodForDelete ? 'badge-paid' : 'badge-partial'
+                            }`}
+                          >
+                            {r.isGoodForDelete ? 'Good for Delete' : 'Check First'}
+                          </span>
+                        </p>
+                        <p className="row-meta num">
+                          {item.chitName} • Ended {r.endLabel} •{' '}
+                          {r.isGoodForDelete
+                            ? `All ${r.durationMonths}/${r.durationMonths} paid`
+                            : r.remainingDue > 0
+                            ? `${formatINR(r.remainingDue)} unpaid`
+                            : 'Payout not marked Paid Out'}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{
+                          background: r.isGoodForDelete
+                            ? 'var(--status-pending)'
+                            : '#fff',
+                          color: r.isGoodForDelete ? '#fff' : 'var(--status-pending)',
+                          border: r.isGoodForDelete
+                            ? 'none'
+                            : '1px solid rgba(185, 28, 28, 0.35)',
+                          flexShrink: 0,
+                          padding: '0 9px',
+                        }}
+                        aria-label={`Delete ${item.chitName} for ${item.memberName}`}
+                        onClick={() => {
+                          const warnings: string[] = [];
+                          if (r.remainingDue > 0) {
+                            warnings.push(`${formatINR(r.remainingDue)} still unpaid`);
+                          }
+                          if (!r.payoutDone) {
+                            warnings.push('payout not marked Paid Out yet');
+                          }
+                          const warnText =
+                            warnings.length > 0
+                              ? `\n\nNote: ${warnings.join(' and ')}.`
+                              : '';
+                          if (
+                            window.confirm(
+                              `Delete ${item.chitName} for ${item.memberName}?${warnText}`
+                            )
+                          ) {
+                            onDeleteChit(item.chitId);
+                          }
+                        }}
+                      >
+                        <Trash2 size={13} />
+                        Delete
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Hero Collection Card */}
       <section className="hero-card" aria-label="Monthly collection summary">

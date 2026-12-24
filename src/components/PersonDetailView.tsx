@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   Award,
   Calculator,
@@ -23,6 +24,7 @@ import {
   formatINR,
   getCalendarMonthLabel,
   getCalendarYearMonth,
+  getChitDeleteReadiness,
   getChitDisplayName,
   getChitLifetimeSummary,
   getChitMonthState,
@@ -526,11 +528,31 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
             const cur = getChitMonthState(chit, chit.currentMonth);
             const curLabel = getCalendarMonthLabel(chit.startMonth, chit.currentMonth);
             const isExpanded = Boolean(expandedChits[chit.id]);
+            const readiness = getChitDeleteReadiness(chit);
 
             const stepMonth = (delta: number) => {
               const next = Math.max(1, Math.min(chit.durationMonths, chit.currentMonth + delta));
               if (next !== chit.currentMonth) {
                 onUpdateChit({ ...chit, currentMonth: next });
+              }
+            };
+
+            const handleConfirmDeleteThisChit = () => {
+              const warnings: string[] = [];
+              if (readiness.remainingDue > 0) {
+                warnings.push(`${formatINR(readiness.remainingDue)} still marked unpaid`);
+              }
+              if (!readiness.payoutDone && chit.status !== 'completed') {
+                warnings.push('payout not marked Paid Out yet');
+              }
+              const warnText =
+                warnings.length > 0 ? `\n\nNote: ${warnings.join(' and ')}.` : '';
+              if (
+                window.confirm(
+                  `Delete ${getChitDisplayName(chit)} for ${member.name}?${warnText}`
+                )
+              ) {
+                onDeleteChit(chit.id);
               }
             };
 
@@ -606,6 +628,102 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     </div>
                   </div>
                 </div>
+
+                {/* Period Completed — Good for Delete Banner */}
+                {readiness.isPeriodCompleted && (
+                  <div
+                    style={{
+                      background: readiness.isGoodForDelete
+                        ? 'var(--status-paid-bg)'
+                        : 'var(--status-partial-bg)',
+                      border: `1px solid ${
+                        readiness.isGoodForDelete
+                          ? 'rgba(21, 115, 71, 0.28)'
+                          : 'rgba(180, 83, 9, 0.28)'
+                      }`,
+                      borderRadius: 12,
+                      padding: '10px 12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
+                      {readiness.isGoodForDelete ? (
+                        <CheckCircle2
+                          size={17}
+                          color="var(--status-paid)"
+                          style={{ flexShrink: 0, marginTop: 1 }}
+                        />
+                      ) : (
+                        <AlertCircle
+                          size={17}
+                          color="var(--status-partial)"
+                          style={{ flexShrink: 0, marginTop: 1 }}
+                        />
+                      )}
+                      <div style={{ minWidth: 0 }}>
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: 13,
+                            fontWeight: 700,
+                            color: readiness.isGoodForDelete
+                              ? 'var(--status-paid)'
+                              : 'var(--status-partial)',
+                          }}
+                        >
+                          {readiness.isGoodForDelete
+                            ? 'Period Completed — Good for Delete'
+                            : 'Period Completed — Check Before Delete'}
+                        </p>
+                        <p
+                          className="num"
+                          style={{
+                            margin: '2px 0 0',
+                            fontSize: 11.8,
+                            color: readiness.isGoodForDelete ? '#145a38' : '#7c3a0a',
+                          }}
+                        >
+                          {readiness.isGoodForDelete
+                            ? `All ${readiness.durationMonths}/${readiness.durationMonths} months paid • ${
+                                readiness.payoutDone ? 'Paid out' : 'Settled'
+                              } • ${formatINR(readiness.totalPaid)} collected`
+                            : [
+                                readiness.remainingDue > 0
+                                  ? `${formatINR(readiness.remainingDue)} unpaid`
+                                  : `All ${readiness.monthsPaidCount}/${readiness.durationMonths} paid`,
+                                readiness.payoutDone
+                                  ? 'Paid out'
+                                  : 'Payout not marked Paid Out yet',
+                              ].join(' • ')}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{
+                        background: readiness.isGoodForDelete
+                          ? 'var(--status-pending)'
+                          : '#fff',
+                        color: readiness.isGoodForDelete
+                          ? '#fff'
+                          : 'var(--status-pending)',
+                        border: readiness.isGoodForDelete
+                          ? 'none'
+                          : '1px solid rgba(185, 28, 28, 0.35)',
+                        flexShrink: 0,
+                        padding: '0 10px',
+                      }}
+                      onClick={handleConfirmDeleteThisChit}
+                    >
+                      <Trash2 size={13} />
+                      Delete
+                    </button>
+                  </div>
+                )}
 
                 {/* Active Month Stepper & Current Month Payment */}
                 <div

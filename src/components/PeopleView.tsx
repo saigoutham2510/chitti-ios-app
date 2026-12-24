@@ -18,6 +18,7 @@ import {
   formatINR,
   generateId,
   getCalendarMonthLabel,
+  getChitDeleteReadiness,
   getChitDisplayName,
   getChitLifetimeSummary,
   getChitMonthState,
@@ -80,12 +81,17 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
       const activeChits = chits.filter((c) => c.status === 'active');
       let totalDue = 0;
       let totalPaid = 0;
+      let goodForDeleteCount = 0;
+      let periodCompletedCount = 0;
       const ledgerNums: string[] = [];
       for (const c of chits) {
         if (c.ledgerNo) ledgerNums.push(c.ledgerNo.toLowerCase());
         const life = getChitLifetimeSummary(c);
         totalDue += life.overdueTillCurrent;
         totalPaid += life.totalPaid;
+        const r = getChitDeleteReadiness(c);
+        if (r.isPeriodCompleted) periodCompletedCount += 1;
+        if (r.isGoodForDelete) goodForDeleteCount += 1;
       }
 
       const activeLoans = data.loans.filter((l) => l.memberId === m.id && l.status === 'active');
@@ -101,6 +107,8 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         ledgerNums,
         totalDue,
         totalPaid,
+        goodForDeleteCount,
+        periodCompletedCount,
         activeLoansCount: activeLoans.length,
         loanInterestDue,
       };
@@ -416,6 +424,17 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                     onClick={() => onOpenPerson(row.member.id)}
                   >
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {row.periodCompletedCount > 0 && (
+                        <span
+                          className={`badge ${
+                            row.goodForDeleteCount > 0 ? 'badge-paid' : 'badge-partial'
+                          }`}
+                        >
+                          {row.goodForDeleteCount > 0
+                            ? `Good for Delete${row.goodForDeleteCount > 1 ? ` (${row.goodForDeleteCount})` : ''}`
+                            : `Period Done • Check`}
+                        </span>
+                      )}
                       {row.activeChits.length === 0 ? (
                         <span className="helper-text">
                           {row.chits.length > 0 ? 'All chits settled' : 'No active chits — tap to add'}

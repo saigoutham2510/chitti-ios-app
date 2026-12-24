@@ -492,6 +492,90 @@ export function getFinishingSoonChits(data: AppData): FinishingChitItem[] {
   return items;
 }
 
+export interface ChitDeleteReadiness {
+  isPeriodCompleted: boolean;
+  isGoodForDelete: boolean;
+  allMonthsPaid: boolean;
+  payoutDone: boolean;
+  isPastEndMonth: boolean;
+  remainingDue: number;
+  monthsPaidCount: number;
+  durationMonths: number;
+  endLabel: string;
+  totalPaid: number;
+}
+
+/**
+ * Checks whether a chit's full period is completed and safe to delete.
+ * Period is considered completed when:
+ * - all durationMonths are paid in full (no remaining dues), OR
+ * - chit is marked settled ('completed'), OR
+ * - today's calendar month is strictly past the chit's final end month.
+ * It is marked "Good for Delete" when period is completed, ₹0 due remains,
+ * and payout is disbursed (or chit was manually marked settled).
+ */
+export function getChitDeleteReadiness(chit: PersonChit): ChitDeleteReadiness {
+  const life = getChitLifetimeSummary(chit);
+  const endYM = getCalendarYearMonth(chit.startMonth, chit.durationMonths);
+  const endLabel = getEndMonthLabel(chit.startMonth, chit.durationMonths);
+  const isPastEndMonth = getCurrentYearMonth() > endYM;
+  const allMonthsPaid =
+    life.monthsPaidCount >= chit.durationMonths && life.overdueTillCurrent <= 0;
+  const payoutDone = Boolean(chit.payoutDisbursed);
+  const isPeriodCompleted =
+    chit.status === 'completed' || allMonthsPaid || isPastEndMonth;
+  const isGoodForDelete =
+    isPeriodCompleted &&
+    life.overdueTillCurrent <= 0 &&
+    (payoutDone || chit.status === 'completed');
+
+  return {
+    isPeriodCompleted,
+    isGoodForDelete,
+    allMonthsPaid,
+    payoutDone,
+    isPastEndMonth,
+    remainingDue: life.overdueTillCurrent,
+    monthsPaidCount: life.monthsPaidCount,
+    durationMonths: chit.durationMonths,
+    endLabel,
+    totalPaid: life.totalPaid,
+  };
+}
+
+export interface CompletedChitDeleteItem {
+  chitId: string;
+  memberId: string;
+  memberName: string;
+  chitName: string;
+  readiness: ChitDeleteReadiness;
+}
+
+export function getCompletedChitsForDelete(data: AppData): CompletedChitDeleteItem[] {
+  const memberMap = new Map(data.members.map((m) => [m.id, m]));
+  const items: CompletedChitDeleteItem[] = [];
+
+  for (const chit of data.chits) {
+    const readiness = getChitDeleteReadiness(chit);
+    if (!readiness.isPeriodCompleted) continue;
+    items.push({
+      chitId: chit.id,
+      memberId: chit.memberId,
+      memberName: memberMap.get(chit.memberId)?.name ?? 'Unknown',
+      chitName: getChitDisplayName(chit),
+      readiness,
+    });
+  }
+
+  items.sort((a, b) => {
+    if (a.readiness.isGoodForDelete !== b.readiness.isGoodForDelete) {
+      return a.readiness.isGoodForDelete ? -1 : 1;
+    }
+    return a.memberName.localeCompare(b.memberName);
+  });
+  return items;
+}
+
 export interface MonthlyModeBreakdown {
   UPI: number;
   Cash: number;
