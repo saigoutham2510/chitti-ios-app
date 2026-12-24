@@ -214,13 +214,19 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   const handleSaveEditChit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingChit) return;
-    const dur = Math.max(2, Math.min(60, Math.round(Number(ecDuration) || editingChit.durationMonths)));
-    const cur = Math.max(1, Math.min(dur, Number(ecCurrentMonth) || editingChit.currentMonth));
-    const safeVal = Math.max(1, Math.round(Number(ecValue) || editingChit.chitValue));
-    const safeBase = Math.max(0, Math.round(Number(ecBase) || 0));
-    const safeExtra = Math.max(0, Math.round(Number(ecExtra) || 0));
-    const safeM1 = Math.max(0, Math.round(Number(ecM1Payout) || 0));
-    const safeInc = Math.max(0, Math.round(Number(ecIncrement) || 0));
+    const parseIntClean = (raw: string, fallback: number) => {
+      const cleaned = raw.replace(/,/g, '').trim();
+      if (!cleaned) return fallback;
+      const n = Number(cleaned);
+      return Number.isFinite(n) ? Math.round(n) : fallback;
+    };
+    const dur = Math.max(2, Math.min(60, parseIntClean(ecDuration, editingChit.durationMonths)));
+    const cur = Math.max(1, Math.min(dur, parseIntClean(ecCurrentMonth, editingChit.currentMonth)));
+    const safeVal = Math.max(1, parseIntClean(ecValue, editingChit.chitValue));
+    const safeBase = Math.max(0, parseIntClean(ecBase, 0));
+    const safeExtra = Math.max(0, parseIntClean(ecExtra, 0));
+    const safeM1 = Math.max(0, parseIntClean(ecM1Payout, 0));
+    const safeInc = Math.max(0, parseIntClean(ecIncrement, 0));
     const safeStart = ecStartMonth || editingChit.startMonth;
     const safeLabel = ecLabel.trim() || undefined;
     const safeNotes = ecNotes.trim() || undefined;
@@ -1611,157 +1617,256 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 placeholder="e.g., 2nd Chit"
               />
             </div>
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label">Chit Value (₹)</label>
-                <input
-                  type="number"
-                  className="field-input num"
-                  value={ecValue}
-                  onChange={(e) => setEcValue(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label">Total Months</label>
-                <input
-                  type="number"
-                  min={2}
-                  max={60}
-                  className="field-input num"
-                  value={ecDuration}
-                  onChange={(e) => setEcDuration(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', gap: 6 }}>
-                {['20', '25'].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={`btn btn-sm ${ecDuration === m ? 'btn-primary' : 'btn-secondary'}`}
-                    style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
-                    onClick={() => {
-                      setEcDuration(m);
-                      if (m === '25') {
-                        setEcExtra('0');
-                        setEcBase('15750');
-                      }
-                    }}
-                  >
-                    {m} Mos{m === '25' ? ' (Fixed)' : ''}
-                  </button>
-                ))}
-              </div>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.2, fontWeight: 600, color: 'var(--brand-primary-text)', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={Number(ecExtra) === 0}
-                  onChange={(e) => {
-                    if (e.target.checked) {
-                      setEcExtra('0');
-                    } else {
-                      const val = Number(ecValue) || editingChit.chitValue;
-                      setEcExtra(String(Math.round(val * 0.01)));
-                    }
-                  }}
-                  style={{ width: 16, height: 16, accentColor: 'var(--brand-primary)' }}
-                />
-                Fixed after lift
-              </label>
-            </div>
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label">
-                  {Number(ecExtra) === 0 ? 'Fixed Monthly (₹)' : 'Base Monthly (₹)'}
-                </label>
-                <input
-                  type="number"
-                  className="field-input num"
-                  value={ecBase}
-                  onChange={(e) => setEcBase(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label">Extra After Lift (₹)</label>
-                <input
-                  type="number"
-                  min={0}
-                  className="field-input num"
-                  value={ecExtra}
-                  onChange={(e) => setEcExtra(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label">Start Month</label>
-                <input
-                  type="month"
-                  className="field-input"
-                  value={ecStartMonth}
-                  onChange={(e) => {
-                    const nextStart = e.target.value;
-                    setEcStartMonth(nextStart);
-                    if (/^\d{4}-\d{2}$/.test(nextStart)) {
-                      const safeDur = Math.max(2, Math.min(60, Number(ecDuration) || 20));
-                      setEcCurrentMonth(String(getRealtimeCurrentMonth(nextStart, safeDur)));
-                    }
-                  }}
-                  required
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label">
-                  Current Month
-                  {/^\d{4}-\d{2}$/.test(ecStartMonth)
-                    ? ` • ${getCalendarMonthLabel(
-                        ecStartMonth,
-                        Math.max(
-                          1,
-                          Math.min(
-                            Math.max(2, Math.min(60, Number(ecDuration) || 20)),
-                            Number(ecCurrentMonth) || 1
-                          )
-                        )
-                      )}`
-                    : ` (1–${Math.max(2, Math.min(60, Number(ecDuration) || 20))})`}
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={Math.max(2, Math.min(60, Number(ecDuration) || 20))}
-                  className="field-input num"
-                  value={ecCurrentMonth}
-                  onChange={(e) => setEcCurrentMonth(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label">Month 1 Payout (₹)</label>
-                <input
-                  type="number"
-                  className="field-input num"
-                  value={ecM1Payout}
-                  onChange={(e) => setEcM1Payout(e.target.value)}
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label">Step / Month (₹)</label>
-                <input
-                  type="number"
-                  className="field-input num"
-                  value={ecIncrement}
-                  onChange={(e) => setEcIncrement(e.target.value)}
-                />
-              </div>
-            </div>
+            {(() => {
+              const parseIntClean = (s: string) => {
+                const n = Number(s.replace(/,/g, '').trim());
+                return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+              };
+              const curValNum = parseIntClean(ecValue);
+              const curDurNum = Math.max(2, Math.min(60, parseIntClean(ecDuration) || 20));
+              const isFixedNow = parseIntClean(ecExtra) === 0;
+              const lakhOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+              const matchedLakh = lakhOptions.find((l) => l * 100000 === curValNum);
+
+              const applyValueAndRecalc = (val: number, dur = curDurNum, fixed = isFixedNow) => {
+                setEcValue(val > 0 ? String(val) : '');
+                if (val > 0) {
+                  const nextBase =
+                    fixed && dur === 25
+                      ? val === 300000
+                        ? 15750
+                        : Math.round(val * 0.0525)
+                      : Math.round(val / dur);
+                  const nextExtra = fixed ? 0 : Math.round(val * 0.01);
+                  setEcBase(String(nextBase));
+                  setEcExtra(String(nextExtra));
+                  setEcM1Payout(String(Math.round(val * 0.95)));
+                  setEcIncrement(String(Math.round(val * 0.01)));
+                }
+              };
+
+              return (
+                <>
+                  {/* Quick 1L - 10L Dropdown + "+ ₹50k" button */}
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="ec-lakh-select">
+                      Quick Chit Value (1–10 Lakhs)
+                    </label>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <select
+                        id="ec-lakh-select"
+                        className="field-select num"
+                        style={{ flex: 1 }}
+                        value={matchedLakh ? String(matchedLakh * 100000) : 'custom'}
+                        onChange={(e) => {
+                          if (e.target.value === 'custom') return;
+                          applyValueAndRecalc(Number(e.target.value));
+                        }}
+                      >
+                        {lakhOptions.map((l) => (
+                          <option key={l} value={String(l * 100000)}>
+                            ₹{l} Lakh{l > 1 ? 's' : ''} ({formatINR(l * 100000)})
+                          </option>
+                        ))}
+                        <option value="custom">
+                          {matchedLakh ? 'Custom Value' : `Custom (${formatINR(curValNum)})`}
+                        </option>
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ minHeight: 42, padding: '0 12px', whiteSpace: 'nowrap', fontWeight: 700 }}
+                        onClick={() => applyValueAndRecalc(curValNum + 50000)}
+                      >
+                        + ₹50k
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="field-row-2">
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="ec-val">Chit Value (₹)</label>
+                      <input
+                        id="ec-val"
+                        type="text"
+                        inputMode="numeric"
+                        className="field-input num"
+                        value={ecValue}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9,]/g, '');
+                          setEcValue(raw);
+                          const val = parseIntClean(raw);
+                          if (val >= 1000) {
+                            const nextBase =
+                              isFixedNow && curDurNum === 25
+                                ? val === 300000
+                                  ? 15750
+                                  : Math.round(val * 0.0525)
+                                : Math.round(val / curDurNum);
+                            setEcBase(String(nextBase));
+                            setEcExtra(String(isFixedNow ? 0 : Math.round(val * 0.01)));
+                            setEcM1Payout(String(Math.round(val * 0.95)));
+                            setEcIncrement(String(Math.round(val * 0.01)));
+                          }
+                        }}
+                        placeholder="e.g. 800000"
+                        required
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="ec-dur">Total Months</label>
+                      <input
+                        id="ec-dur"
+                        type="text"
+                        inputMode="numeric"
+                        className="field-input num"
+                        value={ecDuration}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9]/g, '');
+                          setEcDuration(raw);
+                          const d = Number(raw);
+                          if (d >= 2 && d <= 60 && curValNum > 0) {
+                            const nextFixed = d === 25 ? true : isFixedNow;
+                            applyValueAndRecalc(curValNum, d, nextFixed);
+                          }
+                        }}
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {['20', '25'].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          className={`btn btn-sm ${ecDuration === m ? 'btn-primary' : 'btn-secondary'}`}
+                          style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
+                          onClick={() => {
+                            setEcDuration(m);
+                            const nextDur = Number(m);
+                            if (nextDur === 25) {
+                              setEcExtra('0');
+                              setEcBase(
+                                curValNum === 300000 || curValNum === 0
+                                  ? '15750'
+                                  : String(Math.round(curValNum * 0.0525))
+                              );
+                            } else if (curValNum > 0) {
+                              setEcBase(String(Math.round(curValNum / 20)));
+                              setEcExtra(String(Math.round(curValNum * 0.01)));
+                            }
+                          }}
+                        >
+                          {m} Mos{m === '25' ? ' (Fixed)' : ''}
+                        </button>
+                      ))}
+                    </div>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.2, fontWeight: 600, color: 'var(--brand-primary-text)', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={isFixedNow}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setEcExtra('0');
+                          } else {
+                            const val = curValNum || editingChit.chitValue;
+                            setEcExtra(String(Math.round(val * 0.01)));
+                          }
+                        }}
+                        style={{ width: 16, height: 16, accentColor: 'var(--brand-primary)' }}
+                      />
+                      Fixed after lift
+                    </label>
+                  </div>
+                  <div className="field-row-2">
+                    <div className="field-group">
+                      <label className="field-label">
+                        {isFixedNow ? 'Fixed Monthly (₹)' : 'Base Monthly (₹)'}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="field-input num"
+                        value={ecBase}
+                        onChange={(e) => setEcBase(e.target.value.replace(/[^0-9,]/g, ''))}
+                        required
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label">Extra After Lift (₹)</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="field-input num"
+                        value={ecExtra}
+                        onChange={(e) => setEcExtra(e.target.value.replace(/[^0-9,]/g, ''))}
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className="field-row-2">
+                    <div className="field-group">
+                      <label className="field-label">Start Month</label>
+                      <input
+                        type="month"
+                        className="field-input"
+                        value={ecStartMonth}
+                        onChange={(e) => {
+                          const nextStart = e.target.value;
+                          setEcStartMonth(nextStart);
+                          if (/^\d{4}-\d{2}$/.test(nextStart)) {
+                            setEcCurrentMonth(String(getRealtimeCurrentMonth(nextStart, curDurNum)));
+                          }
+                        }}
+                        required
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label">
+                        Current Month
+                        {/^\d{4}-\d{2}$/.test(ecStartMonth)
+                          ? ` • ${getCalendarMonthLabel(
+                              ecStartMonth,
+                              Math.max(1, Math.min(curDurNum, parseIntClean(ecCurrentMonth) || 1))
+                            )}`
+                          : ` (1–${curDurNum})`}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="field-input num"
+                        value={ecCurrentMonth}
+                        onChange={(e) => setEcCurrentMonth(e.target.value.replace(/[^0-9]/g, ''))}
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className="field-row-2">
+                    <div className="field-group">
+                      <label className="field-label">Month 1 Payout (₹)</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="field-input num"
+                        value={ecM1Payout}
+                        onChange={(e) => setEcM1Payout(e.target.value.replace(/[^0-9,]/g, ''))}
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label">Step / Month (₹)</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="field-input num"
+                        value={ecIncrement}
+                        onChange={(e) => setEcIncrement(e.target.value.replace(/[^0-9,]/g, ''))}
+                      />
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
             <div className="field-group">
               <label className="field-label">Scheduled Payout Month (Optional)</label>
               <input

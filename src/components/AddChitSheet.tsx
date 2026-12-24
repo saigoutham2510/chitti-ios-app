@@ -47,22 +47,36 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
 
   const [chitType, setChitType] = useState<'standard' | 'fixed'>('standard');
   const [presetKey, setPresetKey] = useState<'1L' | '2L' | '5L' | '10L' | 'custom'>('1L');
-  const [chitValue, setChitValue] = useState(100000);
-  const [durationMonths, setDurationMonths] = useState(20);
-  const [baseInstallment, setBaseInstallment] = useState(5000);
-  const [postLiftExtra, setPostLiftExtra] = useState(1000);
-  const [month1Payout, setMonth1Payout] = useState(95000);
-  const [monthlyIncrement, setMonthlyIncrement] = useState(1000);
+  const [chitValueStr, setChitValueStr] = useState('100000');
+  const [durationStr, setDurationStr] = useState('20');
+  const [baseStr, setBaseStr] = useState('5000');
+  const [extraStr, setExtraStr] = useState('1000');
+  const [m1PayoutStr, setM1PayoutStr] = useState('95000');
+  const [incrementStr, setIncrementStr] = useState('1000');
   const [startMonth, setStartMonth] = useState(() => getCurrentYearMonth());
-  const [currentMonth, setCurrentMonth] = useState(1);
+  const [currentMonthStr, setCurrentMonthStr] = useState('1');
   const [markPriorPaid, setMarkPriorPaid] = useState(true);
   const [dueDay, setDueDay] = useState(10);
   const [quantity, setQuantity] = useState(1);
   const [label, setLabel] = useState('');
+  const wasOpenRef = useRef(false);
 
-  // Keep selected person synced when opened from a specific person's page
+  const parseIntClean = (raw: string): number => {
+    const n = Number(raw.replace(/,/g, '').trim());
+    return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+  };
+
+  const chitValue = parseIntClean(chitValueStr);
+  const durationMonths = Math.max(2, Math.min(60, parseIntClean(durationStr) || 20));
+  const baseInstallment = parseIntClean(baseStr);
+  const postLiftExtra = parseIntClean(extraStr);
+  const month1Payout = parseIntClean(m1PayoutStr);
+  const monthlyIncrement = parseIntClean(incrementStr);
+  const currentMonth = Math.max(1, Math.min(durationMonths, parseIntClean(currentMonthStr) || 1));
+
+  // Only reset form when sheet transitions from closed -> open
   React.useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setSavedContacts(loadSavedContacts());
       setShowContactPicker(false);
       setContactSearch('');
@@ -79,48 +93,67 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
       setLabel('');
       const todayYM = getCurrentYearMonth();
       setStartMonth(todayYM);
-      setCurrentMonth(1);
+      setCurrentMonthStr('1');
       setMarkPriorPaid(true);
     }
-  }, [open, defaultMemberId, members.length]);
+    wasOpenRef.current = open;
+  }, [open, defaultMemberId, members, selectedMemberId]);
 
   const handleStartMonthChange = (nextStart: string) => {
     setStartMonth(nextStart);
     if (/^\d{4}-\d{2}$/.test(nextStart)) {
-      setCurrentMonth(getRealtimeCurrentMonth(nextStart, durationMonths));
+      setCurrentMonthStr(String(getRealtimeCurrentMonth(nextStart, durationMonths)));
     }
   };
 
   const FIXED_25_DEFAULT_MONTHLY = 15750;
 
+  const recalcFromValue = (val: number, dur: number, mode: 'standard' | 'fixed') => {
+    if (val <= 0 || dur < 2) return;
+    const base =
+      mode === 'fixed' && dur === 25
+        ? val === 300000
+          ? FIXED_25_DEFAULT_MONTHLY
+          : Math.round(val * 0.0525)
+        : Math.round(val / dur);
+    const extra = mode === 'fixed' ? 0 : Math.round(val * 0.01);
+    setBaseStr(String(base));
+    setExtraStr(String(extra));
+    setM1PayoutStr(String(Math.round(val * 0.95)));
+    setIncrementStr(String(Math.round(val * 0.01)));
+  };
+
   const handleSelectChitType = (mode: 'standard' | 'fixed') => {
     setChitType(mode);
     if (mode === 'fixed') {
       const nextMonths = durationMonths === 20 ? 25 : durationMonths;
-      setDurationMonths(nextMonths);
+      setDurationStr(String(nextMonths));
       if (/^\d{4}-\d{2}$/.test(startMonth)) {
-        setCurrentMonth(getRealtimeCurrentMonth(startMonth, nextMonths));
+        setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, nextMonths)));
       }
-      setPostLiftExtra(0);
+      setExtraStr('0');
       if (nextMonths === 25) {
-        if (presetKey === '1L' && chitValue === 100000) {
+        const nextVal = presetKey === '1L' && chitValue === 100000 ? 300000 : chitValue;
+        if (nextVal !== chitValue) {
           setPresetKey('custom');
-          setChitValue(300000);
-          setMonth1Payout(285000);
-          setMonthlyIncrement(3000);
+          setChitValueStr(String(nextVal));
+          setM1PayoutStr(String(Math.round(nextVal * 0.95)));
+          setIncrementStr(String(Math.round(nextVal * 0.01)));
         }
-        setBaseInstallment(FIXED_25_DEFAULT_MONTHLY);
+        setBaseStr(
+          String(nextVal === 300000 ? FIXED_25_DEFAULT_MONTHLY : Math.round(nextVal * 0.0525))
+        );
       } else if (chitValue > 0) {
-        setBaseInstallment(Math.round(chitValue / nextMonths));
+        setBaseStr(String(Math.round(chitValue / nextMonths)));
       }
     } else {
-      setDurationMonths(20);
+      setDurationStr('20');
       if (/^\d{4}-\d{2}$/.test(startMonth)) {
-        setCurrentMonth(getRealtimeCurrentMonth(startMonth, 20));
+        setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, 20)));
       }
       if (chitValue > 0) {
-        setBaseInstallment(Math.round(chitValue / 20));
-        setPostLiftExtra(Math.round(chitValue * 0.01));
+        setBaseStr(String(Math.round(chitValue / 20)));
+        setExtraStr(String(Math.round(chitValue * 0.01)));
       }
     }
   };
@@ -130,55 +163,57 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     if (key === 'custom') return;
     const p = PRESET_PLANS.find((item) => item.key === key);
     if (!p) return;
-    setChitValue(p.chitValue);
+    setChitValueStr(String(p.chitValue));
     if (chitType === 'fixed') {
-      setBaseInstallment(
-        durationMonths === 25 ? FIXED_25_DEFAULT_MONTHLY : Math.round(p.chitValue / durationMonths)
-      );
-      setPostLiftExtra(0);
+      recalcFromValue(p.chitValue, durationMonths, 'fixed');
     } else {
-      setDurationMonths(p.durationMonths);
+      setDurationStr(String(p.durationMonths));
       if (/^\d{4}-\d{2}$/.test(startMonth)) {
-        setCurrentMonth(getRealtimeCurrentMonth(startMonth, p.durationMonths));
+        setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, p.durationMonths)));
       }
-      setBaseInstallment(p.baseInstallment);
-      setPostLiftExtra(p.postLiftExtra);
+      setBaseStr(String(p.baseInstallment));
+      setExtraStr(String(p.postLiftExtra));
+      setM1PayoutStr(String(p.month1Payout));
+      setIncrementStr(String(p.monthlyIncrement));
     }
-    setMonth1Payout(p.month1Payout);
-    setMonthlyIncrement(p.monthlyIncrement);
   };
 
-  const handleChitValueChange = (val: number) => {
-    setChitValue(val);
-    if (val > 0 && durationMonths > 0) {
-      const base =
-        chitType === 'fixed' && durationMonths === 25
-          ? FIXED_25_DEFAULT_MONTHLY
-          : Math.round(val / durationMonths);
-      const extra = chitType === 'fixed' ? 0 : Math.round(val * 0.01);
-      setBaseInstallment(base);
-      setPostLiftExtra(extra);
-      setMonth1Payout(Math.round(val * 0.95));
-      setMonthlyIncrement(Math.round(val * 0.01));
+  const handleExactValuePick = (val: number) => {
+    const presetMatch = PRESET_PLANS.find((p) => p.chitValue === val);
+    setPresetKey(presetMatch ? presetMatch.key : 'custom');
+    setChitValueStr(String(val));
+    recalcFromValue(val, durationMonths, chitType);
+  };
+
+  const handleChitValueInput = (raw: string) => {
+    const clean = raw.replace(/[^0-9,]/g, '');
+    setChitValueStr(clean);
+    const val = parseIntClean(clean);
+    const presetMatch = PRESET_PLANS.find((p) => p.chitValue === val);
+    setPresetKey(presetMatch ? presetMatch.key : 'custom');
+    if (val >= 1000) {
+      recalcFromValue(val, durationMonths, chitType);
     }
   };
 
   const handleDurationChange = (months: number) => {
     const safe = Math.max(2, Math.min(60, Math.round(months) || 20));
-    setDurationMonths(safe);
+    setDurationStr(String(safe));
     if (/^\d{4}-\d{2}$/.test(startMonth)) {
-      setCurrentMonth(getRealtimeCurrentMonth(startMonth, safe));
+      setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, safe)));
     } else if (currentMonth > safe) {
-      setCurrentMonth(safe);
+      setCurrentMonthStr(String(safe));
     }
     if (safe === 25) {
       setChitType('fixed');
-      setPostLiftExtra(0);
-      setBaseInstallment(FIXED_25_DEFAULT_MONTHLY);
+      setExtraStr('0');
+      setBaseStr(
+        String(chitValue === 300000 || chitValue === 0 ? FIXED_25_DEFAULT_MONTHLY : Math.round(chitValue * 0.0525))
+      );
     } else if (chitValue > 0) {
-      setBaseInstallment(Math.round(chitValue / safe));
+      setBaseStr(String(Math.round(chitValue / safe)));
       if (chitType === 'fixed') {
-        setPostLiftExtra(0);
+        setExtraStr('0');
       }
     }
   };
@@ -492,18 +527,61 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
           </button>
         </div>
 
-        {/* Always-Editable Chit Terms (Pre-filled by preset, 100% editable!) */}
+        {/* Always-Editable Chit Terms (Pre-filled by preset/dropdown, 100% editable!) */}
         <div className="card list-stack" style={{ gap: 10 }}>
+          {/* Quick 1L - 10L Dropdown + "+ ₹50k" Button */}
+          {(() => {
+            const lakhOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+            const matchedLakh = lakhOptions.find((l) => l * 100000 === chitValue);
+            return (
+              <div className="field-group">
+                <label className="field-label" htmlFor="ac-lakh-select">
+                  Quick Chit Value (1–10 Lakhs)
+                </label>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <select
+                    id="ac-lakh-select"
+                    className="field-select num"
+                    style={{ flex: 1 }}
+                    value={matchedLakh ? String(matchedLakh * 100000) : 'custom'}
+                    onChange={(e) => {
+                      if (e.target.value === 'custom') return;
+                      handleExactValuePick(Number(e.target.value));
+                    }}
+                  >
+                    {lakhOptions.map((l) => (
+                      <option key={l} value={String(l * 100000)}>
+                        ₹{l} Lakh{l > 1 ? 's' : ''} ({formatINR(l * 100000)})
+                      </option>
+                    ))}
+                    <option value="custom">
+                      {matchedLakh ? 'Custom Value' : `Custom (${formatINR(chitValue)})`}
+                    </option>
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ minHeight: 42, padding: '0 12px', whiteSpace: 'nowrap', fontWeight: 700 }}
+                    onClick={() => handleExactValuePick(chitValue + 50000)}
+                  >
+                    + ₹50k
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
           <div className="field-row-2">
             <div className="field-group">
               <label className="field-label" htmlFor="ac-val">Chit Value (₹)</label>
               <input
                 id="ac-val"
-                type="number"
+                type="text"
                 inputMode="numeric"
                 className="field-input num"
-                value={chitValue}
-                onChange={(e) => handleChitValueChange(Number(e.target.value))}
+                value={chitValueStr}
+                onChange={(e) => handleChitValueInput(e.target.value)}
+                placeholder="e.g. 800000"
                 required
               />
             </div>
@@ -511,12 +589,18 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
               <label className="field-label" htmlFor="ac-dur">Total Months</label>
               <input
                 id="ac-dur"
-                type="number"
-                min={2}
-                max={60}
+                type="text"
+                inputMode="numeric"
                 className="field-input num"
-                value={durationMonths}
-                onChange={(e) => handleDurationChange(Number(e.target.value))}
+                value={durationStr}
+                onChange={(e) => {
+                  const raw = e.target.value.replace(/[^0-9]/g, '');
+                  setDurationStr(raw);
+                  const m = Number(raw);
+                  if (m >= 2 && m <= 60) {
+                    handleDurationChange(m);
+                  }
+                }}
                 required
               />
             </div>
@@ -554,10 +638,10 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                 onChange={(e) => {
                   if (e.target.checked) {
                     setChitType('fixed');
-                    setPostLiftExtra(0);
+                    setExtraStr('0');
                   } else {
                     setChitType('standard');
-                    setPostLiftExtra(Math.round(chitValue * 0.01));
+                    setExtraStr(String(Math.round(chitValue * 0.01)));
                   }
                 }}
                 style={{ width: 16, height: 16, accentColor: 'var(--brand-primary)' }}
@@ -573,11 +657,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
               </label>
               <input
                 id="ac-base"
-                type="number"
+                type="text"
                 inputMode="numeric"
                 className="field-input num"
-                value={baseInstallment}
-                onChange={(e) => setBaseInstallment(Number(e.target.value))}
+                value={baseStr}
+                onChange={(e) => setBaseStr(e.target.value.replace(/[^0-9,]/g, ''))}
                 required
               />
             </div>
@@ -589,11 +673,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                 </label>
                 <input
                   id="ac-base"
-                  type="number"
+                  type="text"
                   inputMode="numeric"
                   className="field-input num"
-                  value={baseInstallment}
-                  onChange={(e) => setBaseInstallment(Number(e.target.value))}
+                  value={baseStr}
+                  onChange={(e) => setBaseStr(e.target.value.replace(/[^0-9,]/g, ''))}
                   required
                 />
               </div>
@@ -601,12 +685,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                 <label className="field-label" htmlFor="ac-extra">Extra After Lift (₹)</label>
                 <input
                   id="ac-extra"
-                  type="number"
+                  type="text"
                   inputMode="numeric"
-                  min={0}
                   className="field-input num"
-                  value={postLiftExtra}
-                  onChange={(e) => setPostLiftExtra(Math.max(0, Number(e.target.value)))}
+                  value={extraStr}
+                  onChange={(e) => setExtraStr(e.target.value.replace(/[^0-9,]/g, ''))}
                   required
                 />
               </div>
@@ -618,11 +701,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
               <label className="field-label" htmlFor="ac-m1">Month 1 Payout (₹)</label>
               <input
                 id="ac-m1"
-                type="number"
+                type="text"
                 inputMode="numeric"
                 className="field-input num"
-                value={month1Payout}
-                onChange={(e) => setMonth1Payout(Number(e.target.value))}
+                value={m1PayoutStr}
+                onChange={(e) => setM1PayoutStr(e.target.value.replace(/[^0-9,]/g, ''))}
                 required
               />
             </div>
@@ -630,12 +713,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
               <label className="field-label" htmlFor="ac-step">Payout Step / Mo (₹)</label>
               <input
                 id="ac-step"
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min={0}
                 className="field-input num"
-                value={monthlyIncrement}
-                onChange={(e) => setMonthlyIncrement(Math.max(0, Number(e.target.value)))}
+                value={incrementStr}
+                onChange={(e) => setIncrementStr(e.target.value.replace(/[^0-9,]/g, ''))}
                 required
               />
             </div>
@@ -663,12 +745,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
             </label>
             <input
               id="ac-cur"
-              type="number"
-              min={1}
-              max={durationMonths}
+              type="text"
+              inputMode="numeric"
               className="field-input num"
-              value={currentMonth}
-              onChange={(e) => setCurrentMonth(Number(e.target.value))}
+              value={currentMonthStr}
+              onChange={(e) => setCurrentMonthStr(e.target.value.replace(/[^0-9]/g, ''))}
               required
             />
           </div>
