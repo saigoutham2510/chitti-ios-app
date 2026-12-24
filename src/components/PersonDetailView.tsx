@@ -150,7 +150,11 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       if (c.status === 'active') {
         activeCount += 1;
         activeChitValue += c.chitValue;
-        monthlyChitDue += getChitMonthState(c, c.currentMonth).due;
+        const isPostLiftActive =
+          c.payoutDisbursed || (c.liftMonth != null && c.liftMonth <= c.currentMonth);
+        monthlyChitDue += isPostLiftActive
+          ? c.baseInstallment + c.postLiftExtra
+          : c.baseInstallment;
       }
       totalDue += life.overdueTillCurrent;
       totalPaid += life.totalPaid;
@@ -803,10 +807,12 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       </span>
                       <span>•</span>
                       <span>
-                        {formatINR(chit.baseInstallment)}/mo
-                        {chit.postLiftExtra > 0
-                          ? ` (+${formatINR(chit.postLiftExtra)} post-lift)`
-                          : ' (Fixed)'}
+                        {chit.postLiftExtra === 0
+                          ? `${formatINR(chit.baseInstallment)}/mo (Fixed)`
+                          : chit.payoutDisbursed ||
+                            (chit.liftMonth != null && chit.liftMonth <= chit.currentMonth)
+                          ? `${formatINR(chit.baseInstallment + chit.postLiftExtra)}/mo (Post-Lift)`
+                          : `${formatINR(chit.baseInstallment)}/mo (+${formatINR(chit.postLiftExtra)} post-lift)`}
                       </span>
                     </p>
                     {chit.scheduledPayoutMonth && !chit.payoutDisbursed && (
