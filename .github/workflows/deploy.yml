@@ -1,4 +1,4 @@
-name: Deploy Chitti iPhone App to GitHub Pages
+name: Deploy Jade to GitHub Pages
 
 on:
   push:
