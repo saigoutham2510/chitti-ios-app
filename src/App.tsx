@@ -34,6 +34,7 @@ import { InterestView } from './components/InterestView';
 import { ChartsView } from './components/ChartsView';
 import { SettingsView } from './components/SettingsView';
 import { AddChitSheet } from './components/AddChitSheet';
+import { AddLoanSheet } from './components/AddLoanSheet';
 import { PaymentSheet } from './components/PaymentSheet';
 import { PasscodeLock } from './components/PasscodeLock';
 import { BottomSheet } from './components/BottomSheet';
@@ -56,7 +57,11 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<AppData | null>(null);
+  const [showAddChoice, setShowAddChoice] = useState(false);
   const [addChitModal, setAddChitModal] = useState<{ open: boolean; memberId?: string | null }>({
+    open: false,
+  });
+  const [addLoanModal, setAddLoanModal] = useState<{ open: boolean; memberId?: string | null }>({
     open: false,
   });
   const [mergeModal, setMergeModal] = useState<{
@@ -814,8 +819,14 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="icon-btn primary"
-            aria-label="Add new chit"
-            onClick={() => setAddChitModal({ open: true, memberId: selectedPerson?.id ?? null })}
+            aria-label="Add new chit or interest entry"
+            onClick={() => {
+              if (!selectedPerson && activeTab === 'interest') {
+                setAddLoanModal({ open: true, memberId: null });
+              } else {
+                setShowAddChoice(true);
+              }
+            }}
           >
             <Plus size={20} />
           </button>
@@ -834,6 +845,7 @@ export const App: React.FC = () => {
             onUpdateMember={handleUpdateMember}
             onDeleteMember={handleDeleteMember}
             onAddChitForPerson={() => setAddChitModal({ open: true, memberId: selectedPerson.id })}
+            onAddInterestForPerson={() => setAddLoanModal({ open: true, memberId: selectedPerson.id })}
             onOpenMerge={() => setMergeModal({ open: true, preselectedMemberId: selectedPerson.id })}
             onUpdateChit={handleUpdateChit}
             onDeleteChit={handleDeleteChit}
@@ -935,12 +947,121 @@ export const App: React.FC = () => {
       </nav>
 
       {/* Global Modals */}
+      <BottomSheet
+        open={showAddChoice}
+        onClose={() => setShowAddChoice(false)}
+        title={selectedPerson ? `Add for ${selectedPerson.name}` : 'Add New'}
+      >
+        <div className="list-stack" style={{ gap: 10 }}>
+          <button
+            type="button"
+            className="card card-interactive"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              textAlign: 'left',
+              padding: '15px 16px',
+            }}
+            onClick={() => {
+              setShowAddChoice(false);
+              setAddChitModal({ open: true, memberId: selectedPerson?.id ?? null });
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 12,
+                  background: 'var(--brand-primary-soft)',
+                  color: 'var(--brand-primary-text)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Users size={20} />
+              </span>
+              <div>
+                <p className="row-title" style={{ fontSize: 15 }}>
+                  Add New Chit
+                </p>
+                <p className="row-meta">
+                  ₹1L, ₹2L, ₹5L, ₹10L, Fixed (25 mos) or Custom chit
+                </p>
+              </div>
+            </div>
+            <Plus size={18} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
+          </button>
+
+          <button
+            type="button"
+            className="card card-interactive"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              textAlign: 'left',
+              padding: '15px 16px',
+              background: 'var(--brand-gold-soft)',
+              borderColor: 'rgba(184, 134, 45, 0.28)',
+            }}
+            onClick={() => {
+              setShowAddChoice(false);
+              setAddLoanModal({ open: true, memberId: selectedPerson?.id ?? null });
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 12,
+                  background: 'rgba(184, 134, 45, 0.18)',
+                  color: 'var(--brand-gold-ink-strong)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Percent size={20} />
+              </span>
+              <div>
+                <p className="row-title" style={{ fontSize: 15, color: 'var(--brand-gold-ink)' }}>
+                  Add Money on Interest
+                </p>
+                <p className="row-meta" style={{ color: 'var(--brand-gold-ink)' }}>
+                  Principal, monthly/yearly %, exact date taken
+                </p>
+              </div>
+            </div>
+            <Plus size={18} color="var(--brand-gold-ink-strong)" style={{ flexShrink: 0 }} />
+          </button>
+        </div>
+      </BottomSheet>
+
       <AddChitSheet
         open={addChitModal.open}
         members={data.members}
         defaultMemberId={addChitModal.memberId}
         onClose={() => setAddChitModal({ open: false })}
         onCreateChits={handleCreateChits}
+      />
+
+      <AddLoanSheet
+        open={addLoanModal.open}
+        members={data.members}
+        defaultMemberId={addLoanModal.memberId}
+        onClose={() => setAddLoanModal({ open: false })}
+        onCreateLoan={(loan) => {
+          handleAddLoan(loan);
+          showToast(`Added ${formatINR(loan.principal)} interest entry for ${loan.borrowerName} ✓`);
+        }}
       />
 
       <MergePeopleSheet

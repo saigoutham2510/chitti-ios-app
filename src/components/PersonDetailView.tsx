@@ -52,6 +52,7 @@ interface PersonDetailViewProps {
   onUpdateMember: (member: Member) => void;
   onDeleteMember: (memberId: string) => void;
   onAddChitForPerson: () => void;
+  onAddInterestForPerson: () => void;
   onOpenMerge: () => void;
   onUpdateChit: (chit: PersonChit) => void;
   onDeleteChit: (chitId: string) => void;
@@ -73,6 +74,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   onUpdateMember,
   onDeleteMember,
   onAddChitForPerson,
+  onAddInterestForPerson,
   onOpenMerge,
   onUpdateChit,
   onDeleteChit,
@@ -507,10 +509,25 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       {/* Chits Section Header */}
       <div className="section-header" style={{ marginBottom: 0 }}>
         <h2 className="section-title">Chits ({chits.length})</h2>
-        <button type="button" className="btn btn-primary btn-sm" onClick={onAddChitForPerson}>
-          <Plus size={15} />
-          Add Chit
-        </button>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            style={{
+              background: 'var(--brand-gold-soft)',
+              borderColor: 'rgba(184, 134, 45, 0.35)',
+              color: 'var(--brand-gold-ink-strong)',
+            }}
+            onClick={onAddInterestForPerson}
+          >
+            <Percent size={13} />
+            + Interest
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onAddChitForPerson}>
+            <Plus size={15} />
+            Add Chit
+          </button>
+        </div>
       </div>
 
       {chits.length === 0 ? (
