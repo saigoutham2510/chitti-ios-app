@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Award,
   Calculator,
   Home,
   MessageCircle,
@@ -34,6 +35,7 @@ import { createEmptyData, exportJsonBackup, loadAppData, saveAppData } from './u
 import { composeSimpleReceiptMessage, openWhatsApp } from './utils/whatsapp';
 import { HomeView } from './components/HomeView';
 import { PeopleView } from './components/PeopleView';
+import { PayoutsView } from './components/PayoutsView';
 import { PersonDetailView } from './components/PersonDetailView';
 import { InterestView } from './components/InterestView';
 import { ChartsView } from './components/ChartsView';
@@ -47,7 +49,7 @@ import { MergePeopleSheet, type MergePeoplePayload } from './components/MergePeo
 import { decodeImportFromHash } from './utils/importLink';
 import appIcon from './assets/app-icon.png';
 
-type MainTab = 'home' | 'people' | 'interest' | 'charts' | 'settings';
+type MainTab = 'home' | 'people' | 'payouts' | 'interest' | 'charts' | 'settings';
 
 interface ToastState {
   id: number;
@@ -1161,6 +1163,14 @@ export const App: React.FC = () => {
             onOpenMerge={() => setMergeModal({ open: true, preselectedMemberId: null })}
             onShowToast={showToast}
           />
+        ) : activeTab === 'payouts' ? (
+          <PayoutsView
+            data={data}
+            onOpenPerson={(id) => {
+              setActiveTab('people');
+              setSelectedPersonId(id);
+            }}
+          />
         ) : activeTab === 'interest' ? (
           <InterestView
             loans={data.loans}
@@ -1189,12 +1199,13 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {/* Bottom 4-Tab iOS Navigation Bar */}
+      {/* Bottom 5-Tab iOS Navigation Bar */}
       <nav className="tab-bar" aria-label="Main navigation">
         {(
           [
             ['home', 'Home', Home],
             ['people', 'People', Users],
+            ['payouts', 'Payouts', Award],
             ['interest', 'Interest', Percent],
             ['charts', 'Charts', Calculator],
           ] as Array<[MainTab, string, React.FC<{ size?: number }>]>
