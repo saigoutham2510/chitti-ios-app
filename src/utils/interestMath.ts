@@ -191,8 +191,9 @@ export interface LoanLiveSummary {
 
 /**
  * Calculates live simple interest on Principal alone up to `asOfDate` (defaults to today),
- * using exact calendar month cycles anchored on `loan.startDate` (date they took the money).
- * Adjusts automatically if partial principal is returned on any specific transaction date.
+ * strictly by completed monthly cycles anchored on `loan.startDate` (date they took the money).
+ * No day-by-day pro-rating is added for an incomplete month.
+ * Adjusts automatically on subsequent cycles if partial principal is returned.
  */
 export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): LoanLiveSummary {
   const monthlyRatePercent = Math.max(0, toMonthlyRate(loan.ratePercent, loan.rateUnit));
@@ -213,47 +214,24 @@ export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): Loan
       ? sortedPayments[sortedPayments.length - 1].date
       : asOfDate;
 
-  // Segment simple interest on remaining principal across chronological principal return dates
-  let runningPrincipal = loan.principal;
-  let cursorDate = loan.startDate;
+  const schedule = getNextInterestDueDate(loan.startDate, effectiveEndDate);
+  const completedMonths = schedule.completedCycles;
+
+  // Accrue simple interest strictly for each completed monthly cycle (M1..completedMonths)
   let accruedInterest = 0;
-
-  for (const p of principalPayments) {
-    if (p.date > effectiveEndDate) break;
-    if (p.date > cursorDate && runningPrincipal > 0) {
-      const seg = calculateDuration(cursorDate, p.date);
-      const segCalc = calculateInterest({
-        principal: runningPrincipal,
-        ratePercent: monthlyRatePercent,
-        rateUnit: 'monthly',
-        months: seg.months,
-        days: seg.days,
-        fractionalMonths: seg.fractionalMonths,
-      });
-      accruedInterest += segCalc.totalInterest;
-      cursorDate = p.date;
-    }
-    runningPrincipal = Math.max(0, runningPrincipal - p.amount);
-  }
-
-  if (effectiveEndDate > cursorDate && runningPrincipal > 0) {
-    const tail = calculateDuration(cursorDate, effectiveEndDate);
-    const tailCalc = calculateInterest({
-      principal: runningPrincipal,
-      ratePercent: monthlyRatePercent,
-      rateUnit: 'monthly',
-      months: tail.months,
-      days: tail.days,
-      fractionalMonths: tail.fractionalMonths,
-    });
-    accruedInterest += tailCalc.totalInterest;
+  for (let c = 1; c <= completedMonths; c++) {
+    const cycleStartDate = addCalendarMonthsISO(loan.startDate, c - 1);
+    const repaidBeforeCycle = principalPayments
+      .filter((p) => p.date <= cycleStartDate)
+      .reduce((sum, p) => sum + p.amount, 0);
+    const cyclePrincipal = Math.max(0, loan.principal - repaidBeforeCycle);
+    accruedInterest += Math.round(cyclePrincipal * rMonth);
   }
 
   const roundedAccrued = Math.round(accruedInterest);
   const interestBalanceDue = Math.max(0, roundedAccrued - interestPaid);
   const totalBalanceDue = loan.status === 'closed' ? 0 : principalRemaining + interestBalanceDue;
   const monthlyInterestOnRemaining = Math.round(principalRemaining * rMonth);
-  const schedule = getNextInterestDueDate(loan.startDate, effectiveEndDate);
 
   return {
     principalOriginal: loan.principal,

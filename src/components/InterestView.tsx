@@ -562,7 +562,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                           </span>
                         </p>
                         <p className="row-meta">
-                          Taken {formatShortDate(loan.startDate)} ({s.elapsed.months}m {s.elapsed.days}d)
+                          Taken {formatShortDate(loan.startDate)} ({s.elapsed.months} mo{s.elapsed.months === 1 ? '' : 's'})
                         </p>
                         {loan.status === 'active' && (
                           <p className="row-meta" style={{ color: 'var(--brand-primary-text)', fontWeight: 600 }}>
@@ -1140,7 +1140,10 @@ export const InterestView: React.FC<InterestViewProps> = ({
                   <p className="helper-text num">of {formatINR(selectedLoanSummary.principalOriginal)}</p>
                 </div>
                 <div>
-                  <p className="kpi-label">Accrued ({selectedLoanSummary.elapsed.months}m {selectedLoanSummary.elapsed.days}d)</p>
+                  <p className="kpi-label">
+                    Accrued ({selectedLoanSummary.elapsed.months} mo
+                    {selectedLoanSummary.elapsed.months === 1 ? '' : 's'})
+                  </p>
                   <p className="num" style={{ margin: 0, fontWeight: 800, fontSize: 16, color: 'var(--brand-primary-text)' }}>
                     {formatINR(selectedLoanSummary.accruedInterest)}
                   </p>
@@ -1148,7 +1151,18 @@ export const InterestView: React.FC<InterestViewProps> = ({
                 </div>
                 <div>
                   <p className="kpi-label">Pending Interest</p>
-                  <p className="num" style={{ margin: 0, fontWeight: 800, fontSize: 16, color: 'var(--status-pending)' }}>
+                  <p
+                    className="num"
+                    style={{
+                      margin: 0,
+                      fontWeight: 800,
+                      fontSize: 16,
+                      color:
+                        selectedLoanSummary.interestBalanceDue > 0
+                          ? 'var(--status-pending)'
+                          : 'var(--status-paid)',
+                    }}
+                  >
                     {formatINR(selectedLoanSummary.interestBalanceDue)}
                   </p>
                 </div>
