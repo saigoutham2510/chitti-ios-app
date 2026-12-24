@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jade-pwa-v3';
+const CACHE_NAME = 'jade-pwa-v4';
 const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest?v=3', './icons/icon-180.png?v=2', './icons/icon-192.png?v=2'];
 
 self.addEventListener('install', (event) => {
@@ -21,8 +21,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  const networkReq =
+    event.request.mode === 'navigate'
+      ? new Request(event.request, { cache: 'no-cache' })
+      : event.request;
+
   event.respondWith(
-    fetch(event.request)
+    fetch(networkReq)
       .then((response) => {
         if (response && response.status === 200) {
           const clone = response.clone();

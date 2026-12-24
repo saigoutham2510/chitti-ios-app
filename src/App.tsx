@@ -1206,15 +1206,7 @@ export const App: React.FC = () => {
             type="button"
             className="icon-btn primary"
             aria-label="Add new chit, interest, or payout entry"
-            onClick={() => {
-              if (!selectedPerson && activeTab === 'interest') {
-                setAddLoanModal({ open: true, memberId: null });
-              } else if (!selectedPerson && activeTab === 'payouts') {
-                setAddPayoutModal({ open: true, memberId: null });
-              } else {
-                setShowAddChoice(true);
-              }
-            }}
+            onClick={() => setShowAddChoice(true)}
           >
             <Plus size={20} />
           </button>
