@@ -144,13 +144,13 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     let totalPaid = 0;
     let activeCount = 0;
     let activeChitValue = 0;
-    let chitsRemaining = 0;
+    let monthlyChitDue = 0;
     for (const c of chits) {
       const life = getChitLifetimeSummary(c);
       if (c.status === 'active') {
         activeCount += 1;
         activeChitValue += c.chitValue;
-        chitsRemaining += Math.max(0, life.totalPayableFullTerm - life.totalPaid);
+        monthlyChitDue += getChitMonthState(c, c.currentMonth).due;
       }
       totalDue += life.overdueTillCurrent;
       totalPaid += life.totalPaid;
@@ -167,20 +167,20 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     }
     const combinedPendingDue = totalDue + loanIntDue;
     const combinedTotalAmount = activeChitValue + loanPrincipal;
-    const totalOwed = chitsRemaining + loanPrincipal + loanIntDue;
+    const monthlyTotalDue = monthlyChitDue + monthlyInterestIncome;
     return {
       totalDue,
       totalPaid,
       activeCount,
       activeChitValue,
-      chitsRemaining,
+      monthlyChitDue,
       activeLoans,
       loanPrincipal,
       loanIntDue,
       monthlyInterestIncome,
       combinedPendingDue,
       combinedTotalAmount,
-      totalOwed,
+      monthlyTotalDue,
     };
   }, [chits, loans]);
 
@@ -565,7 +565,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
             <span className="hero-metric-label" style={{ margin: 0, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-              Total They Owe
+              They Owe Per Month
             </span>
             <span
               className="num"
@@ -573,30 +573,20 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 fontFamily: 'var(--font-display)',
                 fontSize: 18,
                 fontWeight: 800,
-                color: totals.totalOwed > 0 ? '#fca5a5' : '#86efac',
+                color: totals.monthlyTotalDue > 0 ? '#fca5a5' : '#86efac',
               }}
             >
-              {formatINR(totals.totalOwed)}
+              {formatINR(totals.monthlyTotalDue)}/mo
             </span>
           </div>
           <p className="num" style={{ margin: '4px 0 0', fontSize: 12, color: 'rgba(255,255,255,0.82)' }}>
-            Chits Left: <strong>{formatINR(totals.chitsRemaining)}</strong>
-            {totals.loanPrincipal > 0 && (
-              <>
-                {'  +  '}Principal: <strong>{formatINR(totals.loanPrincipal)}</strong>
-              </>
-            )}
-            {totals.loanIntDue > 0 && (
-              <>
-                {'  +  '}Int. Due: <strong>{formatINR(totals.loanIntDue)}</strong>
-              </>
-            )}
+            Chits: <strong>{formatINR(totals.monthlyChitDue)}/mo</strong>
             {totals.monthlyInterestIncome > 0 && (
               <>
-                {'  •  '}
-                <span style={{ color: '#f5dfa2' }}>
-                  +{formatINR(totals.monthlyInterestIncome)}/mo int.
-                </span>
+                {'  +  '}Interest:{' '}
+                <strong style={{ color: '#f5dfa2' }}>
+                  {formatINR(totals.monthlyInterestIncome)}/mo
+                </strong>
               </>
             )}
           </p>
