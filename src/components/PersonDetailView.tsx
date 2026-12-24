@@ -19,10 +19,11 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import type { AppData, Member, MoneyLoan, PaymentMode, PersonChit } from '../types';
+import type { AppData, Member, MoneyLoan, PaymentEntry, PaymentMode, PersonChit } from '../types';
 import {
   formatCompactINR,
   formatINR,
+  generateId,
   getCalendarMonthLabel,
   getCalendarYearMonth,
   getChitAdvanceStatus,
@@ -59,6 +60,7 @@ interface PersonDetailViewProps {
   onAddInterestForPerson: () => void;
   onOpenMerge: () => void;
   onUpdateChit: (chit: PersonChit) => void;
+  onAddChits: (chits: PersonChit[]) => void;
   onDeleteChit: (chitId: string) => void;
   onOpenCollect: (chitId: string, month: number) => void;
   onQuickPayFull: (chitId: string, month: number) => void;
@@ -82,6 +84,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   onAddInterestForPerson,
   onOpenMerge,
   onUpdateChit,
+  onAddChits,
   onDeleteChit,
   onOpenCollect,
   onQuickPayFull,
@@ -111,6 +114,8 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   const [ecCurrentMonth, setEcCurrentMonth] = useState('');
   const [ecScheduledPayout, setEcScheduledPayout] = useState('');
   const [ecNotes, setEcNotes] = useState('');
+  const [ecExtraCopies, setEcExtraCopies] = useState(0);
+  const [ecCopyPriorPaid, setEcCopyPriorPaid] = useState(true);
 
   // Lift & Payout Settlement Modal
   const [liftChitId, setLiftChitId] = useState<string | null>(null);
@@ -184,6 +189,8 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     setEcCurrentMonth(String(c.currentMonth));
     setEcScheduledPayout(c.scheduledPayoutMonth ?? '');
     setEcNotes(c.notes ?? '');
+    setEcExtraCopies(0);
+    setEcCopyPriorPaid(true);
   };
 
   const handleSaveEditChit = (e: React.FormEvent) => {
@@ -191,23 +198,85 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     if (!editingChit) return;
     const dur = Math.max(2, Math.min(60, Math.round(Number(ecDuration) || editingChit.durationMonths)));
     const cur = Math.max(1, Math.min(dur, Number(ecCurrentMonth) || editingChit.currentMonth));
+    const safeVal = Math.max(1, Math.round(Number(ecValue) || editingChit.chitValue));
+    const safeBase = Math.max(0, Math.round(Number(ecBase) || 0));
+    const safeExtra = Math.max(0, Math.round(Number(ecExtra) || 0));
+    const safeM1 = Math.max(0, Math.round(Number(ecM1Payout) || 0));
+    const safeInc = Math.max(0, Math.round(Number(ecIncrement) || 0));
+    const safeStart = ecStartMonth || editingChit.startMonth;
+    const safeLabel = ecLabel.trim() || undefined;
+    const safeNotes = ecNotes.trim() || undefined;
+
     onUpdateChit({
       ...editingChit,
       ledgerNo: undefined,
-      label: ecLabel.trim() || undefined,
-      chitValue: Math.max(1, Math.round(Number(ecValue) || editingChit.chitValue)),
+      label: safeLabel,
+      chitValue: safeVal,
       durationMonths: dur,
-      baseInstallment: Math.max(0, Math.round(Number(ecBase) || 0)),
-      postLiftExtra: Math.max(0, Math.round(Number(ecExtra) || 0)),
-      month1Payout: Math.max(0, Math.round(Number(ecM1Payout) || 0)),
-      monthlyIncrement: Math.max(0, Math.round(Number(ecIncrement) || 0)),
-      startMonth: ecStartMonth || editingChit.startMonth,
+      baseInstallment: safeBase,
+      postLiftExtra: safeExtra,
+      month1Payout: safeM1,
+      monthlyIncrement: safeInc,
+      startMonth: safeStart,
       currentMonth: cur,
       scheduledPayoutMonth: ecScheduledPayout || undefined,
-      notes: ecNotes.trim() || undefined,
+      notes: safeNotes,
     });
+
+    const extraCount = Math.max(0, Math.min(9, Math.round(ecExtraCopies)));
+    if (extraCount > 0) {
+      const now = new Date().toISOString();
+      const safeDueDay = Math.max(1, Math.min(28, editingChit.dueDay || 10));
+      const dayStr = String(safeDueDay).padStart(2, '0');
+      const payMode = appData.settings.defaultPaymentMode ?? 'UPI';
+      const newCopies: PersonChit[] = [];
+
+      for (let i = 0; i < extraCount; i++) {
+        const copyNum = i + 2;
+        const copyLabel = safeLabel ? `${safeLabel} #${copyNum}` : `Chit #${copyNum}`;
+        const initialPayments: Record<number, PaymentEntry[]> = {};
+        if (ecCopyPriorPaid && cur > 1 && safeBase > 0) {
+          for (let m = 1; m < cur; m++) {
+            const ym = getCalendarYearMonth(safeStart, m);
+            initialPayments[m] = [
+              {
+                id: generateId('pay'),
+                amount: safeBase,
+                date: `${ym}-${dayStr}`,
+                mode: payMode,
+                note: 'Prior month paid',
+              },
+            ];
+          }
+        }
+        newCopies.push({
+          id: generateId('chit'),
+          memberId: editingChit.memberId,
+          label: copyLabel,
+          presetKey: editingChit.presetKey,
+          chitValue: safeVal,
+          durationMonths: dur,
+          baseInstallment: safeBase,
+          postLiftExtra: safeExtra,
+          month1Payout: safeM1,
+          monthlyIncrement: safeInc,
+          startMonth: safeStart,
+          dueDay: safeDueDay,
+          currentMonth: cur,
+          liftMonth: null,
+          payoutDisbursed: false,
+          status: 'active',
+          payments: initialPayments,
+          notes: safeNotes,
+          createdAt: now,
+        });
+      }
+      onAddChits(newCopies);
+    } else {
+      onShowToast('Chit updated');
+    }
+
     setEditChitId(null);
-    onShowToast('Chit updated');
   };
 
   const openLiftModal = (c: PersonChit) => {
@@ -1681,9 +1750,95 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 placeholder="Any notes"
               />
             </div>
+
+            {/* Increase Number of Chits (Add Identical Copies) */}
+            <div
+              className="card"
+              style={{
+                padding: '11px 12px',
+                background: ecExtraCopies > 0 ? 'var(--brand-primary-soft)' : 'var(--bg-subtle)',
+                borderColor: ecExtraCopies > 0 ? 'rgba(14, 77, 58, 0.28)' : 'var(--border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <div>
+                  <p className="row-title" style={{ fontSize: 13.5 }}>
+                    Number of Chits
+                  </p>
+                  <p className="row-meta" style={{ fontSize: 11.5 }}>
+                    {ecExtraCopies === 0
+                      ? 'Tap + to add more chits with these same terms'
+                      : `Keeping this chit + adding ${ecExtraCopies} more (${1 + ecExtraCopies} total)`}
+                  </p>
+                </div>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ width: 32, height: 32, padding: 0, fontSize: 16, fontWeight: 700 }}
+                    disabled={ecExtraCopies <= 0}
+                    aria-label="Decrease chits count"
+                    onClick={() => setEcExtraCopies((n) => Math.max(0, n - 1))}
+                  >
+                    −
+                  </button>
+                  <span
+                    className="num"
+                    style={{
+                      minWidth: 22,
+                      textAlign: 'center',
+                      fontWeight: 800,
+                      fontSize: 15,
+                      color: 'var(--ink-primary)',
+                    }}
+                  >
+                    {1 + ecExtraCopies}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    style={{ width: 32, height: 32, padding: 0, fontSize: 16, fontWeight: 700 }}
+                    disabled={ecExtraCopies >= 9}
+                    aria-label="Increase chits count"
+                    onClick={() => setEcExtraCopies((n) => Math.min(9, n + 1))}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {ecExtraCopies > 0 && Number(ecCurrentMonth) > 1 && (
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    fontSize: 12.2,
+                    fontWeight: 600,
+                    color: 'var(--brand-primary-text)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={ecCopyPriorPaid}
+                    onChange={(e) => setEcCopyPriorPaid(e.target.checked)}
+                    style={{ width: 16, height: 16, accentColor: 'var(--brand-primary)' }}
+                  />
+                  Mark prior months (M1–M{Number(ecCurrentMonth) - 1}) paid on new chit
+                  {ecExtraCopies > 1 ? 's' : ''}
+                </label>
+              )}
+            </div>
+
             <button type="submit" className="btn btn-primary btn-full">
               <Check size={16} />
-              Save Chit Changes
+              {ecExtraCopies > 0
+                ? `Save & Add ${ecExtraCopies} More Chit${ecExtraCopies > 1 ? 's' : ''}`
+                : 'Save Chit Changes'}
             </button>
           </form>
         )}

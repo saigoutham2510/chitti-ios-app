@@ -1408,6 +1408,27 @@ export const App: React.FC = () => {
             onAddInterestForPerson={() => setAddLoanModal({ open: true, memberId: selectedPerson.id })}
             onOpenMerge={() => setMergeModal({ open: true, preselectedMemberId: selectedPerson.id })}
             onUpdateChit={handleUpdateChit}
+            onAddChits={(newChits) => {
+              if (newChits.length === 0) return;
+              const addedIds = new Set(newChits.map((c) => c.id));
+              updateData((prev) => ({
+                ...prev,
+                isSampleData: false,
+                chits: [...newChits, ...prev.chits],
+              }));
+              showToast(
+                `Updated chit & added ${newChits.length} more chit${newChits.length > 1 ? 's' : ''} ✓`,
+                {
+                  undoAction: () => {
+                    updateData((prev) => ({
+                      ...prev,
+                      chits: prev.chits.filter((c) => !addedIds.has(c.id)),
+                    }));
+                    showToast('Removed added chits');
+                  },
+                }
+              );
+            }}
             onDeleteChit={handleDeleteChit}
             onOpenCollect={(chitId, month) => setCollectTarget({ chitId, month })}
             onQuickPayFull={handleQuickPayFull}
