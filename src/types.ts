@@ -56,6 +56,7 @@ export interface AppSettings {
   passcodeEnabled: boolean;
   passcode: string; // 4-digit PIN (local device lock)
   biometricEnabled?: boolean; // Face ID / Touch ID unlock via WebAuthn
+  defaultPaymentMode?: PaymentMode; // Default mode for 1-tap quick-pay shortcuts ('UPI' | 'Cash' | 'Bank')
   themeMode?: ThemeMode; // 'system' (default) | 'light' | 'dark'
   gistToken?: string;
   gistId?: string;
@@ -70,7 +71,7 @@ export interface LoanPayment {
   id: string;
   amount: number;
   date: string; // YYYY-MM-DD
-  kind: 'interest' | 'principal';
+  kind: 'interest' | 'principal' | 'topup';
   mode: PaymentMode;
   note?: string;
   cycleMonth?: number; // 1-based monthly interest cycle number (M1, M2, ...)

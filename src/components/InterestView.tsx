@@ -85,7 +85,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
 
   // Selected Loan Detail / Payment Sheet
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
-  const [payKind, setPayKind] = useState<'interest' | 'principal'>('interest');
+  const [payKind, setPayKind] = useState<'interest' | 'principal' | 'topup'>('interest');
   const [payAmount, setPayAmount] = useState('');
   const [payMode, setPayMode] = useState<PaymentMode>('UPI');
   const [payDate, setPayDate] = useState(todayISO());
@@ -291,7 +291,9 @@ export const InterestView: React.FC<InterestViewProps> = ({
     setPayAmount('');
     setPayNote('');
     onShowToast(
-      `Recorded ${formatINR(entry.amount)} (${payKind === 'interest' ? 'Interest' : 'Principal'}) on ${formatShortDate(entry.date)}`
+      payKind === 'topup'
+        ? `Added +${formatINR(entry.amount)} principal (Give More) on ${formatShortDate(entry.date)} ✓`
+        : `Recorded ${formatINR(entry.amount)} (${payKind === 'interest' ? 'Interest' : 'Principal Back'}) on ${formatShortDate(entry.date)}`
     );
   };
 
@@ -1354,6 +1356,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                   <button
                     type="button"
                     className={`segmented-btn ${payKind === 'interest' ? 'active' : ''}`}
+                    style={{ fontSize: 12 }}
                     onClick={() => {
                       setPayKind('interest');
                       if (selectedLoanSummary.monthlyInterestOnRemaining > 0) {
@@ -1361,19 +1364,37 @@ export const InterestView: React.FC<InterestViewProps> = ({
                       }
                     }}
                   >
-                    Interest Paid
+                    Interest
                   </button>
                   <button
                     type="button"
                     className={`segmented-btn ${payKind === 'principal' ? 'active' : ''}`}
+                    style={{ fontSize: 12 }}
                     onClick={() => {
                       setPayKind('principal');
                       setPayAmount(String(selectedLoanSummary.principalRemaining));
                     }}
                   >
-                    Principal Return
+                    Principal Back
+                  </button>
+                  <button
+                    type="button"
+                    className={`segmented-btn ${payKind === 'topup' ? 'active' : ''}`}
+                    style={{ fontSize: 12 }}
+                    onClick={() => {
+                      setPayKind('topup');
+                      setPayAmount('');
+                    }}
+                  >
+                    + Give More
                   </button>
                 </div>
+
+                {payKind === 'topup' && (
+                  <p className="helper-text" style={{ color: 'var(--brand-gold-ink-strong)' }}>
+                    Adds extra principal to this loan from the transaction date — monthly interest updates automatically.
+                  </p>
+                )}
 
                 {payKind === 'interest' && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1406,7 +1427,9 @@ export const InterestView: React.FC<InterestViewProps> = ({
 
                 <div className="field-row-2">
                   <div className="field-group">
-                    <label className="field-label" htmlFor="lp-amt">Amount (₹)</label>
+                    <label className="field-label" htmlFor="lp-amt">
+                      {payKind === 'topup' ? 'Extra Principal Given (₹)' : 'Amount (₹)'}
+                    </label>
                     <input
                       id="lp-amt"
                       type="number"
@@ -1452,14 +1475,16 @@ export const InterestView: React.FC<InterestViewProps> = ({
                       className="field-input"
                       value={payNote}
                       onChange={(e) => setPayNote(e.target.value)}
-                      placeholder="Month / ref"
+                      placeholder={payKind === 'topup' ? 'Reason / top-up ref' : 'Month / ref'}
                     />
                   </div>
                 </div>
 
                 <button type="submit" className="btn btn-primary btn-full">
                   <CheckCircle2 size={16} />
-                  Save {payKind === 'interest' ? 'Interest' : 'Principal'} Transaction
+                  {payKind === 'topup'
+                    ? 'Add Extra Principal (Give More)'
+                    : `Save ${payKind === 'interest' ? 'Interest' : 'Principal Back'} Transaction`}
                 </button>
               </form>
             )}
@@ -1476,9 +1501,21 @@ export const InterestView: React.FC<InterestViewProps> = ({
                       <div key={p.id} className="list-row">
                         <div className="row-main">
                           <p className="row-title num">
-                            {formatINR(p.amount)}
-                            <span className={`badge ${p.kind === 'principal' ? 'badge-gold' : 'badge-paid'}`}>
-                              {p.kind === 'principal' ? 'Principal' : 'Interest'}
+                            {p.kind === 'topup' ? `+${formatINR(p.amount)}` : formatINR(p.amount)}
+                            <span
+                              className={`badge ${
+                                p.kind === 'topup'
+                                  ? 'badge-partial'
+                                  : p.kind === 'principal'
+                                  ? 'badge-gold'
+                                  : 'badge-paid'
+                              }`}
+                            >
+                              {p.kind === 'topup'
+                                ? 'Given (+Principal)'
+                                : p.kind === 'principal'
+                                ? 'Principal Back'
+                                : 'Interest'}
                             </span>
                             <span className="badge badge-upcoming">{p.mode}</span>
                           </p>

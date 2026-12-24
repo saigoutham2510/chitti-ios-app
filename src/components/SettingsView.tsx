@@ -426,6 +426,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </section>
 
+      {/* Default Quick-Pay Mode (UPI / Cash / Bank) */}
+      <section className="card list-stack" style={{ gap: 10 }}>
+        <div>
+          <p className="row-title">Default Quick-Pay Mode</p>
+          <p className="helper-text">
+            Payment mode saved when you tap the 1-tap ✓ Paid shortcut.
+          </p>
+        </div>
+        <div className="segmented" role="radiogroup" aria-label="Default quick-pay mode">
+          {(['UPI', 'Cash', 'Bank'] as const).map((m) => {
+            const current = data.settings.defaultPaymentMode ?? 'UPI';
+            return (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={current === m}
+                className={`segmented-btn ${current === m ? 'active' : ''}`}
+                onClick={() => {
+                  onUpdateSettings({
+                    ...data.settings,
+                    defaultPaymentMode: m,
+                  });
+                  onShowToast(`Quick-pay default set to ${m} ✓`);
+                }}
+              >
+                {m}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Install on iPhone Guide */}
       <section className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: 'rgba(45, 185, 132, 0.24)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 6 }}>

@@ -313,24 +313,52 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     openWhatsApp(member.phone, msg);
   };
 
-  const handleSendChitDetails = (targetChits: PersonChit[]) => {
+  const [includeInterestInText, setIncludeInterestInText] = useState(true);
+
+  const buildInterestLinesForStatement = () => {
+    if (!includeInterestInText || totals.activeLoans.length === 0) return [];
+    const lines: Array<{ label: string; amount: number }> = [];
+    for (const loan of totals.activeLoans) {
+      const s = getLoanLiveSummary(loan);
+      if (s.interestBalanceDue > 0) {
+        const mos =
+          s.monthlyInterestOnRemaining > 0
+            ? Math.round(s.interestBalanceDue / s.monthlyInterestOnRemaining)
+            : 0;
+        lines.push({
+          label: mos > 1 ? `Interest (${mos} mos)` : 'Interest',
+          amount: s.interestBalanceDue,
+        });
+      } else if (totals.totalDue === 0 && s.monthlyInterestOnRemaining > 0) {
+        lines.push({
+          label: 'Interest',
+          amount: s.monthlyInterestOnRemaining,
+        });
+      }
+    }
+    return lines;
+  };
+
+  const handleSendChitDetails = (targetChits: PersonChit[], withInterest = false) => {
     if (targetChits.length === 0) return;
     const msg = composePersonChitSummaryMessage({
       memberName: member.name,
       chits: targetChits,
+      interestLines: withInterest ? buildInterestLinesForStatement() : undefined,
     });
     openWhatsApp(member.phone, msg);
   };
 
-  const handleCopyChitDetails = async (targetChits: PersonChit[]) => {
+  const handleCopyChitDetails = async (targetChits: PersonChit[], withInterest = false) => {
     if (targetChits.length === 0) return;
     const msg = composePersonChitSummaryMessage({
       memberName: member.name,
       chits: targetChits,
+      interestLines: withInterest ? buildInterestLinesForStatement() : undefined,
     });
     try {
       await navigator.clipboard.writeText(msg);
-      onShowToast('Copied chit explanation text ✓');
+      onShowToast('Copied statement text ✓');
     } catch {
       onShowToast('Tap WhatsApp to share details.');
     }
@@ -475,7 +503,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
         </div>
       </section>
 
-      {/* Send Detailed Chit Status Explanation on WhatsApp */}
+      {/* Send Detailed Chit (+ Interest) Status Explanation on WhatsApp */}
       {chits.length > 0 && (
         <div
           className="card"
@@ -484,40 +512,66 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
             borderColor: 'rgba(27, 143, 72, 0.24)',
             padding: '11px 13px',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
+            flexDirection: 'column',
+            gap: 8,
           }}
         >
-          <div style={{ minWidth: 0 }}>
-            <p className="row-title" style={{ fontSize: 13.5, color: 'var(--whatsapp)' }}>
-              <FileText size={14} /> Send Chit Status Details
-            </p>
-            <p className="helper-text" style={{ color: 'var(--whatsapp-ink)' }}>
-              Simple month-wise amounts &amp; total for WhatsApp.
-            </p>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+            <div style={{ minWidth: 0 }}>
+              <p className="row-title" style={{ fontSize: 13.5, color: 'var(--whatsapp)' }}>
+                <FileText size={14} /> Send Status Statement
+              </p>
+              <p className="helper-text" style={{ color: 'var(--whatsapp-ink)' }}>
+                Simple month-wise amounts &amp; total for WhatsApp.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ background: 'var(--whatsapp)', color: 'var(--bg-surface)', padding: '0 10px' }}
+                onClick={() => handleSendChitDetails(chits, true)}
+              >
+                <MessageCircle size={14} />
+                Send
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ background: 'var(--bg-surface)', padding: '0 9px' }}
+                title="Copy text message"
+                aria-label="Copy statement text"
+                onClick={() => handleCopyChitDetails(chits, true)}
+              >
+                <Copy size={14} />
+              </button>
+            </div>
           </div>
-          <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{ background: 'var(--whatsapp)', color: 'var(--bg-surface)', padding: '0 10px' }}
-              onClick={() => handleSendChitDetails(chits)}
+
+          {totals.activeLoans.length > 0 && (
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+                fontSize: 12.2,
+                fontWeight: 600,
+                color: 'var(--whatsapp-ink)',
+                cursor: 'pointer',
+              }}
             >
-              <MessageCircle size={14} />
-              Send
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              style={{ background: 'var(--bg-surface)', padding: '0 9px' }}
-              title="Copy text message"
-              aria-label="Copy chit details text"
-              onClick={() => handleCopyChitDetails(chits)}
-            >
-              <Copy size={14} />
-            </button>
-          </div>
+              <input
+                type="checkbox"
+                checked={includeInterestInText}
+                onChange={(e) => setIncludeInterestInText(e.target.checked)}
+                style={{ width: 15, height: 15, accentColor: 'var(--whatsapp)' }}
+              />
+              <span className="num">
+                Include monthly interest in statement
+                {totals.loanIntDue > 0 ? ` (${formatINR(totals.loanIntDue)} pending)` : ''}
+              </span>
+            </label>
+          )}
         </div>
       )}
 

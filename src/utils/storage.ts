@@ -292,6 +292,12 @@ export function normalizeToV2(parsed: any): AppData | null {
       ? rawTheme
       : 'system';
 
+  const rawPayMode = parsed.settings?.defaultPaymentMode;
+  const defaultPaymentMode =
+    rawPayMode === 'Cash' || rawPayMode === 'Bank' || rawPayMode === 'UPI'
+      ? rawPayMode
+      : 'UPI';
+
   const baseSettings = {
     organizerName: cleanName,
     organizerPhone: parsed.settings?.organizerPhone ?? '',
@@ -299,6 +305,7 @@ export function normalizeToV2(parsed: any): AppData | null {
     passcodeEnabled: Boolean(parsed.settings?.passcodeEnabled),
     passcode: parsed.settings?.passcode || '1234',
     biometricEnabled: Boolean(parsed.settings?.biometricEnabled),
+    defaultPaymentMode,
     themeMode,
     gistToken: parsed.settings?.gistToken,
     gistId: parsed.settings?.gistId,

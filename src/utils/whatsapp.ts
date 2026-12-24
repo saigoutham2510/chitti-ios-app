@@ -322,9 +322,11 @@ function compactChitLabel(rawLabel: string | undefined, memberName: string): str
 export function composePersonChitSummaryMessage(params: {
   memberName: string;
   chits: PersonChit[];
+  interestLines?: Array<{ label: string; amount: number }>;
 }): string {
   const activeChits = params.chits.filter((c) => c.status === 'active');
   const targetChits = activeChits.length > 0 ? activeChits : params.chits;
+  const extraInterest = (params.interestLines ?? []).filter((l) => l.amount > 0);
 
   let grandPending = 0;
   let grandMonthly = 0;
@@ -361,22 +363,29 @@ export function composePersonChitSummaryMessage(params: {
     latestYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }
 
+  const interestTotal = extraInterest.reduce((sum, l) => sum + l.amount, 0);
   const hasPending = grandPending > 0;
-  const totalAmount = hasPending ? grandPending : grandMonthly;
+  const totalAmount = (hasPending ? grandPending : grandMonthly) + interestTotal;
   const totalStr = formatPlainINR(totalAmount);
 
-  const formattedRows = rowData.map((r) => {
-    const amtCol = hasPending
-      ? r.overdue > 0
-        ? formatPlainINR(r.overdue)
-        : 'Paid'
-      : formatPlainINR(r.monthlyDue);
-    const extraMos = hasPending && r.pendingMonths > 1 ? ` (${r.pendingMonths} mos)` : '';
-    return {
-      amtCol,
-      desc: `${r.monthText}${extraMos}`,
-    };
-  });
+  const formattedRows = [
+    ...rowData.map((r) => {
+      const amtCol = hasPending
+        ? r.overdue > 0
+          ? formatPlainINR(r.overdue)
+          : 'Paid'
+        : formatPlainINR(r.monthlyDue);
+      const extraMos = hasPending && r.pendingMonths > 1 ? ` (${r.pendingMonths} mos)` : '';
+      return {
+        amtCol,
+        desc: `${r.monthText}${extraMos}`,
+      };
+    }),
+    ...extraInterest.map((l) => ({
+      amtCol: formatPlainINR(l.amount),
+      desc: l.label,
+    })),
+  ];
 
   const amtW = Math.max(totalStr.length, ...formattedRows.map((r) => r.amtCol.length));
   const divider = '-'.repeat(amtW);

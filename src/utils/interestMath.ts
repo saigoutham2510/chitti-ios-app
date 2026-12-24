@@ -175,6 +175,7 @@ export function calculateInterest(params: {
 
 export interface LoanLiveSummary {
   principalOriginal: number;
+  principalAdded: number;
   principalRepaid: number;
   principalRemaining: number;
   interestPaid: number;
@@ -199,7 +200,7 @@ export interface LoanLiveSummary {
  * Calculates live simple interest on Principal alone up to `asOfDate` (defaults to today),
  * strictly by completed monthly cycles anchored on `loan.startDate` (date they took the money).
  * No day-by-day pro-rating is added for an incomplete month.
- * Adjusts automatically on subsequent cycles if partial principal is returned.
+ * Adjusts automatically on subsequent cycles if partial principal is returned or topped up.
  */
 export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): LoanLiveSummary {
   const monthlyRatePercent = Math.max(0, toMonthlyRate(loan.ratePercent, loan.rateUnit));
@@ -208,11 +209,13 @@ export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): Loan
 
   const sortedPayments = [...loan.payments].sort((a, b) => a.date.localeCompare(b.date));
   const principalPayments = sortedPayments.filter((p) => p.kind === 'principal');
+  const topupPayments = sortedPayments.filter((p) => p.kind === 'topup');
   const interestPayments = sortedPayments.filter((p) => p.kind === 'interest');
   const interestPaid = interestPayments.reduce((sum, p) => sum + p.amount, 0);
 
+  const principalAdded = topupPayments.reduce((sum, p) => sum + p.amount, 0);
   const principalRepaid = principalPayments.reduce((sum, p) => sum + p.amount, 0);
-  const principalRemaining = Math.max(0, loan.principal - principalRepaid);
+  const principalRemaining = Math.max(0, loan.principal + principalAdded - principalRepaid);
 
   const effectiveEndDate =
     loan.status === 'closed' && sortedPayments.length > 0
@@ -227,10 +230,13 @@ export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): Loan
   const cycleAmounts: number[] = [];
   for (let c = 1; c <= completedMonths; c++) {
     const cycleStartDate = addCalendarMonthsISO(loan.startDate, c - 1);
+    const addedBeforeCycle = topupPayments
+      .filter((p) => p.date <= cycleStartDate)
+      .reduce((sum, p) => sum + p.amount, 0);
     const repaidBeforeCycle = principalPayments
       .filter((p) => p.date <= cycleStartDate)
       .reduce((sum, p) => sum + p.amount, 0);
-    const cyclePrincipal = Math.max(0, loan.principal - repaidBeforeCycle);
+    const cyclePrincipal = Math.max(0, loan.principal + addedBeforeCycle - repaidBeforeCycle);
     const amt = Math.round(cyclePrincipal * rMonth);
     cycleAmounts.push(amt);
     accruedInterest += amt;
@@ -299,6 +305,7 @@ export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): Loan
 
   return {
     principalOriginal: loan.principal,
+    principalAdded,
     principalRepaid,
     principalRemaining,
     interestPaid,

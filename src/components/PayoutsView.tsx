@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   Trash2,
+  TrendingUp,
   User,
 } from 'lucide-react';
 import type { AppData, PaymentMode, PersonChit } from '../types';
@@ -24,6 +25,7 @@ import {
   getMonthPayout,
 } from '../utils/chitMath';
 import { formatShortDate } from '../utils/interestMath';
+import { ForecastSheet } from './ForecastSheet';
 
 interface PayoutsViewProps {
   data: AppData;
@@ -81,6 +83,7 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
   const [viewMode, setViewMode] = useState<PayoutViewMode>('by_month');
   const [statusFilter, setStatusFilter] = useState<PayoutStatusFilter>('all');
   const [query, setQuery] = useState('');
+  const [showForecast, setShowForecast] = useState(false);
 
   const curYM = useMemo(() => getCurrentYearMonth(), []);
   const curMonthLabel = useMemo(() => getCalendarMonthLabel(curYM, 1), [curYM]);
@@ -558,20 +561,36 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
               )}
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-sm"
-            style={{
-              background: 'rgba(255,255,255,0.18)',
-              color: '#f5dfa2',
-              flexShrink: 0,
-              padding: '0 10px',
-            }}
-            onClick={onOpenAddPayout}
-          >
-            <Plus size={14} />
-            Add
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{
+                background: 'rgba(255,255,255,0.14)',
+                color: '#ffffff',
+                flexShrink: 0,
+                padding: '0 9px',
+              }}
+              onClick={() => setShowForecast(true)}
+            >
+              <TrendingUp size={14} />
+              Forecast
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{
+                background: 'rgba(255,255,255,0.18)',
+                color: '#f5dfa2',
+                flexShrink: 0,
+                padding: '0 10px',
+              }}
+              onClick={onOpenAddPayout}
+            >
+              <Plus size={14} />
+              Add
+            </button>
+          </div>
         </div>
 
         {summary.thisMonthTotal > 0 && (
@@ -1011,6 +1030,11 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
           </div>
         )
       )}
+      <ForecastSheet
+        open={showForecast}
+        onClose={() => setShowForecast(false)}
+        data={data}
+      />
     </div>
   );
 };

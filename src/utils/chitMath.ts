@@ -773,6 +773,21 @@ export function getMonthlyCashFlowReport(
   for (const loan of data.loans) {
     for (const lp of loan.payments) {
       if (lp.date?.startsWith(yearMonth)) {
+        if (lp.kind === 'topup') {
+          payoutsDisbursed += lp.amount;
+          payoutsCount += 1;
+          payoutByMode[lp.mode] = (payoutByMode[lp.mode] ?? 0) + lp.amount;
+          transactions.push({
+            id: lp.id,
+            date: lp.date,
+            personName: loan.borrowerName,
+            title: 'Principal Top-Up (Given)',
+            amount: lp.amount,
+            mode: lp.mode,
+            kind: 'payout_out',
+          });
+          continue;
+        }
         if (lp.kind === 'interest') {
           interestCollected += lp.amount;
         } else {
@@ -789,6 +804,25 @@ export function getMonthlyCashFlowReport(
           kind: lp.kind === 'interest' ? 'interest_in' : 'principal_in',
         });
       }
+    }
+  }
+
+  for (const mp of data.extraPayouts ?? []) {
+    if (mp.status === 'pending') continue;
+    const matchYM = mp.payoutDate?.startsWith(yearMonth) || mp.payoutMonth === yearMonth;
+    if (matchYM) {
+      payoutsDisbursed += mp.amount;
+      payoutsCount += 1;
+      payoutByMode[mp.mode] = (payoutByMode[mp.mode] ?? 0) + mp.amount;
+      transactions.push({
+        id: mp.id,
+        date: mp.payoutDate || `${mp.payoutMonth}-15`,
+        personName: mp.personName,
+        title: mp.chitLabel || 'Payout',
+        amount: mp.amount,
+        mode: mp.mode,
+        kind: 'payout_out',
+      });
     }
   }
 
@@ -962,10 +996,13 @@ export function getMonthCashflowProjection(
       if (loan.status !== 'active') continue;
       // Loan generates monthly interest once at least 1 cycle falls in or before yearMonth
       if (loan.startDate && loan.startDate.slice(0, 7) < yearMonth) {
+        const added = loan.payments
+          .filter((p) => p.kind === 'topup')
+          .reduce((sum, p) => sum + p.amount, 0);
         const repaid = loan.payments
           .filter((p) => p.kind === 'principal')
           .reduce((sum, p) => sum + p.amount, 0);
-        const remaining = Math.max(0, loan.principal - repaid);
+        const remaining = Math.max(0, loan.principal + added - repaid);
         const monthlyRate = loan.rateUnit === 'monthly' ? loan.ratePercent : loan.ratePercent / 12;
         expectedInterestInflow += Math.round(remaining * (monthlyRate / 100));
       }

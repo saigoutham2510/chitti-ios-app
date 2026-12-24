@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Award,
   Calculator,
+  Eye,
+  EyeOff,
   Home,
   Lock,
   MessageCircle,
@@ -90,6 +92,13 @@ export const App: React.FC = () => {
 
   // Local PIN lock state
   const [unlocked, setUnlocked] = useState<boolean>(() => !loadAppData().settings.passcodeEnabled);
+  // Privacy blur toggle (1-tap hide all rupee amounts in public)
+  const [privacyBlur, setPrivacyBlur] = useState<boolean>(false);
+
+  // Sync privacy blur attribute on root element
+  useEffect(() => {
+    document.documentElement.setAttribute('data-privacy', privacyBlur ? 'blur' : 'off');
+  }, [privacyBlur]);
 
   // Interactive Toast feedback (supports 5-second Undo & 1-tap WhatsApp Receipt)
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -635,6 +644,8 @@ export const App: React.FC = () => {
     );
   };
 
+  const defaultPayMode: PaymentMode = data.settings.defaultPaymentMode ?? 'UPI';
+
   const handleQuickPayFull = (chitId: string, month: number) => {
     const target = data.chits.find((c) => c.id === chitId);
     if (!target) return;
@@ -649,7 +660,7 @@ export const App: React.FC = () => {
       id: entryId,
       amount: st.remaining,
       date: payDate,
-      mode: 'UPI',
+      mode: defaultPayMode,
       note: isAdvance ? 'Advance Paid' : 'Quick Paid',
     };
 
@@ -682,7 +693,7 @@ export const App: React.FC = () => {
             const msg = composeSimpleReceiptMessage({
               memberName: member.name,
               amount: st.remaining,
-              mode: 'UPI',
+              mode: defaultPayMode,
               date: payDate,
             });
             openWhatsApp(member.phone, msg);
@@ -794,7 +805,7 @@ export const App: React.FC = () => {
         amount: amt,
         date: payDate,
         kind: 'interest',
-        mode: 'UPI',
+        mode: defaultPayMode,
         note: `M${c} interest (Quick Paid)`,
         cycleMonth: c,
       });
@@ -808,7 +819,7 @@ export const App: React.FC = () => {
         amount: remainingDue,
         date: payDate,
         kind: 'interest',
-        mode: 'UPI',
+        mode: defaultPayMode,
         note: 'Interest (Quick Paid)',
       });
       total += remainingDue;
@@ -839,7 +850,7 @@ export const App: React.FC = () => {
           amount: total,
           date: payDate,
           kind: 'interest',
-          mode: 'UPI',
+          mode: defaultPayMode,
           note: `M${sum.nextDueCycle} interest (Advance Paid)`,
           cycleMonth: sum.nextDueCycle,
         },
@@ -872,7 +883,7 @@ export const App: React.FC = () => {
         const msg = composeSimpleReceiptMessage({
           memberName: loan.borrowerName,
           amount: total,
-          mode: 'UPI',
+          mode: defaultPayMode,
           date: payDate,
         });
         openWhatsApp(loan.borrowerPhone, msg);
@@ -902,7 +913,7 @@ export const App: React.FC = () => {
             id: entryId,
             amount: st.remaining,
             date: payDate,
-            mode: 'UPI',
+            mode: defaultPayMode,
             note: 'Quick Paid All',
           });
         }
@@ -940,7 +951,7 @@ export const App: React.FC = () => {
             id: entryId,
             amount: st.remaining,
             date: payDate,
-            mode: 'UPI',
+            mode: defaultPayMode,
             note: 'Advance Paid',
           });
         }
@@ -957,7 +968,7 @@ export const App: React.FC = () => {
             amount: sum.monthlyInterestOnRemaining,
             date: payDate,
             kind: 'interest',
-            mode: 'UPI',
+            mode: defaultPayMode,
             note: `M${sum.nextDueCycle} interest (Advance Paid)`,
             cycleMonth: sum.nextDueCycle,
           };
@@ -1027,7 +1038,7 @@ export const App: React.FC = () => {
             const msg = composeSimpleReceiptMessage({
               memberName: member.name,
               amount: totalPaidNow,
-              mode: 'UPI',
+              mode: defaultPayMode,
               date: payDate,
             });
             openWhatsApp(member.phone, msg);
@@ -1201,7 +1212,16 @@ export const App: React.FC = () => {
             <p className="top-bar-subtitle">By Person</p>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            type="button"
+            className={`icon-btn ${privacyBlur ? 'primary' : ''}`}
+            aria-label={privacyBlur ? 'Show amounts' : 'Hide amounts'}
+            title={privacyBlur ? 'Show amounts' : 'Hide amounts'}
+            onClick={() => setPrivacyBlur((v) => !v)}
+          >
+            {privacyBlur ? <EyeOff size={16} /> : <Eye size={16} />}
+          </button>
           {data.settings.passcodeEnabled && (
             <button
               type="button"
@@ -1289,6 +1309,7 @@ export const App: React.FC = () => {
             onQuickCollect={(chitId, month) => setCollectTarget({ chitId, month })}
             onQuickPayFull={handleQuickPayFull}
             onQuickPayAllForPerson={handleQuickPayAllForPerson}
+            onQuickPayLoanInterest={handleQuickPayLoanInterest}
             onMarkChitSettled={handleMarkChitSettled}
             onDeleteChit={handleDeleteChit}
             onSyncAllMonths={handleSyncAllMonths}
