@@ -286,7 +286,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 App Lock (Face ID & PIN)
               </p>
               <p className="helper-text">
-                Keep Jade private — locks automatically when you leave the app
+                Keep Jade private — locks automatically when you leave
               </p>
             </div>
           </div>
@@ -299,100 +299,98 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           />
         </div>
 
-        {pinEnabled && (
-          <div className="list-stack" style={{ gap: 10 }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-              <div className="field-group" style={{ flex: 1 }}>
-                <label className="field-label" htmlFor="set-pin">
-                  4-Digit PIN (Fallback)
-                </label>
-                <input
-                  id="set-pin"
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  className="field-input num"
-                  value={pinCode}
-                  onChange={(e) => setPinCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="4 digits"
-                />
-              </div>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                style={{ minHeight: 42, padding: '0 14px' }}
-                onClick={handleSavePinOnly}
-              >
-                Save PIN
-              </button>
+        {/* Face ID / Touch ID Setup — always visible for 1-tap setup */}
+        <div
+          style={{
+            background: 'var(--bg-subtle)',
+            borderRadius: 12,
+            padding: '10px 12px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+            <ScanFace size={18} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
+            <div style={{ minWidth: 0 }}>
+              <p className="row-title" style={{ fontSize: 13.5 }}>
+                Face ID / Touch ID
+                {data.settings.biometricEnabled && bioRegistered && (
+                  <span className="badge badge-paid">
+                    <CheckCircle2 size={11} /> Active
+                  </span>
+                )}
+              </p>
+              <p className="helper-text">
+                {data.settings.biometricEnabled && bioRegistered
+                  ? 'Tap Face ID on lock screen to unlock instantly'
+                  : bioSupported
+                  ? 'Tap Enable to unlock Jade with your iPhone Face ID'
+                  : 'Tap to register Face ID (iPhone Safari / Home Screen)'}
+              </p>
             </div>
-
-            {/* Face ID / Touch ID Setup */}
-            <div
-              style={{
-                background: 'var(--bg-subtle)',
-                borderRadius: 12,
-                padding: '10px 12px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                <ScanFace size={18} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
-                <div>
-                  <p className="row-title" style={{ fontSize: 13.5 }}>
-                    Face ID / Touch ID
-                    {data.settings.biometricEnabled && bioRegistered && (
-                      <span className="badge badge-paid">
-                        <CheckCircle2 size={11} /> Active
-                      </span>
-                    )}
-                  </p>
-                  <p className="helper-text">
-                    {!bioSupported
-                      ? 'Supported on iPhone Safari / Home Screen app'
-                      : data.settings.biometricEnabled && bioRegistered
-                      ? 'Tap Face ID on lock screen to unlock instantly'
-                      : 'Use your iPhone Face ID to unlock Jade'}
-                  </p>
-                </div>
-              </div>
-              {bioSupported &&
-                (data.settings.biometricEnabled && bioRegistered ? (
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    onClick={handleDisableFaceId}
-                  >
-                    Turn Off
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={bioBusy}
-                    onClick={() => {
-                      void handleEnableFaceId();
-                    }}
-                  >
-                    <ScanFace size={14} />
-                    {bioBusy ? 'Setting up...' : 'Enable Face ID'}
-                  </button>
-                ))}
-            </div>
-
+          </div>
+          {data.settings.biometricEnabled && bioRegistered ? (
             <button
               type="button"
-              className="btn btn-outline btn-full btn-sm"
-              onClick={onLockNow}
+              className="btn btn-outline btn-sm"
+              onClick={handleDisableFaceId}
             >
-              <Lock size={14} />
-              Lock Jade Now (Test Unlock)
+              Turn Off
             </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={bioBusy}
+              onClick={() => {
+                void handleEnableFaceId();
+              }}
+            >
+              <ScanFace size={14} />
+              {bioBusy ? 'Setting up...' : 'Enable Face ID'}
+            </button>
+          )}
+        </div>
+
+        {/* 4-Digit PIN Setup */}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <div className="field-group" style={{ flex: 1 }}>
+            <label className="field-label" htmlFor="set-pin">
+              4-Digit PIN {pinEnabled ? '(Active)' : '(Optional Backup)'}
+            </label>
+            <input
+              id="set-pin"
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              className="field-input num"
+              value={pinCode}
+              onChange={(e) => setPinCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="4 digits"
+            />
           </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ minHeight: 42, padding: '0 14px' }}
+            onClick={handleSavePinOnly}
+          >
+            Save PIN
+          </button>
+        </div>
+
+        {pinEnabled && (
+          <button
+            type="button"
+            className="btn btn-outline btn-full btn-sm"
+            onClick={onLockNow}
+          >
+            <Lock size={14} />
+            Lock Jade Now (Test Unlock)
+          </button>
         )}
       </section>
 
