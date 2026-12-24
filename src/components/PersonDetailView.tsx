@@ -31,6 +31,7 @@ import {
   getChitPayoutMonthLabel,
   getEndMonthLabel,
   getMonthPayout,
+  getRealtimeCurrentMonth,
   todayISO,
 } from '../utils/chitMath';
 import { getLoanLiveSummary } from '../utils/interestMath';
@@ -1283,13 +1284,32 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   type="month"
                   className="field-input"
                   value={ecStartMonth}
-                  onChange={(e) => setEcStartMonth(e.target.value)}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    setEcStartMonth(nextStart);
+                    if (/^\d{4}-\d{2}$/.test(nextStart)) {
+                      const safeDur = Math.max(2, Math.min(60, Number(ecDuration) || 20));
+                      setEcCurrentMonth(String(getRealtimeCurrentMonth(nextStart, safeDur)));
+                    }
+                  }}
                   required
                 />
               </div>
               <div className="field-group">
                 <label className="field-label">
-                  Current Month (1–{Math.max(2, Math.min(60, Number(ecDuration) || 20))})
+                  Current Month
+                  {/^\d{4}-\d{2}$/.test(ecStartMonth)
+                    ? ` • ${getCalendarMonthLabel(
+                        ecStartMonth,
+                        Math.max(
+                          1,
+                          Math.min(
+                            Math.max(2, Math.min(60, Number(ecDuration) || 20)),
+                            Number(ecCurrentMonth) || 1
+                          )
+                        )
+                      )}`
+                    : ` (1–${Math.max(2, Math.min(60, Number(ecDuration) || 20))})`}
                 </label>
                 <input
                   type="number"

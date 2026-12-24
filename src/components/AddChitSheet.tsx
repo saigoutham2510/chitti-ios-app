@@ -5,8 +5,11 @@ import {
   PRESET_PLANS,
   formatINR,
   generateId,
+  getCalendarMonthLabel,
   getCalendarYearMonth,
+  getCurrentYearMonth,
   getMonthPayout,
+  getRealtimeCurrentMonth,
 } from '../utils/chitMath';
 import {
   loadSavedContacts,
@@ -50,7 +53,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   const [postLiftExtra, setPostLiftExtra] = useState(1000);
   const [month1Payout, setMonth1Payout] = useState(95000);
   const [monthlyIncrement, setMonthlyIncrement] = useState(1000);
-  const [startMonth, setStartMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [startMonth, setStartMonth] = useState(() => getCurrentYearMonth());
   const [currentMonth, setCurrentMonth] = useState(1);
   const [markPriorPaid, setMarkPriorPaid] = useState(true);
   const [dueDay, setDueDay] = useState(10);
@@ -74,22 +77,37 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
       }
       setQuantity(1);
       setLabel('');
+      const todayYM = getCurrentYearMonth();
+      setStartMonth(todayYM);
       setCurrentMonth(1);
       setMarkPriorPaid(true);
     }
   }, [open, defaultMemberId, members.length]);
+
+  const handleStartMonthChange = (nextStart: string) => {
+    setStartMonth(nextStart);
+    if (/^\d{4}-\d{2}$/.test(nextStart)) {
+      setCurrentMonth(getRealtimeCurrentMonth(nextStart, durationMonths));
+    }
+  };
 
   const handleSelectChitType = (mode: 'standard' | 'fixed') => {
     setChitType(mode);
     if (mode === 'fixed') {
       const nextMonths = durationMonths === 20 ? 25 : durationMonths;
       setDurationMonths(nextMonths);
+      if (/^\d{4}-\d{2}$/.test(startMonth)) {
+        setCurrentMonth(getRealtimeCurrentMonth(startMonth, nextMonths));
+      }
       setPostLiftExtra(0);
       if (chitValue > 0) {
         setBaseInstallment(Math.round(chitValue / nextMonths));
       }
     } else {
       setDurationMonths(20);
+      if (/^\d{4}-\d{2}$/.test(startMonth)) {
+        setCurrentMonth(getRealtimeCurrentMonth(startMonth, 20));
+      }
       if (chitValue > 0) {
         setBaseInstallment(Math.round(chitValue / 20));
         setPostLiftExtra(Math.round(chitValue * 0.01));
@@ -108,6 +126,9 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
       setPostLiftExtra(0);
     } else {
       setDurationMonths(p.durationMonths);
+      if (/^\d{4}-\d{2}$/.test(startMonth)) {
+        setCurrentMonth(getRealtimeCurrentMonth(startMonth, p.durationMonths));
+      }
       setBaseInstallment(p.baseInstallment);
       setPostLiftExtra(p.postLiftExtra);
     }
@@ -130,7 +151,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   const handleDurationChange = (months: number) => {
     const safe = Math.max(2, Math.min(60, Math.round(months) || 20));
     setDurationMonths(safe);
-    if (currentMonth > safe) setCurrentMonth(safe);
+    if (/^\d{4}-\d{2}$/.test(startMonth)) {
+      setCurrentMonth(getRealtimeCurrentMonth(startMonth, safe));
+    } else if (currentMonth > safe) {
+      setCurrentMonth(safe);
+    }
     if (chitValue > 0) {
       setBaseInstallment(Math.round(chitValue / safe));
       if (safe === 25) {
@@ -605,12 +630,17 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
               type="month"
               className="field-input"
               value={startMonth}
-              onChange={(e) => setStartMonth(e.target.value)}
+              onChange={(e) => handleStartMonthChange(e.target.value)}
               required
             />
           </div>
           <div className="field-group">
-            <label className="field-label" htmlFor="ac-cur">Current Month (1–{durationMonths})</label>
+            <label className="field-label" htmlFor="ac-cur">
+              Current Month
+              {/^\d{4}-\d{2}$/.test(startMonth)
+                ? ` • ${getCalendarMonthLabel(startMonth, Math.max(1, Math.min(durationMonths, currentMonth)))}`
+                : ` (1–${durationMonths})`}
+            </label>
             <input
               id="ac-cur"
               type="number"
