@@ -13,6 +13,7 @@ import {
   todayISO,
 } from '../utils/chitMath';
 import { BottomSheet } from './BottomSheet';
+import { PersonAutocomplete } from './PersonAutocomplete';
 
 export interface PayoutSubmission {
   status: 'pending' | 'paid';
@@ -399,38 +400,40 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
                   <label className="field-label" htmlFor={`${idPrefix}-person`}>
                     Person
                   </label>
-                  <select
+                  <PersonAutocomplete
                     id={`${idPrefix}-person`}
-                    className="field-select"
-                    value={draft.memberId}
-                    onChange={(e) => handleSelectMember(draft.rowKey, e.target.value)}
-                  >
-                    <option value="">— Type Name (Other / New) —</option>
-                    {members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
+                    members={members}
+                    value={
+                      draft.memberId
+                        ? members.find((m) => m.id === draft.memberId)?.name ?? draft.customName
+                        : draft.customName
+                    }
+                    selectedMemberId={draft.memberId}
+                    placeholder="Type name to pick person or enter new..."
+                    required
+                    allowCreateNew
+                    newPersonHint="Standalone payout recipient"
+                    onChangeText={(txt) => {
+                      updateRow(draft.rowKey, (prev) => ({
+                        ...prev,
+                        memberId: '',
+                        customName: txt,
+                        chitId: '',
+                        liftMonth: '',
+                      }));
+                    }}
+                    onSelectMember={(m) => handleSelectMember(draft.rowKey, m.id)}
+                    onClear={() => {
+                      updateRow(draft.rowKey, (prev) => ({
+                        ...prev,
+                        memberId: '',
+                        customName: '',
+                        chitId: '',
+                        liftMonth: '',
+                      }));
+                    }}
+                  />
                 </div>
-
-                {!draft.memberId && (
-                  <div className="field-group">
-                    <label className="field-label" htmlFor={`${idPrefix}-cname`}>
-                      Person Name
-                    </label>
-                    <input
-                      id={`${idPrefix}-cname`}
-                      className="field-input"
-                      value={draft.customName}
-                      onChange={(e) =>
-                        updateRow(draft.rowKey, (prev) => ({ ...prev, customName: e.target.value }))
-                      }
-                      placeholder="e.g., Padma Garu"
-                      required
-                    />
-                  </div>
-                )}
 
                 {draft.memberId && unpaidChits.length > 0 && (
                   <div className="field-group">

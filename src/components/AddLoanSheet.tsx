@@ -8,6 +8,7 @@ import {
   getNextInterestDueDate,
 } from '../utils/interestMath';
 import { BottomSheet } from './BottomSheet';
+import { PersonAutocomplete } from './PersonAutocomplete';
 
 function parseNum(raw: string): number {
   const cleaned = raw.replace(/,/g, '').trim();
@@ -80,15 +81,6 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
     if (cycles > 0) setMarkPastPaid(true);
   };
 
-  const handleSelectLinkedMember = (memberId: string) => {
-    setLinkedMemberId(memberId);
-    const m = members.find((item) => item.id === memberId);
-    if (m) {
-      setBorrowerName(m.name);
-      setBorrowerPhone(m.phone);
-    }
-  };
-
   const principalNum = Math.max(0, parseNum(principal));
   const rateNum = Math.max(0, parseNum(ratePercent));
   const monthlyRate = rateUnit === 'monthly' ? rateNum : rateNum / 12;
@@ -141,50 +133,50 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
   return (
     <BottomSheet open={open} onClose={onClose} title="Add Money on Interest">
       <form onSubmit={handleSubmit} className="list-stack" style={{ gap: 12 }}>
-        {members.length > 0 && (
-          <div className="field-group">
-            <label className="field-label" htmlFor="al-link-member">
-              Link Existing Person (Optional)
-            </label>
-            <select
-              id="al-link-member"
-              className="field-select"
-              value={linkedMemberId}
-              onChange={(e) => handleSelectLinkedMember(e.target.value)}
-            >
-              <option value="">— External borrower / Enter manually —</option>
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} {m.phone ? `(${m.phone})` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+        <div className="field-group">
+          <label className="field-label" htmlFor="al-bname">
+            Borrower Name
+          </label>
+          <PersonAutocomplete
+            id="al-bname"
+            members={members}
+            value={borrowerName}
+            selectedMemberId={linkedMemberId}
+            placeholder={
+              members.length > 0
+                ? 'Type name to select saved person or add new...'
+                : 'Full name'
+            }
+            required
+            allowCreateNew
+            newPersonHint="External / new borrower"
+            onChangeText={(txt) => {
+              setBorrowerName(txt);
+              if (linkedMemberId) setLinkedMemberId('');
+            }}
+            onSelectMember={(m) => {
+              setLinkedMemberId(m.id);
+              setBorrowerName(m.name);
+              setBorrowerPhone(m.phone);
+            }}
+            onClear={() => {
+              setLinkedMemberId('');
+              setBorrowerName('');
+              setBorrowerPhone('');
+            }}
+          />
+        </div>
 
-        <div className="field-row-2">
-          <div className="field-group">
-            <label className="field-label" htmlFor="al-bname">Borrower Name</label>
-            <input
-              id="al-bname"
-              className="field-input"
-              value={borrowerName}
-              onChange={(e) => setBorrowerName(e.target.value)}
-              placeholder="Full name"
-              required
-            />
-          </div>
-          <div className="field-group">
-            <label className="field-label" htmlFor="al-bphone">WhatsApp Phone</label>
-            <input
-              id="al-bphone"
-              type="tel"
-              className="field-input"
-              value={borrowerPhone}
-              onChange={(e) => setBorrowerPhone(e.target.value)}
-              placeholder="10 digits"
-            />
-          </div>
+        <div className="field-group">
+          <label className="field-label" htmlFor="al-bphone">WhatsApp Phone</label>
+          <input
+            id="al-bphone"
+            type="tel"
+            className="field-input"
+            value={borrowerPhone}
+            onChange={(e) => setBorrowerPhone(e.target.value)}
+            placeholder="10 digits"
+          />
         </div>
 
         <div className="field-row-2">
