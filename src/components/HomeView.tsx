@@ -122,7 +122,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {data.isSampleData && (
         <div className="sample-banner">
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-            <Sparkles size={16} color="#8f6215" style={{ marginTop: 2, flexShrink: 0 }} />
+            <Sparkles size={16} color="var(--brand-gold-ink-strong)" style={{ marginTop: 2, flexShrink: 0 }} />
             <p className="sample-banner-text">
               <strong>Demo data loaded</strong> (organized by person) so you can explore.
             </p>
@@ -130,7 +130,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <button
             type="button"
             className="btn btn-outline btn-sm"
-            style={{ background: '#fff', flexShrink: 0 }}
+            style={{ background: 'var(--bg-surface)', flexShrink: 0 }}
             onClick={onClearSampleData}
           >
             Start Fresh
@@ -153,8 +153,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <ShieldAlert size={17} color="#8f6215" style={{ flexShrink: 0 }} />
-            <p style={{ margin: 0, fontSize: 12.5, color: '#6b4b12' }}>
+            <ShieldAlert size={17} color="var(--brand-gold-ink-strong)" style={{ flexShrink: 0 }} />
+            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--brand-gold-ink)' }}>
               <strong>
                 {backupAgeDays === null
                   ? 'Not backed up yet'
@@ -166,7 +166,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <button
             type="button"
             className="btn btn-outline btn-sm"
-            style={{ background: '#fff', flexShrink: 0 }}
+            style={{ background: 'var(--bg-surface)', flexShrink: 0 }}
             onClick={onQuickBackup}
           >
             <Download size={13} />
@@ -189,7 +189,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             gap: 10,
           }}
         >
-          <p style={{ margin: 0, fontSize: 12.8, color: 'var(--brand-primary)' }}>
+          <p style={{ margin: 0, fontSize: 12.8, color: 'var(--brand-primary-text)' }}>
             <strong>{outOfSyncCount} active chit{outOfSyncCount > 1 ? 's' : ''}</strong> can sync to today&apos;s calendar month.
           </p>
           <button
@@ -259,7 +259,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     style={{
                       margin: '2px 0 0',
                       fontSize: 11.8,
-                      color: allReady ? '#145a38' : '#7c3a0a',
+                      color: allReady ? 'var(--status-paid-ink)' : 'var(--status-partial-ink)',
                     }}
                   >
                     {allReady
@@ -271,7 +271,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
-                style={{ background: '#fff', flexShrink: 0 }}
+                style={{ background: 'var(--bg-surface)', flexShrink: 0 }}
                 onClick={() => setShowCompletedDeleteList((v) => !v)}
               >
                 {showCompletedDeleteList ? 'Hide' : 'Review'}
@@ -281,7 +281,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {showCompletedDeleteList && (
               <div
                 style={{
-                  background: '#fff',
+                  background: 'var(--bg-surface)',
                   borderRadius: 12,
                   border: '1px solid var(--border-subtle)',
                   overflow: 'hidden',
@@ -325,8 +325,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         className="btn btn-sm"
                         style={{
                           background: r.isGoodForDelete
-                            ? 'var(--status-pending)'
-                            : '#fff',
+                            ? '#dc2626'
+                            : 'var(--bg-surface)',
                           color: r.isGoodForDelete ? '#fff' : 'var(--status-pending)',
                           border: r.isGoodForDelete
                             ? 'none'
@@ -460,7 +460,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               height: 38,
               borderRadius: 12,
               background: 'var(--brand-primary-soft)',
-              color: 'var(--brand-primary)',
+              color: 'var(--brand-primary-text)',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -480,7 +480,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </p>
           </div>
         </div>
-        <ArrowRight size={16} color="var(--brand-primary)" style={{ flexShrink: 0 }} />
+        <ArrowRight size={16} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
       </button>
 
       {/* Money Interest Quick Summary */}
@@ -504,7 +504,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               height: 38,
               borderRadius: 12,
               background: 'var(--brand-gold-soft)',
-              color: '#8f6215',
+              color: 'var(--brand-gold-ink-strong)',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -524,7 +524,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </p>
           </div>
         </div>
-        <ArrowRight size={16} color="var(--brand-primary)" style={{ flexShrink: 0 }} />
+        <ArrowRight size={16} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
       </button>
 
       {/* Finishing Final Month (1-Tap Mark Settled) */}
@@ -532,7 +532,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <section>
           <div className="section-header">
             <h2 className="section-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Flag size={15} color="var(--brand-primary)" />
+              <Flag size={15} color="var(--brand-primary-text)" />
               Finishing This Month ({finishingChits.length})
             </h2>
             {finishingChits.length > 4 && (
@@ -593,7 +593,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <section>
           <div className="section-header">
             <h2 className="section-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Calendar size={15} color="var(--brand-primary)" />
+              <Calendar size={15} color="var(--brand-primary-text)" />
               Scheduled Payouts ({payouts.items.length})
             </h2>
           </div>
@@ -618,7 +618,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
                 <div>
                   <p className="kpi-label">Payouts Due</p>
-                  <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 13, color: '#8f6215' }}>
+                  <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 13, color: 'var(--brand-gold-ink-strong)' }}>
                     {formatCompactINR(payouts.thisMonthTotal)}
                   </p>
                 </div>
@@ -853,7 +853,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         {data.members.length === 0 ? (
           <div className="empty-state">
-            <Users size={28} color="var(--brand-primary)" />
+            <Users size={28} color="var(--brand-primary-text)" />
             <h3>No People Added Yet</h3>
             <p>Add a person and attach their ₹1L, ₹2L, ₹5L, ₹10L, or custom chits directly.</p>
             <button type="button" className="btn btn-primary" onClick={onOpenAddChit}>

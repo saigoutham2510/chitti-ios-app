@@ -105,7 +105,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
           <p className="row-title" style={{ color: 'var(--whatsapp)', fontSize: 14.5 }}>
             Share {formatINR(plan.chitValue)} Chit Plan on WhatsApp
           </p>
-          <p className="helper-text" style={{ color: '#24663c' }}>
+          <p className="helper-text" style={{ color: 'var(--whatsapp-ink)' }}>
             One-click message with simple rules, real-life examples, and the full {plan.durationMonths}-month payout chart.
           </p>
         </div>
@@ -122,7 +122,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
           <button
             type="button"
             className="btn btn-outline btn-sm"
-            style={{ background: '#fff', minHeight: 40 }}
+            style={{ background: 'var(--bg-surface)', minHeight: 40 }}
             onClick={handleCopyPlan}
           >
             <Copy size={15} />
@@ -231,7 +231,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
       {/* Clear Step-by-Step Guide Card */}
       <section className="card list-stack" style={{ gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Info size={17} color="var(--brand-primary)" />
+          <Info size={17} color="var(--brand-primary-text)" />
           <h2 className="section-title" style={{ fontSize: 15.5 }}>
             How the {formatINR(plan.chitValue)} Chit Works
           </h2>
@@ -257,7 +257,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
             <p className="kpi-label">
               {plan.postLiftExtra === 0 ? 'After Lifting (Fixed)' : 'After Lifting (Next Mo)'}
             </p>
-            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14.5, color: 'var(--brand-primary)' }}>
+            <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14.5, color: 'var(--brand-primary-text)' }}>
               {formatINR(postLiftMonthly)} / mo
             </p>
           </div>
@@ -319,7 +319,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
               color: 'var(--ink-primary)',
             }}
           >
-            <strong style={{ color: 'var(--brand-primary)' }}>Two Quick Examples:</strong>
+            <strong style={{ color: 'var(--brand-primary-text)' }}>Two Quick Examples:</strong>
             <p style={{ margin: '4px 0 0' }}>
               • <strong>Early need (Month {sampleLiftMonth}):</strong> Receive{' '}
               <strong className="num">{formatINR(getMonthPayout(plan, sampleLiftMonth))}</strong>. Pay{' '}
@@ -411,7 +411,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
                 <td className="num" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
                   Month {m}
                 </td>
-                <td className="num" style={{ fontWeight: 700, whiteSpace: 'nowrap', color: 'var(--brand-primary)' }}>
+                <td className="num" style={{ fontWeight: 700, whiteSpace: 'nowrap', color: 'var(--brand-primary-text)' }}>
                   {formatINR(getMonthPayout(plan, m))}
                 </td>
                 <td className="num" style={{ color: 'var(--ink-secondary)', whiteSpace: 'nowrap' }}>

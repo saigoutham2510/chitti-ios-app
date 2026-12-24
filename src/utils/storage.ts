@@ -285,12 +285,19 @@ export function normalizeToV2(parsed: any): AppData | null {
       ? 'Chitti'
       : parsed.settings?.organizerName || 'Chitti';
 
+  const rawTheme = parsed.settings?.themeMode;
+  const themeMode =
+    rawTheme === 'light' || rawTheme === 'dark' || rawTheme === 'system'
+      ? rawTheme
+      : 'system';
+
   const baseSettings = {
     organizerName: cleanName,
     organizerPhone: parsed.settings?.organizerPhone ?? '',
     organizerUpi: '',
     passcodeEnabled: Boolean(parsed.settings?.passcodeEnabled),
     passcode: parsed.settings?.passcode || '1234',
+    themeMode,
     gistToken: parsed.settings?.gistToken,
     gistId: parsed.settings?.gistId,
     lastSyncedAt: parsed.settings?.lastSyncedAt,

@@ -316,7 +316,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                       padding: 8,
                     }}
                   >
-                    <div className="search-box" style={{ background: '#fff' }}>
+                    <div className="search-box" style={{ background: 'var(--bg-surface)' }}>
                       <Search size={14} />
                       <input
                         type="search"
@@ -333,7 +333,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                           className="btn btn-outline btn-sm"
                           style={{
                             justifyContent: 'space-between',
-                            background: '#fff',
+                            background: 'var(--bg-surface)',
                             padding: '6px 10px',
                             minHeight: 34,
                           }}
@@ -499,7 +499,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                 gap: 6,
                 fontSize: 12.2,
                 fontWeight: 600,
-                color: 'var(--brand-primary)',
+                color: 'var(--brand-primary-text)',
                 cursor: 'pointer',
               }}
             >
@@ -690,7 +690,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
         </div>
 
         <div className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: 'rgba(14,77,58,0.16)', padding: 12 }}>
-          <p className="helper-text num" style={{ color: 'var(--brand-primary)', fontWeight: 600 }}>
+          <p className="helper-text num" style={{ color: 'var(--brand-primary-text)', fontWeight: 600 }}>
             Payout: {formatINR(month1Payout)} (M1) → {formatINR(lastPayout)} (M{durationMonths}) •{' '}
             {isFixedMonthly
               ? `Monthly: ${formatINR(baseInstallment)} fixed (same even after lift)`

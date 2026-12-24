@@ -238,7 +238,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
           onClick={() => setShowImportContacts(true)}
           style={
             missingPhonesCount > 0
-              ? { borderColor: 'rgba(14,77,58,0.35)', background: 'var(--brand-primary-soft)', color: 'var(--brand-primary)' }
+              ? { borderColor: 'rgba(14,77,58,0.35)', background: 'var(--brand-primary-soft)', color: 'var(--brand-primary-text)' }
               : undefined
           }
         >
@@ -295,7 +295,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
           }}
         >
           <div style={{ minWidth: 0 }}>
-            <p className="row-title" style={{ fontSize: 13.5, color: 'var(--brand-primary)' }}>
+            <p className="row-title" style={{ fontSize: 13.5, color: 'var(--brand-primary-text)' }}>
               {missingPhonesCount} {missingPhonesCount === 1 ? 'person missing' : 'people missing'} WhatsApp #
             </p>
             <p className="helper-text">
@@ -359,7 +359,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
 
           {filteredPeople.length === 0 ? (
             <div className="empty-state">
-              <User size={28} color="var(--brand-primary)" />
+              <User size={28} color="var(--brand-primary-text)" />
               <h3>No people found</h3>
               <p>Try a different search or tap Add to add a new person.</p>
             </div>
@@ -564,7 +564,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
             style={{
               background: 'var(--brand-primary-soft)',
               borderColor: 'rgba(14, 77, 58, 0.25)',
-              color: 'var(--brand-primary)',
+              color: 'var(--brand-primary-text)',
             }}
             onClick={() => {
               setShowBulkPhones(false);
@@ -631,7 +631,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
             style={{
               background: 'var(--brand-primary-soft)',
               borderColor: 'rgba(14, 77, 58, 0.25)',
-              color: 'var(--brand-primary)',
+              color: 'var(--brand-primary-text)',
             }}
             onClick={() => {
               const latest = loadSavedContacts();
@@ -662,7 +662,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                 padding: 8,
               }}
             >
-              <div className="search-box" style={{ background: '#fff' }}>
+              <div className="search-box" style={{ background: 'var(--bg-surface)' }}>
                 <Search size={14} />
                 <input
                   type="search"
@@ -686,7 +686,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                       className="btn btn-outline btn-sm"
                       style={{
                         justifyContent: 'space-between',
-                        background: '#fff',
+                        background: 'var(--bg-surface)',
                         padding: '6px 10px',
                         minHeight: 34,
                       }}

@@ -276,7 +276,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                   className="btn btn-secondary btn-sm"
                   style={{
                     background: 'var(--brand-primary-soft)',
-                    color: 'var(--brand-primary)',
+                    color: 'var(--brand-primary-text)',
                   }}
                   onClick={() => {
                     setAmount(String(p.total));
@@ -316,7 +316,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                     gap: 6,
                     fontSize: 13,
                     fontWeight: 700,
-                    color: 'var(--brand-primary)',
+                    color: 'var(--brand-primary-text)',
                   }}
                 >
                   <Layers size={14} />
@@ -336,7 +336,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                     <span
                       key={s.month}
                       className="badge num"
-                      style={{ background: '#fff', color: 'var(--brand-primary)', fontWeight: 700 }}
+                      style={{ background: 'var(--bg-surface)', color: 'var(--brand-primary-text)', fontWeight: 700 }}
                     >
                       M{s.month} ({s.monthLabel.replace(' 20', ' ')}): {formatINR(s.amount)}
                     </span>

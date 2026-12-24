@@ -118,6 +118,39 @@ export const App: React.FC = () => {
     saveAppData(data);
   }, [data]);
 
+  // Apply Appearance theme ('system' follows iPhone Dark/Light live, or 'light' / 'dark')
+  useEffect(() => {
+    const mode = data.settings.themeMode ?? 'system';
+    try {
+      localStorage.setItem('chitti_theme_mode', mode);
+    } catch {
+      // ignore storage errors
+    }
+
+    const mq =
+      typeof window !== 'undefined' && window.matchMedia
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null;
+
+    const applyTheme = () => {
+      const isDark = mode === 'dark' || (mode === 'system' && Boolean(mq?.matches));
+      document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+      const meta = document.getElementById('meta-theme-color');
+      if (meta) {
+        meta.setAttribute('content', isDark ? '#0b120f' : '#f4f3ee');
+      }
+    };
+
+    applyTheme();
+    if (!mq) return;
+
+    const onChange = () => {
+      if (mode === 'system') applyTheme();
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [data.settings.themeMode]);
+
   if (data.settings.passcodeEnabled && !unlocked) {
     return (
       <PasscodeLock

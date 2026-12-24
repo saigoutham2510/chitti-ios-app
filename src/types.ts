@@ -47,12 +47,15 @@ export interface Member {
   createdAt: string;
 }
 
+export type ThemeMode = 'system' | 'light' | 'dark';
+
 export interface AppSettings {
   organizerName: string;
   organizerPhone: string;
   organizerUpi: string;
   passcodeEnabled: boolean;
   passcode: string; // 4-digit PIN (local device lock)
+  themeMode?: ThemeMode; // 'system' (default) | 'light' | 'dark'
   gistToken?: string;
   gistId?: string;
   lastSyncedAt?: string;

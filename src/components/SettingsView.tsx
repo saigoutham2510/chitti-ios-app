@@ -5,12 +5,14 @@ import {
   CloudUpload,
   Download,
   Lock,
+  Moon,
   RotateCcw,
   Smartphone,
+  Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { AppData, AppSettings } from '../types';
+import type { AppData, AppSettings, ThemeMode } from '../types';
 import {
   createEmptyData,
   createSampleData,
@@ -44,6 +46,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [syncing, setSyncing] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const themeMode: ThemeMode = data.settings.themeMode ?? 'system';
+
+  const handleSelectTheme = (nextMode: ThemeMode) => {
+    onUpdateSettings({
+      ...data.settings,
+      themeMode: nextMode,
+    });
+    const label =
+      nextMode === 'system'
+        ? 'Auto (follows iPhone)'
+        : nextMode === 'dark'
+        ? 'Dark mode'
+        : 'Light mode';
+    onShowToast(`Theme: ${label}`);
+  };
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,11 +160,43 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         Settings & Backup
       </h1>
 
+      {/* Appearance (Auto / Light / Dark) */}
+      <section className="card list-stack" style={{ gap: 10 }}>
+        <div>
+          <p className="row-title">Appearance</p>
+          <p className="helper-text">
+            Automatically matches your iPhone&apos;s Dark or Light mode, or pick one manually.
+          </p>
+        </div>
+        <div className="segmented" role="radiogroup" aria-label="App theme">
+          {(
+            [
+              ['system', 'Auto', Smartphone],
+              ['light', 'Light', Sun],
+              ['dark', 'Dark', Moon],
+            ] as const
+          ).map(([mode, label, Icon]) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={themeMode === mode}
+              className={`segmented-btn ${themeMode === mode ? 'active' : ''}`}
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+              onClick={() => handleSelectTheme(mode)}
+            >
+              <Icon size={14} />
+              {label}
+            </button>
+          ))}
+        </div>
+      </section>
+
       {/* Install on iPhone Guide */}
-      <section className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: 'rgba(14,77,58,0.16)' }}>
+      <section className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: 'rgba(45, 185, 132, 0.24)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 6 }}>
-          <Smartphone size={18} color="var(--brand-primary)" />
-          <p className="row-title" style={{ color: 'var(--brand-primary)' }}>
+          <Smartphone size={18} color="var(--brand-primary-text)" />
+          <p className="row-title" style={{ color: 'var(--brand-primary-text)' }}>
             Install on your iPhone Home Screen
           </p>
         </div>
@@ -188,7 +238,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Lock size={16} color="var(--brand-primary)" />
+            <Lock size={16} color="var(--brand-primary-text)" />
             <div>
               <p className="row-title" style={{ fontSize: 14 }}>4-Digit iPhone App Lock</p>
               <p className="helper-text">Require PIN when opening Organizer mode</p>
@@ -278,7 +328,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Private GitHub Gist Cloud Sync */}
       <section className="card list-stack" style={{ gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Cloud size={18} color="var(--brand-primary)" />
+          <Cloud size={18} color="var(--brand-primary-text)" />
           <p className="row-title">Cloud Sync Across Devices (Private GitHub Gist)</p>
         </div>
         <p className="helper-text">

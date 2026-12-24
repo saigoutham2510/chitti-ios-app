@@ -233,7 +233,7 @@ export const MergePeopleSheet: React.FC<MergePeopleSheetProps> = ({
               gap: 7,
             }}
           >
-            <p className="row-title" style={{ fontSize: 13, color: '#6b4b12' }}>
+            <p className="row-title" style={{ fontSize: 13, color: 'var(--brand-gold-ink)' }}>
               <Sparkles size={14} /> Similar Names Found (Tap to select)
             </p>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -242,7 +242,7 @@ export const MergePeopleSheet: React.FC<MergePeopleSheetProps> = ({
                   key={g.label}
                   type="button"
                   className="btn btn-outline btn-sm"
-                  style={{ background: '#fff', minHeight: 30, fontSize: 12, padding: '0 9px' }}
+                  style={{ background: 'var(--bg-surface)', minHeight: 30, fontSize: 12, padding: '0 9px' }}
                   onClick={() => syncPrimarySelection(g.members.map((m) => m.id), g.members[0].id)}
                 >
                   {g.label} ({g.members.length})
@@ -326,7 +326,7 @@ export const MergePeopleSheet: React.FC<MergePeopleSheetProps> = ({
               gap: 10,
             }}
           >
-            <p className="row-title" style={{ fontSize: 14, color: 'var(--brand-primary)' }}>
+            <p className="row-title" style={{ fontSize: 14, color: 'var(--brand-primary-text)' }}>
               2. Choose Primary Name
             </p>
 
@@ -338,7 +338,7 @@ export const MergePeopleSheet: React.FC<MergePeopleSheetProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     gap: 9,
-                    background: '#fff',
+                    background: 'var(--bg-surface)',
                     borderRadius: 10,
                     padding: '8px 11px',
                     border:
@@ -373,7 +373,7 @@ export const MergePeopleSheet: React.FC<MergePeopleSheetProps> = ({
                 <input
                   id="merge-final-name"
                   className="field-input"
-                  style={{ background: '#fff' }}
+                  style={{ background: 'var(--bg-surface)' }}
                   value={primaryName}
                   onChange={(e) => setPrimaryName(e.target.value)}
                   required
@@ -387,7 +387,7 @@ export const MergePeopleSheet: React.FC<MergePeopleSheetProps> = ({
                   id="merge-final-phone"
                   type="tel"
                   className="field-input"
-                  style={{ background: '#fff' }}
+                  style={{ background: 'var(--bg-surface)' }}
                   value={primaryPhone}
                   onChange={(e) => setPrimaryPhone(e.target.value)}
                   placeholder="10-digit mobile"
@@ -416,7 +416,7 @@ export const MergePeopleSheet: React.FC<MergePeopleSheetProps> = ({
 
             <div
               style={{
-                background: '#fff',
+                background: 'var(--bg-surface)',
                 borderRadius: 10,
                 padding: '8px 11px',
                 fontSize: 12.5,

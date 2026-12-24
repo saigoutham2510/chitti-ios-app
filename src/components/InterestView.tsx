@@ -385,7 +385,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
 
           {filteredLoans.length === 0 ? (
             <div className="empty-state">
-              <Percent size={28} color="var(--brand-primary)" />
+              <Percent size={28} color="var(--brand-primary-text)" />
               <h3>No {statusFilter} interest entries</h3>
               <p>Track money lent at simple monthly % (on principal alone), billed month-to-month from the exact date taken.</p>
               {statusFilter === 'active' && (
@@ -415,7 +415,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                           Taken {formatShortDate(loan.startDate)} ({s.elapsed.months}m {s.elapsed.days}d)
                         </p>
                         {loan.status === 'active' && (
-                          <p className="row-meta" style={{ color: 'var(--brand-primary)', fontWeight: 600 }}>
+                          <p className="row-meta" style={{ color: 'var(--brand-primary-text)', fontWeight: 600 }}>
                             Due every {formatOrdinalDay(s.dueDay)} • Next: {formatShortDate(s.nextDueDate)}
                           </p>
                         )}
@@ -441,7 +441,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                       </div>
                       <div>
                         <p className="kpi-label">Monthly Int.</p>
-                        <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14, color: 'var(--brand-primary)' }}>
+                        <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14, color: 'var(--brand-primary-text)' }}>
                           {formatINR(s.monthlyInterestOnRemaining)}
                         </p>
                       </div>
@@ -496,7 +496,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
         <div className="list-stack" style={{ gap: 12 }}>
           <div className="card list-stack" style={{ gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Calculator size={18} color="var(--brand-primary)" />
+              <Calculator size={18} color="var(--brand-primary-text)" />
               <p className="row-title">Interest Calculator (Principal Only)</p>
             </div>
 
@@ -637,7 +637,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
           {/* Live Calculated Result Card */}
           <div className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: 'rgba(14,77,58,0.18)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <span className="field-label" style={{ color: 'var(--brand-primary)' }}>
+              <span className="field-label" style={{ color: 'var(--brand-primary-text)' }}>
                 Principal-Only ({calcResult.durationMonths}m {calcResult.durationDays}d)
               </span>
               <span className="badge badge-brand num">
@@ -655,7 +655,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
               </div>
               <div>
                 <p className="kpi-label">Total Interest</p>
-                <p className="num" style={{ margin: 0, fontWeight: 800, fontSize: 16, color: 'var(--brand-primary)' }}>
+                <p className="num" style={{ margin: 0, fontWeight: 800, fontSize: 16, color: 'var(--brand-primary-text)' }}>
                   {formatINR(calcResult.totalInterest)}
                 </p>
               </div>
@@ -883,7 +883,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                   borderRadius: 10,
                   padding: '8px 10px',
                   fontSize: 12.2,
-                  color: 'var(--brand-primary)',
+                  color: 'var(--brand-primary-text)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 6,
@@ -908,7 +908,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                 </div>
                 <div>
                   <p className="kpi-label">Accrued ({selectedLoanSummary.elapsed.months}m {selectedLoanSummary.elapsed.days}d)</p>
-                  <p className="num" style={{ margin: 0, fontWeight: 800, fontSize: 16, color: 'var(--brand-primary)' }}>
+                  <p className="num" style={{ margin: 0, fontWeight: 800, fontSize: 16, color: 'var(--brand-primary-text)' }}>
                     {formatINR(selectedLoanSummary.accruedInterest)}
                   </p>
                   <p className="helper-text num">Paid: {formatINR(selectedLoanSummary.interestPaid)}</p>

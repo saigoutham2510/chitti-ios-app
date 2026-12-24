@@ -188,13 +188,13 @@ export const ReminderQueueSheet: React.FC<ReminderQueueSheetProps> = ({
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                   <div>
-                    <p className="helper-text" style={{ color: '#24663c', fontWeight: 700 }}>
+                    <p className="helper-text" style={{ color: 'var(--whatsapp-ink)', fontWeight: 700 }}>
                       UP NEXT • {safeIndex + 1} OF {pendingPeople.length}
                     </p>
                     <p className="row-title" style={{ fontSize: 17, marginTop: 2 }}>
                       {current.memberName}
                     </p>
-                    <p className="row-meta" style={{ color: '#24663c' }}>
+                    <p className="row-meta" style={{ color: 'var(--whatsapp-ink)' }}>
                       {current.memberPhone
                         ? current.memberPhone
                         : 'No phone saved — WhatsApp will let you pick contact'}
@@ -210,7 +210,7 @@ export const ReminderQueueSheet: React.FC<ReminderQueueSheetProps> = ({
 
                 <div
                   style={{
-                    background: '#fff',
+                    background: 'var(--bg-surface)',
                     borderRadius: 10,
                     padding: '9px 11px',
                     fontSize: 12.5,
@@ -235,7 +235,7 @@ export const ReminderQueueSheet: React.FC<ReminderQueueSheetProps> = ({
                   <button
                     type="button"
                     className="btn btn-outline"
-                    style={{ background: '#fff' }}
+                    style={{ background: 'var(--bg-surface)' }}
                     onClick={() => advanceToNext(remindedMap, safeIndex)}
                     title="Skip to next person"
                   >

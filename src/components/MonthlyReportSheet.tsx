@@ -36,7 +36,7 @@ export const MonthlyReportSheet: React.FC<MonthlyReportSheetProps> = ({
   const report = useMemo(() => getMonthlyCashFlowReport(data, yearMonth), [data, yearMonth]);
 
   const modeRows: Array<{ label: 'UPI' | 'Cash' | 'Bank'; amount: number; color: string }> = [
-    { label: 'UPI', amount: report.inflowByMode.UPI, color: 'var(--brand-primary)' },
+    { label: 'UPI', amount: report.inflowByMode.UPI, color: 'var(--brand-primary-text)' },
     { label: 'Cash', amount: report.inflowByMode.Cash, color: '#b8862d' },
     { label: 'Bank', amount: report.inflowByMode.Bank, color: '#2563eb' },
   ];
@@ -249,7 +249,7 @@ export const MonthlyReportSheet: React.FC<MonthlyReportSheetProps> = ({
                           height: 28,
                           borderRadius: 9,
                           background: isOut ? 'var(--brand-gold-soft)' : 'var(--status-paid-bg)',
-                          color: isOut ? '#8f6215' : 'var(--status-paid)',
+                          color: isOut ? 'var(--brand-gold-ink-strong)' : 'var(--status-paid)',
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -273,7 +273,7 @@ export const MonthlyReportSheet: React.FC<MonthlyReportSheetProps> = ({
                         style={{
                           fontWeight: 700,
                           fontSize: 13.5,
-                          color: isOut ? '#8f6215' : 'var(--status-paid)',
+                          color: isOut ? 'var(--brand-gold-ink-strong)' : 'var(--status-paid)',
                         }}
                       >
                         {isOut ? '−' : '+'}

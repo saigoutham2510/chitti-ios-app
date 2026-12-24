@@ -188,8 +188,8 @@ export const ImportContactsSheet: React.FC<ImportContactsSheetProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 5 }}>
-            <Smartphone size={15} color="var(--brand-primary)" />
-            <p className="row-title" style={{ fontSize: 13.5, color: 'var(--brand-primary)' }}>
+            <Smartphone size={15} color="var(--brand-primary-text)" />
+            <p className="row-title" style={{ fontSize: 13.5, color: 'var(--brand-primary-text)' }}>
               How to export from your iPhone (10 sec)
             </p>
           </div>
@@ -279,7 +279,7 @@ export const ImportContactsSheet: React.FC<ImportContactsSheetProps> = ({
               ) : (
                 <div className="list-stack" style={{ gap: 10 }}>
                   <p className="helper-text" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <Sparkles size={13} color="var(--brand-primary)" />
+                    <Sparkles size={13} color="var(--brand-primary-text)" />
                     Review matched numbers below, then tap Save.
                   </p>
                   <div className="list-card">

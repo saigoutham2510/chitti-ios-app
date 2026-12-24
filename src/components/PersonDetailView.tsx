@@ -442,7 +442,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
             <p className="row-title" style={{ fontSize: 13.5, color: 'var(--whatsapp)' }}>
               <FileText size={14} /> Send Chit Status Details
             </p>
-            <p className="helper-text" style={{ color: '#24663c' }}>
+            <p className="helper-text" style={{ color: 'var(--whatsapp-ink)' }}>
               Simple month-wise amounts &amp; total for WhatsApp.
             </p>
           </div>
@@ -450,7 +450,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
             <button
               type="button"
               className="btn btn-sm"
-              style={{ background: 'var(--whatsapp)', color: '#fff', padding: '0 10px' }}
+              style={{ background: 'var(--whatsapp)', color: 'var(--bg-surface)', padding: '0 10px' }}
               onClick={() => handleSendChitDetails(chits)}
             >
               <MessageCircle size={14} />
@@ -459,7 +459,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              style={{ background: '#fff', padding: '0 9px' }}
+              style={{ background: 'var(--bg-surface)', padding: '0 9px' }}
               title="Copy text message"
               aria-label="Copy chit details text"
               onClick={() => handleCopyChitDetails(chits)}
@@ -484,10 +484,10 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           }}
         >
           <div>
-            <p className="row-title" style={{ fontSize: 14, color: '#6b4b12' }}>
+            <p className="row-title" style={{ fontSize: 14, color: 'var(--brand-gold-ink)' }}>
               <Percent size={14} /> Money Interest ({totals.activeLoans.length} active)
             </p>
-            <p className="row-meta num" style={{ color: '#6b4b12' }}>
+            <p className="row-meta num" style={{ color: 'var(--brand-gold-ink)' }}>
               Principal {formatINR(totals.loanPrincipal)} • Int. Pending{' '}
               <strong>{formatINR(totals.loanIntDue)}</strong>
             </p>
@@ -495,7 +495,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           <button
             type="button"
             className="btn btn-outline btn-sm"
-            style={{ background: '#fff' }}
+            style={{ background: 'var(--bg-surface)' }}
             onClick={onOpenInterestTab}
           >
             Open
@@ -582,7 +582,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       </span>
                     </p>
                     {chit.scheduledPayoutMonth && !chit.payoutDisbursed && (
-                      <p className="row-meta" style={{ color: 'var(--brand-primary)', fontWeight: 600 }}>
+                      <p className="row-meta" style={{ color: 'var(--brand-primary-text)', fontWeight: 600 }}>
                         Scheduled Payout: {getCalendarMonthLabel(chit.scheduledPayoutMonth, 1)}
                       </p>
                     )}
@@ -683,7 +683,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           style={{
                             margin: '2px 0 0',
                             fontSize: 11.8,
-                            color: readiness.isGoodForDelete ? '#145a38' : '#7c3a0a',
+                            color: readiness.isGoodForDelete ? 'var(--status-paid-ink)' : 'var(--status-partial-ink)',
                           }}
                         >
                           {readiness.isGoodForDelete
@@ -706,8 +706,8 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       className="btn btn-sm"
                       style={{
                         background: readiness.isGoodForDelete
-                          ? 'var(--status-pending)'
-                          : '#fff',
+                          ? '#dc2626'
+                          : 'var(--bg-surface)',
                         color: readiness.isGoodForDelete
                           ? '#fff'
                           : 'var(--status-pending)',
@@ -775,7 +775,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           : `Due ${formatINR(cur.due)}`}
                       </span>
                       {cur.isPostLiftRate && (
-                        <div style={{ fontSize: 10.5, color: '#8f6215', fontWeight: 600, marginTop: 2 }}>
+                        <div style={{ fontSize: 10.5, color: 'var(--brand-gold-ink-strong)', fontWeight: 600, marginTop: 2 }}>
                           Includes +{formatINR(chit.postLiftExtra)}
                         </div>
                       )}
@@ -839,7 +839,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     <button
                       type="button"
                       className="btn btn-outline btn-sm"
-                      style={{ background: '#fff' }}
+                      style={{ background: 'var(--bg-surface)' }}
                       onClick={() => openLiftModal(chit)}
                     >
                       <Award size={14} />
@@ -858,7 +858,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       borderRadius: 11,
                       padding: '8px 11px',
                       fontSize: 12.2,
-                      color: '#6b4b12',
+                      color: 'var(--brand-gold-ink)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 2,
@@ -993,7 +993,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                            <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--brand-primary)' }}>
+                            <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--brand-primary-text)' }}>
                               Tap months to select ({selectedMonths.length} picked)
                             </span>
                             <button
@@ -1014,7 +1014,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                               <button
                                 type="button"
                                 className="btn btn-outline btn-sm"
-                                style={{ background: '#fff', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
+                                style={{ background: 'var(--bg-surface)', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
                                 onClick={() => setSelectedMonths(dueMonthsList)}
                               >
                                 All Due ({dueMonthsList.length})
@@ -1023,7 +1023,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                             <button
                               type="button"
                               className="btn btn-outline btn-sm"
-                              style={{ background: '#fff', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
+                              style={{ background: 'var(--bg-surface)', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
                               onClick={() => setSelectedMonths(unpaidMonthsList)}
                             >
                               All Unpaid ({unpaidMonthsList.length})
@@ -1032,7 +1032,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                               <button
                                 type="button"
                                 className="btn btn-outline btn-sm"
-                                style={{ background: '#fff', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
+                                style={{ background: 'var(--bg-surface)', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
                                 onClick={() => setSelectedMonths([])}
                               >
                                 Clear
@@ -1043,7 +1043,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                             <select
                               className="field-select"
-                              style={{ width: 92, minHeight: 36, padding: '4px 8px', fontSize: 12.5, background: '#fff' }}
+                              style={{ width: 92, minHeight: 36, padding: '4px 8px', fontSize: 12.5, background: 'var(--bg-surface)' }}
                               value={bulkMode}
                               onChange={(e) => setBulkMode(e.target.value as PaymentMode)}
                               aria-label="Bulk payment mode"
@@ -1234,7 +1234,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   </button>
                 ))}
               </div>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.2, fontWeight: 600, color: 'var(--brand-primary)', cursor: 'pointer' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.2, fontWeight: 600, color: 'var(--brand-primary-text)', cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={Number(ecExtra) === 0}
@@ -1396,7 +1396,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     gap: 10,
                   }}
                 >
-                  <p className="row-title" style={{ fontSize: 14, color: 'var(--brand-primary)' }}>
+                  <p className="row-title" style={{ fontSize: 14, color: 'var(--brand-primary-text)' }}>
                     <Calculator size={15} /> Net Payout Settlement Calculator
                   </p>
 
@@ -1454,7 +1454,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
 
                   <div
                     style={{
-                      background: '#ffffff',
+                      background: 'var(--bg-surface)',
                       borderRadius: 11,
                       padding: '10px 12px',
                       display: 'flex',
@@ -1467,7 +1467,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     </span>
                     <span
                       className="num"
-                      style={{ fontSize: 19, fontWeight: 800, color: 'var(--brand-primary)' }}
+                      style={{ fontSize: 19, fontWeight: 800, color: 'var(--brand-primary-text)' }}
                     >
                       {formatINR(netHandoverAmount)}
                     </span>
