@@ -331,7 +331,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const loanDueDatesPreview = useMemo(() => {
     if (!selectedLoan || !selectedLoanSummary) return [];
     const completedCycles = selectedLoanSummary.elapsed.months;
-    const totalCycles = Math.max(3, completedCycles + 2);
+    const totalCycles = Math.max(3, completedCycles + 2, selectedLoanSummary.nextDueCycle + 1);
     const taggedPayments = new Map<number, LoanPayment>();
     let untaggedInterestTotal = 0;
 
@@ -581,7 +581,12 @@ export const InterestView: React.FC<InterestViewProps> = ({
                             </p>
                           ) : (
                             <p className="row-meta" style={{ color: 'var(--brand-primary-text)', fontWeight: 600 }}>
-                              Due every {formatOrdinalDay(s.dueDay)} • Next: {formatShortDate(s.nextDueDate)}
+                              Due every {formatOrdinalDay(s.dueDay)}
+                              {s.advancePaidMonths > 0
+                                ? ` • Paid ${s.advancePaidMonths} mo${s.advancePaidMonths > 1 ? 's' : ''} ahead`
+                                : ''}
+                              {' • Next: '}
+                              {formatShortDate(s.nextDueDate)}
                             </p>
                           )
                         )}
@@ -632,25 +637,34 @@ export const InterestView: React.FC<InterestViewProps> = ({
                         Total Due: <strong style={{ color: 'var(--ink-primary)' }}>{formatINR(s.totalBalanceDue)}</strong>
                       </span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        {loan.status === 'active' && s.interestBalanceDue > 0 && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{
-                              background: 'var(--status-paid-bg)',
-                              color: 'var(--status-paid)',
-                              width: 32,
-                              height: 32,
-                              minHeight: 32,
-                              padding: 0,
-                            }}
-                            title={`Mark ${formatINR(s.interestBalanceDue)} interest paid`}
-                            aria-label={`Mark ${loan.borrowerName} interest paid`}
-                            onClick={() => onQuickPayLoanInterest(loan.id)}
-                          >
-                            <Check size={15} />
-                          </button>
-                        )}
+                        {loan.status === 'active' &&
+                          (s.interestBalanceDue > 0 || s.monthlyInterestOnRemaining > 0) && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{
+                                background: 'var(--status-paid-bg)',
+                                color: 'var(--status-paid)',
+                                width: 32,
+                                height: 32,
+                                minHeight: 32,
+                                padding: 0,
+                              }}
+                              title={
+                                s.interestBalanceDue > 0
+                                  ? `Mark ${formatINR(s.interestBalanceDue)} interest paid`
+                                  : `Pay next month (${formatShortDate(s.nextDueDate)}) in advance`
+                              }
+                              aria-label={
+                                s.interestBalanceDue > 0
+                                  ? `Mark ${loan.borrowerName} interest paid`
+                                  : `Pay next month in advance for ${loan.borrowerName}`
+                              }
+                              onClick={() => onQuickPayLoanInterest(loan.id)}
+                            >
+                              <Check size={15} />
+                            </button>
+                          )}
                         <button
                           type="button"
                           className="btn btn-whatsapp btn-sm"

@@ -27,7 +27,7 @@ import {
   getRealtimeCurrentMonth,
   todayISO,
 } from './utils/chitMath';
-import { getLoanLiveSummary } from './utils/interestMath';
+import { formatShortDate, getLoanLiveSummary } from './utils/interestMath';
 import { createEmptyData, exportJsonBackup, loadAppData, saveAppData } from './utils/storage';
 import { composeSimpleReceiptMessage, openWhatsApp } from './utils/whatsapp';
 import { HomeView } from './components/HomeView';
@@ -675,10 +675,29 @@ export const App: React.FC = () => {
     const loan = data.loans.find((l) => l.id === loanId);
     if (!loan || loan.status !== 'active') return;
     const payDate = todayISO();
-    const { entries, total } = buildPendingInterestPayments(loan, payDate);
+    const sum = getLoanLiveSummary(loan);
+    let { entries, total } = buildPendingInterestPayments(loan, payDate);
+    let isAdvance = false;
+
     if (entries.length === 0) {
-      showToast('No pending interest for this entry.');
-      return;
+      // Current interest is already paid — pay the next upcoming month in advance
+      if (sum.monthlyInterestOnRemaining <= 0) {
+        showToast('No monthly interest to record for this entry.');
+        return;
+      }
+      isAdvance = true;
+      total = sum.monthlyInterestOnRemaining;
+      entries = [
+        {
+          id: generateId('lpay'),
+          amount: total,
+          date: payDate,
+          kind: 'interest',
+          mode: 'UPI',
+          note: `M${sum.nextDueCycle} interest (Advance Paid)`,
+          cycleMonth: sum.nextDueCycle,
+        },
+      ];
     }
 
     const addedIds = new Set(entries.map((e) => e.id));
@@ -689,7 +708,11 @@ export const App: React.FC = () => {
       ),
     }));
 
-    showToast(`Paid ${formatINR(total)} interest ✓`, {
+    const toastMsg = isAdvance
+      ? `Paid M${sum.nextDueCycle} advance (${formatShortDate(sum.nextDueDate)}) — ${formatINR(total)} ✓`
+      : `Paid ${formatINR(total)} interest ✓`;
+
+    showToast(toastMsg, {
       undoAction: () => {
         updateData((prev) => ({
           ...prev,
