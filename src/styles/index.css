@@ -772,7 +772,7 @@ button {
   align-items: center;
 }
 
-.search-box svg {
+.search-box > svg {
   position: absolute;
   left: 13px;
   color: var(--ink-muted);

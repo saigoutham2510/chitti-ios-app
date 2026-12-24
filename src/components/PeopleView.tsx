@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Award,
   Check,
@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   User,
+  X,
 } from 'lucide-react';
 import type { AppData, Member } from '../types';
 import {
@@ -59,6 +60,9 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
 }) => {
   const [viewMode, setViewMode] = useState<ViewMode>('people');
   const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [activeSuggIdx, setActiveSuggIdx] = useState(-1);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [personFilter, setPersonFilter] = useState<PersonFilter>('all');
   const [chitFilter, setChitFilter] = useState<ChitFilter>('all');
 
@@ -238,6 +242,54 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   const notPaidOutCount = data.chits.filter((c) => c.status === 'active' && !c.payoutDisbursed).length;
   const settledCount = data.chits.filter((c) => c.status === 'completed').length;
 
+  const trimmedQuery = query.trim();
+  const searchSuggestions = useMemo(() => {
+    const q = trimmedQuery.toLowerCase();
+    const qDigits = q.replace('#', '');
+    const score = (row: (typeof personRows)[number]): number => {
+      if (!q) return 3;
+      const nameLower = row.member.name.toLowerCase();
+      if (nameLower === q) return 0;
+      if (nameLower.startsWith(q)) return 1;
+      if (nameLower.split(/\s+/).some((w) => w.startsWith(q))) return 2;
+      if (nameLower.includes(q)) return 3;
+      if (
+        row.member.phone.includes(q) ||
+        row.ledgerNums.some((ln) => ln.includes(q) || ln.replace('#', '') === qDigits)
+      ) {
+        return 4;
+      }
+      return 99;
+    };
+
+    return personRows
+      .map((row) => ({ row, s: score(row) }))
+      .filter((item) => item.s < 99)
+      .sort((a, b) => a.s - b.s || a.row.member.name.localeCompare(b.row.member.name))
+      .map((item) => item.row);
+  }, [personRows, trimmedQuery]);
+
+  const renderHighlight = (text: string, qRaw: string) => {
+    const q = qRaw.trim();
+    if (!q) return text;
+    const idx = text.toLowerCase().indexOf(q.toLowerCase());
+    if (idx === -1) return text;
+    return (
+      <>
+        {text.slice(0, idx)}
+        <mark className="person-ac-mark">{text.slice(idx, idx + q.length)}</mark>
+        {text.slice(idx + q.length)}
+      </>
+    );
+  };
+
+  const getInitials = (fullName: string) => {
+    const parts = fullName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  };
+
   return (
     <div className="list-stack" style={{ gap: 12 }}>
       {/* Top View Mode Switcher: By Person vs All Chits */}
@@ -258,69 +310,198 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         </button>
       </div>
 
-      {/* Search + Bulk Phones + CSV + Add Person */}
-      <div style={{ display: 'flex', gap: 6 }}>
-        <div className="search-box" style={{ flex: 1 }}>
-          <Search size={16} />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search name or phone..."
-          />
+      {/* Search + Instant Name Suggestions + Bulk Phones + CSV + Add Person */}
+      <div className="list-stack" style={{ gap: 6 }}>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <div className="search-box" style={{ flex: 1 }}>
+            <Search size={16} />
+            <input
+              ref={searchInputRef}
+              type="text"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              value={query}
+              style={{ paddingRight: query ? 36 : 14 }}
+              onFocus={() => {
+                setSearchFocused(true);
+                setActiveSuggIdx(-1);
+              }}
+              onBlur={() => {
+                setTimeout(() => setSearchFocused(false), 160);
+              }}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSearchFocused(true);
+                setActiveSuggIdx(-1);
+              }}
+              onKeyDown={(e) => {
+                if (!searchFocused || searchSuggestions.length === 0) return;
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setActiveSuggIdx((prev) => Math.min(searchSuggestions.length - 1, prev + 1));
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setActiveSuggIdx((prev) => Math.max(-1, prev - 1));
+                } else if (e.key === 'Enter' && activeSuggIdx >= 0 && activeSuggIdx < searchSuggestions.length) {
+                  e.preventDefault();
+                  const chosen = searchSuggestions[activeSuggIdx];
+                  setSearchFocused(false);
+                  searchInputRef.current?.blur();
+                  onOpenPerson(chosen.member.id);
+                } else if (e.key === 'Escape') {
+                  setSearchFocused(false);
+                  setActiveSuggIdx(-1);
+                }
+              }}
+              placeholder="Search name or phone..."
+            />
+            {query && (
+              <button
+                type="button"
+                className="person-ac-clear"
+                aria-label="Clear search"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setQuery('');
+                  setActiveSuggIdx(-1);
+                  searchInputRef.current?.focus();
+                }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Import iPhone Contacts (.vcf)"
+            aria-label="Import iPhone Contacts"
+            onClick={() => setShowImportContacts(true)}
+            style={
+              missingPhonesCount > 0
+                ? { borderColor: 'rgba(14,77,58,0.35)', background: 'var(--brand-primary-soft)', color: 'var(--brand-primary-text)' }
+                : undefined
+            }
+          >
+            <Contact size={16} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            title={`Bulk Edit Phones (${missingPhonesCount} missing)`}
+            aria-label="Bulk add phone numbers"
+            onClick={openBulkPhones}
+          >
+            <Phone size={16} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Export All to CSV"
+            aria-label="Export CSV"
+            onClick={() => {
+              exportAllChitsCsv(data);
+              onShowToast('Exported CSV ledger');
+            }}
+          >
+            <Download size={16} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ minHeight: 40, padding: '0 10px' }}
+            onClick={() => {
+              setShowContactPickInAdd(false);
+              setContactPickQuery('');
+              setShowAdd(true);
+            }}
+          >
+            <Plus size={16} />
+            Add
+          </button>
         </div>
-        <button
-          type="button"
-          className="icon-btn"
-          title="Import iPhone Contacts (.vcf)"
-          aria-label="Import iPhone Contacts"
-          onClick={() => setShowImportContacts(true)}
-          style={
-            missingPhonesCount > 0
-              ? { borderColor: 'rgba(14,77,58,0.35)', background: 'var(--brand-primary-soft)', color: 'var(--brand-primary-text)' }
-              : undefined
-          }
-        >
-          <Contact size={16} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          title={`Bulk Edit Phones (${missingPhonesCount} missing)`}
-          aria-label="Bulk add phone numbers"
-          onClick={openBulkPhones}
-        >
-          <Phone size={16} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          title="Export All to CSV"
-          aria-label="Export CSV"
-          onClick={() => {
-            exportAllChitsCsv(data);
-            onShowToast('Exported CSV ledger');
-          }}
-        >
-          <Download size={16} />
-        </button>
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          style={{ minHeight: 40, padding: '0 10px' }}
-          onClick={() => {
-            setShowContactPickInAdd(false);
-            setContactPickQuery('');
-            setShowAdd(true);
-          }}
-        >
-          <Plus size={16} />
-          Add
-        </button>
+
+        {searchFocused && searchSuggestions.length > 0 && (
+          <div className="person-ac-list" role="listbox" aria-label="People suggestions">
+            <div className="person-ac-header">
+              <span>
+                {trimmedQuery
+                  ? `${searchSuggestions.length} matching ${searchSuggestions.length === 1 ? 'person' : 'people'}`
+                  : `All people (${searchSuggestions.length})`}
+              </span>
+              <span>Tap name to open</span>
+            </div>
+            {searchSuggestions.slice(0, 40).map((row, idx) => {
+              const isActive = idx === activeSuggIdx;
+              const subParts: string[] = [];
+              if (row.activeChits.length > 0) {
+                subParts.push(`${row.activeChits.length} ${row.activeChits.length === 1 ? 'chit' : 'chits'}`);
+              }
+              if (row.activeLoansCount > 0) {
+                subParts.push(`${row.activeLoansCount} interest`);
+              }
+              if (row.member.phone) {
+                subParts.push(row.member.phone);
+              }
+              return (
+                <button
+                  key={row.member.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isActive}
+                  className={`person-ac-item ${isActive ? 'active' : ''}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setSearchFocused(false);
+                    setActiveSuggIdx(-1);
+                    searchInputRef.current?.blur();
+                    onOpenPerson(row.member.id);
+                  }}
+                >
+                  <span className="person-ac-avatar">{getInitials(row.member.name)}</span>
+                  <span className="person-ac-meta">
+                    <span className="person-ac-name">
+                      {renderHighlight(row.member.name, trimmedQuery)}
+                    </span>
+                    {subParts.length > 0 && (
+                      <span className="person-ac-phone num">{subParts.join(' • ')}</span>
+                    )}
+                  </span>
+                  {row.combinedPendingDue > 0 ? (
+                    <span
+                      className="num"
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        color: row.hasLatePayment ? 'var(--status-pending)' : 'var(--status-partial)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {formatCompactINR(row.combinedPendingDue)} due
+                    </span>
+                  ) : (
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: 'var(--status-paid)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      Paid ✓
+                    </span>
+                  )}
+                  <ChevronRight size={15} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Quick iPhone Contacts Auto-Fill Banner when numbers are missing */}
-      {missingPhonesCount > 0 && viewMode === 'people' && (
+      {missingPhonesCount > 0 && viewMode === 'people' && !trimmedQuery && !searchFocused && (
         <div
           className="card"
           style={{

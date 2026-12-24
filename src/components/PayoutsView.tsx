@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Award,
@@ -12,6 +12,7 @@ import {
   Trash2,
   TrendingUp,
   User,
+  X,
 } from 'lucide-react';
 import type { AppData, PaymentMode, PersonChit } from '../types';
 import {
@@ -83,6 +84,8 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
   const [viewMode, setViewMode] = useState<PayoutViewMode>('by_month');
   const [statusFilter, setStatusFilter] = useState<PayoutStatusFilter>('all');
   const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [showForecast, setShowForecast] = useState(false);
 
   const curYM = useMemo(() => getCurrentYearMonth(), []);
@@ -708,15 +711,105 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
         </button>
       </div>
 
-      {/* Search */}
-      <div className="search-box">
-        <Search size={16} />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search person, month (e.g. Jan 2027), or chit..."
-        />
+      {/* Search + Instant Name Suggestions */}
+      <div className="list-stack" style={{ gap: 6 }}>
+        <div className="search-box">
+          <Search size={16} />
+          <input
+            ref={searchInputRef}
+            type="text"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            value={query}
+            style={{ paddingRight: query ? 36 : 14 }}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setTimeout(() => setSearchFocused(false), 160)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSearchFocused(true);
+            }}
+            placeholder="Search person, month (e.g. Jan 2027), or chit..."
+          />
+          {query && (
+            <button
+              type="button"
+              className="person-ac-clear"
+              aria-label="Clear search"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setQuery('');
+                searchInputRef.current?.focus();
+              }}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        {searchFocused &&
+          (() => {
+            const q = query.trim().toLowerCase();
+            const uniquePeople = Array.from(
+              new Map(
+                records.map((r) => [r.memberName.toLowerCase(), { name: r.memberName, memberId: r.memberId }])
+              ).values()
+            )
+              .filter((p) => !q || p.name.toLowerCase().includes(q))
+              .sort((a, b) => {
+                if (q) {
+                  const aStarts = a.name.toLowerCase().startsWith(q) ? 0 : 1;
+                  const bStarts = b.name.toLowerCase().startsWith(q) ? 0 : 1;
+                  if (aStarts !== bStarts) return aStarts - bStarts;
+                }
+                return a.name.localeCompare(b.name);
+              });
+            if (uniquePeople.length === 0) return null;
+            return (
+              <div className="person-ac-list" role="listbox" aria-label="Payout person suggestions">
+                <div className="person-ac-header">
+                  <span>
+                    {q ? `${uniquePeople.length} matching` : `Filter by person (${uniquePeople.length})`}
+                  </span>
+                  <span>Tap to filter</span>
+                </div>
+                {uniquePeople.slice(0, 30).map((p) => {
+                  const idx = q ? p.name.toLowerCase().indexOf(q) : -1;
+                  return (
+                    <button
+                      key={p.name}
+                      type="button"
+                      className="person-ac-item"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setQuery(p.name);
+                        setSearchFocused(false);
+                        searchInputRef.current?.blur();
+                      }}
+                    >
+                      <span className="person-ac-avatar">
+                        {p.name.trim().slice(0, 2).toUpperCase()}
+                      </span>
+                      <span className="person-ac-meta">
+                        <span className="person-ac-name">
+                          {idx >= 0 ? (
+                            <>
+                              {p.name.slice(0, idx)}
+                              <mark className="person-ac-mark">{p.name.slice(idx, idx + q.length)}</mark>
+                              {p.name.slice(idx + q.length)}
+                            </>
+                          ) : (
+                            p.name
+                          )}
+                        </span>
+                      </span>
+                      <ChevronRight size={15} color="var(--ink-muted)" />
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
       </div>
 
       {/* Status Filter Pills */}
