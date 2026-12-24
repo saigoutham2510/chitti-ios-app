@@ -18,6 +18,7 @@ import {
   formatINR,
   generateId,
   getCalendarMonthLabel,
+  getChitAdvanceStatus,
   getChitDeleteReadiness,
   getChitDisplayName,
   getChitLifetimeSummary,
@@ -36,6 +37,7 @@ interface PeopleViewProps {
   onOpenPerson: (memberId: string) => void;
   onAddPerson: (member: Member) => void;
   onBulkUpdatePhones: (phoneMap: Record<string, string>) => void;
+  onQuickPayFull: (chitId: string, month: number) => void;
   onQuickPayAllForPerson: (memberId: string) => void;
   onOpenMerge: () => void;
   onShowToast: (msg: string) => void;
@@ -50,6 +52,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   onOpenPerson,
   onAddPerson,
   onBulkUpdatePhones,
+  onQuickPayFull,
   onQuickPayAllForPerson,
   onOpenMerge,
   onShowToast,
@@ -88,6 +91,8 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
       let periodCompletedCount = 0;
       let hasLatePayment = false;
       let maxLateDays = 0;
+      let canPayAdvance = false;
+      let maxAdvancePaidMonths = 0;
       const ledgerNums: string[] = [];
       for (const c of chits) {
         if (c.status === 'active') activeChitValue += c.chitValue;
@@ -98,6 +103,11 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         const r = getChitDeleteReadiness(c);
         if (r.isPeriodCompleted) periodCompletedCount += 1;
         if (r.isGoodForDelete) goodForDeleteCount += 1;
+        const adv = getChitAdvanceStatus(c);
+        if (adv.nextAdvanceMonth !== null) canPayAdvance = true;
+        if (adv.advancePaidMonths > maxAdvancePaidMonths) {
+          maxAdvancePaidMonths = adv.advancePaidMonths;
+        }
         for (let mo = 1; mo <= c.currentMonth; mo++) {
           const st = getChitMonthState(c, mo);
           if (st.isLate) {
@@ -114,6 +124,10 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         const s = getLoanLiveSummary(l);
         loanPrincipal += s.principalRemaining;
         loanInterestDue += s.interestBalanceDue;
+        if (s.monthlyInterestOnRemaining > 0) canPayAdvance = true;
+        if (s.advancePaidMonths > maxAdvancePaidMonths) {
+          maxAdvancePaidMonths = s.advancePaidMonths;
+        }
       }
 
       return {
@@ -133,6 +147,8 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         activeLoansCount: activeLoans.length,
         loanInterestDue,
         combinedPendingDue: totalDue + loanInterestDue,
+        canPayAdvance,
+        maxAdvancePaidMonths,
       };
     });
   }, [data.members, data.chits, data.loans]);
@@ -469,7 +485,32 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                           </button>
                         </>
                       ) : (
-                        <span className="badge badge-paid">Clear</span>
+                        <>
+                          <span className="badge badge-paid num">
+                            {row.maxAdvancePaidMonths > 0
+                              ? `Clear • +${row.maxAdvancePaidMonths}m`
+                              : 'Clear'}
+                          </span>
+                          {row.canPayAdvance && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{
+                                background: 'var(--status-paid-bg)',
+                                color: 'var(--status-paid)',
+                                width: 32,
+                                height: 32,
+                                minHeight: 32,
+                                padding: 0,
+                              }}
+                              title="Pay next month in advance"
+                              aria-label={`Pay next month in advance for ${row.member.name}`}
+                              onClick={() => onQuickPayAllForPerson(row.member.id)}
+                            >
+                              <Check size={15} />
+                            </button>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -564,16 +605,18 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
               {filteredChits.map((c) => {
                 const mem = memberMap.get(c.memberId);
                 const cur = getChitMonthState(c, c.currentMonth);
+                const adv = getChitAdvanceStatus(c);
                 const payoutMo = c.payoutDisbursed ? getChitPayoutMonthLabel(c) : null;
+                const quickPayMonth =
+                  cur.remaining > 0 ? c.currentMonth : adv.nextAdvanceMonth;
                 return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className="list-row"
-                    style={{ width: '100%', textAlign: 'left' }}
-                    onClick={() => onOpenPerson(c.memberId)}
-                  >
-                    <div className="row-main">
+                  <div key={c.id} className="list-row">
+                    <button
+                      type="button"
+                      className="row-main"
+                      style={{ textAlign: 'left' }}
+                      onClick={() => onOpenPerson(c.memberId)}
+                    >
                       <p className="row-title">
                         <span>{mem?.name ?? 'Unknown'}</span>
                         <span className="badge badge-brand num">{formatCompactINR(c.chitValue)}</span>
@@ -585,31 +628,64 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                           ? ` • Sched ${getCalendarMonthLabel(c.scheduledPayoutMonth, 1)}`
                           : ''}
                       </p>
-                    </div>
-                    <div className="row-right">
-                      {c.status === 'completed' ? (
-                        <span className="badge badge-paid">Settled</span>
-                      ) : c.payoutDisbursed ? (
-                        <span className="badge badge-gold num">
-                          <Award size={11} /> {payoutMo ? `Paid ${payoutMo.replace(' 20', ' ')}` : 'Paid Out'}
-                        </span>
-                      ) : (
-                        <span className="badge badge-upcoming">Active</span>
-                      )}
-                      {c.status === 'active' && (
-                        <span
-                          className="num"
+                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                      <div className="row-right">
+                        {c.status === 'completed' ? (
+                          <span className="badge badge-paid">Settled</span>
+                        ) : c.payoutDisbursed ? (
+                          <span className="badge badge-gold num">
+                            <Award size={11} /> {payoutMo ? `Paid ${payoutMo.replace(' 20', ' ')}` : 'Paid Out'}
+                          </span>
+                        ) : (
+                          <span className="badge badge-upcoming">Active</span>
+                        )}
+                        {c.status === 'active' && (
+                          <span
+                            className="num"
+                            style={{
+                              fontSize: 11.5,
+                              fontWeight: 600,
+                              color: cur.remaining > 0 ? 'var(--status-pending)' : 'var(--status-paid)',
+                            }}
+                          >
+                            {cur.remaining > 0
+                              ? `${formatINR(cur.remaining)} due`
+                              : adv.advancePaidMonths > 0
+                              ? `Paid • +${adv.advancePaidMonths}m`
+                              : 'Paid'}
+                          </span>
+                        )}
+                      </div>
+                      {c.status === 'active' && quickPayMonth !== null && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
                           style={{
-                            fontSize: 11.5,
-                            fontWeight: 600,
-                            color: cur.remaining > 0 ? 'var(--status-pending)' : 'var(--status-paid)',
+                            background: 'var(--status-paid-bg)',
+                            color: 'var(--status-paid)',
+                            width: 32,
+                            height: 32,
+                            minHeight: 32,
+                            padding: 0,
                           }}
+                          title={
+                            cur.remaining > 0
+                              ? `Mark M${quickPayMonth} paid`
+                              : `Pay M${quickPayMonth} (${getCalendarMonthLabel(c.startMonth, quickPayMonth)}) in advance`
+                          }
+                          aria-label={
+                            cur.remaining > 0
+                              ? `Mark M${quickPayMonth} paid for ${mem?.name ?? 'member'}`
+                              : `Pay M${quickPayMonth} in advance for ${mem?.name ?? 'member'}`
+                          }
+                          onClick={() => onQuickPayFull(c.id, quickPayMonth)}
                         >
-                          {cur.remaining > 0 ? `${formatINR(cur.remaining)} due` : 'Paid'}
-                        </span>
+                          <Check size={15} />
+                        </button>
                       )}
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>

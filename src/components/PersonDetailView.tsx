@@ -24,6 +24,7 @@ import {
   formatINR,
   getCalendarMonthLabel,
   getCalendarYearMonth,
+  getChitAdvanceStatus,
   getChitDeleteReadiness,
   getChitDisplayName,
   getChitLifetimeSummary,
@@ -587,6 +588,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           {chits.map((chit) => {
             const life = getChitLifetimeSummary(chit);
             const cur = getChitMonthState(chit, chit.currentMonth);
+            const adv = getChitAdvanceStatus(chit);
             const curLabel = getCalendarMonthLabel(chit.startMonth, chit.currentMonth);
             const isExpanded = Boolean(expandedChits[chit.id]);
             const readiness = getChitDeleteReadiness(chit);
@@ -849,6 +851,11 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           Paid Late (+{cur.lateDays}d)
                         </div>
                       )}
+                      {cur.remaining === 0 && adv.advancePaidMonths > 0 && adv.paidThroughMonth && (
+                        <div style={{ fontSize: 10.5, color: 'var(--status-paid)', fontWeight: 700, marginTop: 2 }}>
+                          +{adv.advancePaidMonths} mo ahead (thru {getCalendarMonthLabel(chit.startMonth, adv.paidThroughMonth)})
+                        </div>
+                      )}
                       {cur.isPostLiftRate && (
                         <div style={{ fontSize: 10.5, color: 'var(--brand-gold-ink-strong)', fontWeight: 600, marginTop: 2 }}>
                           Includes +{formatINR(chit.postLiftExtra)}
@@ -887,7 +894,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   )}
 
                   <div style={{ display: 'flex', gap: 6 }}>
-                    {cur.remaining > 0 && (
+                    {cur.remaining > 0 ? (
                       <button
                         type="button"
                         className="btn btn-sm"
@@ -902,7 +909,22 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         <Check size={14} />
                         Paid
                       </button>
-                    )}
+                    ) : adv.nextAdvanceMonth !== null ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{
+                          background: 'var(--status-paid-bg)',
+                          color: 'var(--status-paid)',
+                          fontWeight: 700,
+                        }}
+                        title={`Pay M${adv.nextAdvanceMonth} (${getCalendarMonthLabel(chit.startMonth, adv.nextAdvanceMonth)}) in advance`}
+                        onClick={() => onQuickPayFull(chit.id, adv.nextAdvanceMonth!)}
+                      >
+                        <Check size={14} />
+                        M{adv.nextAdvanceMonth}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"

@@ -23,6 +23,8 @@ import type {
 import {
   formatINR,
   generateId,
+  getCalendarMonthLabel,
+  getChitAdvanceStatus,
   getChitMonthState,
   getRealtimeCurrentMonth,
   todayISO,
@@ -503,12 +505,13 @@ export const App: React.FC = () => {
     const member = data.members.find((m) => m.id === target.memberId);
     const entryId = generateId('pay');
     const payDate = todayISO();
+    const isAdvance = month > target.currentMonth;
     const entry: PaymentEntry = {
       id: entryId,
       amount: st.remaining,
       date: payDate,
       mode: 'UPI',
-      note: 'Quick Paid',
+      note: isAdvance ? 'Advance Paid' : 'Quick Paid',
     };
 
     updateData((prev) => ({
@@ -526,7 +529,11 @@ export const App: React.FC = () => {
       }),
     }));
 
-    showToast(`Paid ${formatINR(st.remaining)} ✓`, {
+    const toastMsg = isAdvance
+      ? `Paid M${month} advance (${getCalendarMonthLabel(target.startMonth, month)}) — ${formatINR(st.remaining)} ✓`
+      : `Paid ${formatINR(st.remaining)} ✓`;
+
+    showToast(toastMsg, {
       undoAction: () => {
         removePaymentBatch([{ chitId, month, entryId }]);
         showToast('Payment undone');
@@ -777,9 +784,55 @@ export const App: React.FC = () => {
       }
     }
 
+    let isAdvance = false;
     if (added.length === 0 && addedLoanPayments.length === 0) {
-      showToast('No pending dues for this person.');
-      return;
+      // Already clear for current month — pay the next upcoming month in advance
+      for (const c of data.chits) {
+        if (c.memberId !== memberId || c.status !== 'active') continue;
+        const { nextAdvanceMonth } = getChitAdvanceStatus(c);
+        if (nextAdvanceMonth === null) continue;
+        const st = getChitMonthState(c, nextAdvanceMonth);
+        if (st.remaining > 0) {
+          const entryId = generateId('pay');
+          totalPaidNow += st.remaining;
+          added.push({ chitId: c.id, month: nextAdvanceMonth, entryId });
+          if (!additionsByChit.has(c.id)) additionsByChit.set(c.id, new Map());
+          additionsByChit.get(c.id)!.set(nextAdvanceMonth, {
+            id: entryId,
+            amount: st.remaining,
+            date: payDate,
+            mode: 'UPI',
+            note: 'Advance Paid',
+          });
+        }
+      }
+
+      if (includeInterest) {
+        for (const l of data.loans) {
+          if (l.memberId !== memberId || l.status !== 'active') continue;
+          const sum = getLoanLiveSummary(l);
+          if (sum.monthlyInterestOnRemaining <= 0) continue;
+          const paymentId = generateId('lpay');
+          const entry: LoanPayment = {
+            id: paymentId,
+            amount: sum.monthlyInterestOnRemaining,
+            date: payDate,
+            kind: 'interest',
+            mode: 'UPI',
+            note: `M${sum.nextDueCycle} interest (Advance Paid)`,
+            cycleMonth: sum.nextDueCycle,
+          };
+          additionsByLoan.set(l.id, [entry]);
+          addedLoanPayments.push({ loanId: l.id, paymentId });
+          totalPaidNow += sum.monthlyInterestOnRemaining;
+        }
+      }
+
+      if (added.length === 0 && addedLoanPayments.length === 0) {
+        showToast('All months are already paid for this person.');
+        return;
+      }
+      isAdvance = true;
     }
 
     updateData((prev) => ({
@@ -804,7 +857,11 @@ export const App: React.FC = () => {
           : prev.loans,
     }));
 
-    showToast(`Paid ${formatINR(totalPaidNow)} ✓`, {
+    showToast(
+      isAdvance
+        ? `Paid next month in advance (${formatINR(totalPaidNow)}) ✓`
+        : `Paid ${formatINR(totalPaidNow)} ✓`,
+      {
       undoAction: () => {
         if (added.length > 0) {
           removePaymentBatch(added);
@@ -1099,6 +1156,7 @@ export const App: React.FC = () => {
             onOpenPerson={(id) => setSelectedPersonId(id)}
             onAddPerson={handleAddMember}
             onBulkUpdatePhones={handleBulkUpdatePhones}
+            onQuickPayFull={handleQuickPayFull}
             onQuickPayAllForPerson={(id) => handleQuickPayAllForPerson(id, true)}
             onOpenMerge={() => setMergeModal({ open: true, preselectedMemberId: null })}
             onShowToast={showToast}

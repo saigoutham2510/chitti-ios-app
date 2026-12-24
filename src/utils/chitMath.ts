@@ -266,6 +266,34 @@ export function getChitLifetimeSummary(chit: PersonChit): ChitLifetimeSummary {
   };
 }
 
+/** Tracks how many upcoming months after currentMonth are already paid, and the next unpaid future month */
+export function getChitAdvanceStatus(chit: PersonChit): {
+  nextAdvanceMonth: number | null;
+  advancePaidMonths: number;
+  paidThroughMonth: number | null;
+} {
+  if (chit.status !== 'active') {
+    return { nextAdvanceMonth: null, advancePaidMonths: 0, paidThroughMonth: null };
+  }
+  let advancePaidMonths = 0;
+  let paidThroughMonth: number | null = null;
+  let nextAdvanceMonth: number | null = null;
+
+  for (let m = chit.currentMonth + 1; m <= chit.durationMonths; m++) {
+    const st = getChitMonthState(chit, m);
+    if (st.remaining <= 0) {
+      if (nextAdvanceMonth === null) {
+        advancePaidMonths += 1;
+        paidThroughMonth = m;
+      }
+    } else if (nextAdvanceMonth === null) {
+      nextAdvanceMonth = m;
+    }
+  }
+
+  return { nextAdvanceMonth, advancePaidMonths, paidThroughMonth };
+}
+
 /** What-if simulator for lifting in a specific month */
 export function simulateLift(
   plan: Pick<
