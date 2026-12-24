@@ -36,6 +36,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   const [contactSearch, setContactSearch] = useState('');
   const vcfInputRef = useRef<HTMLInputElement>(null);
 
+  const [chitType, setChitType] = useState<'standard' | 'fixed'>('standard');
   const [presetKey, setPresetKey] = useState<'1L' | '2L' | '5L' | '10L' | 'custom'>('1L');
   const [chitValue, setChitValue] = useState(100000);
   const [durationMonths, setDurationMonths] = useState(20);
@@ -70,15 +71,32 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     }
   }, [open, defaultMemberId, members.length]);
 
+  const handleSelectChitType = (mode: 'standard' | 'fixed') => {
+    setChitType(mode);
+    if (mode === 'fixed') {
+      const nextMonths = durationMonths === 20 ? 25 : durationMonths;
+      setDurationMonths(nextMonths);
+      setPostLiftExtra(0);
+      if (chitValue > 0) {
+        setBaseInstallment(Math.round(chitValue / nextMonths));
+      }
+    } else {
+      setDurationMonths(20);
+      if (chitValue > 0) {
+        setBaseInstallment(Math.round(chitValue / 20));
+        setPostLiftExtra(Math.round(chitValue * 0.01));
+      }
+    }
+  };
+
   const selectPreset = (key: '1L' | '2L' | '5L' | '10L' | 'custom') => {
     setPresetKey(key);
     if (key === 'custom') return;
     const p = PRESET_PLANS.find((item) => item.key === key);
     if (!p) return;
     setChitValue(p.chitValue);
-    if (durationMonths === 25) {
-      // Keep 25-month fixed monthly behavior if user already selected 25 months
-      setBaseInstallment(Math.round(p.chitValue / 25));
+    if (chitType === 'fixed') {
+      setBaseInstallment(Math.round(p.chitValue / durationMonths));
       setPostLiftExtra(0);
     } else {
       setDurationMonths(p.durationMonths);
@@ -93,7 +111,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     setChitValue(val);
     if (val > 0 && durationMonths > 0) {
       const base = Math.round(val / durationMonths);
-      const extra = durationMonths === 25 ? 0 : Math.round(val * 0.01);
+      const extra = chitType === 'fixed' ? 0 : Math.round(val * 0.01);
       setBaseInstallment(base);
       setPostLiftExtra(extra);
       setMonth1Payout(Math.round(val * 0.95));
@@ -108,15 +126,15 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     if (chitValue > 0) {
       setBaseInstallment(Math.round(chitValue / safe));
       if (safe === 25) {
-        // 25-month chits default to Fixed Monthly amount (same even after lift)
+        setChitType('fixed');
         setPostLiftExtra(0);
-      } else if (safe === 20 && postLiftExtra === 0) {
-        setPostLiftExtra(Math.round(chitValue * 0.01));
+      } else if (chitType === 'fixed') {
+        setPostLiftExtra(0);
       }
     }
   };
 
-  const isFixedMonthly = postLiftExtra === 0;
+  const isFixedMonthly = chitType === 'fixed' || postLiftExtra === 0;
 
   const lastPayout = useMemo(
     () => getMonthPayout({ month1Payout, monthlyIncrement }, durationMonths),
@@ -183,11 +201,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
         id: generateId('chit'),
         memberId,
         label: autoLabel,
-        presetKey,
+        presetKey: chitType === 'fixed' ? 'custom' : presetKey,
         chitValue: Math.round(chitValue),
         durationMonths,
         baseInstallment: Math.round(baseInstallment),
-        postLiftExtra: Math.round(postLiftExtra),
+        postLiftExtra: chitType === 'fixed' ? 0 : Math.round(postLiftExtra),
         month1Payout: Math.round(month1Payout),
         monthlyIncrement: Math.round(monthlyIncrement),
         startMonth,
@@ -341,23 +359,50 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
           </div>
         )}
 
+        {/* Chit Type Switcher: Standard vs Fixed Chit */}
+        <div className="field-group">
+          <span className="field-label">Chit Type</span>
+          <div className="segmented">
+            <button
+              type="button"
+              className={`segmented-btn ${chitType === 'standard' ? 'active' : ''}`}
+              onClick={() => handleSelectChitType('standard')}
+            >
+              Standard Chit
+            </button>
+            <button
+              type="button"
+              className={`segmented-btn ${chitType === 'fixed' ? 'active' : ''}`}
+              onClick={() => handleSelectChitType('fixed')}
+            >
+              Fixed Chit (Same Amt)
+            </button>
+          </div>
+        </div>
+
         {/* Preset Amount Selector */}
         <div className="field-group">
           <span className="field-label">Chit Amount</span>
           <div className="preset-grid">
-            {PRESET_PLANS.map((p) => (
-              <button
-                key={p.key}
-                type="button"
-                className={`preset-tile ${presetKey === p.key ? 'active' : ''}`}
-                onClick={() => selectPreset(p.key)}
-              >
-                <p className="preset-tile-title num">{p.label}</p>
-                <p className="preset-tile-sub num">
-                  {formatINR(p.baseInstallment)}/mo • +{formatINR(p.postLiftExtra)} after lift
-                </p>
-              </button>
-            ))}
+            {PRESET_PLANS.map((p) => {
+              const tileMonthly =
+                chitType === 'fixed' ? Math.round(p.chitValue / durationMonths) : p.baseInstallment;
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  className={`preset-tile ${presetKey === p.key ? 'active' : ''}`}
+                  onClick={() => selectPreset(p.key)}
+                >
+                  <p className="preset-tile-title num">{p.label}</p>
+                  <p className="preset-tile-sub num">
+                    {chitType === 'fixed'
+                      ? `${formatINR(tileMonthly)}/mo fixed • ${durationMonths} mos`
+                      : `${formatINR(p.baseInstallment)}/mo • +${formatINR(p.postLiftExtra)} after lift`}
+                  </p>
+                </button>
+              );
+            })}
           </div>
           <button
             type="button"
@@ -366,7 +411,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
             onClick={() => selectPreset('custom')}
           >
             <p className="preset-tile-title">Custom Amount / Duration</p>
-            <p className="preset-tile-sub">Set any chit value, months, monthly base & post-lift extra</p>
+            <p className="preset-tile-sub">
+              {chitType === 'fixed'
+                ? 'Set any chit value, months & fixed monthly amount'
+                : 'Set any chit value, months, monthly base & post-lift extra'}
+            </p>
           </button>
         </div>
 
@@ -431,8 +480,10 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                 checked={isFixedMonthly}
                 onChange={(e) => {
                   if (e.target.checked) {
+                    setChitType('fixed');
                     setPostLiftExtra(0);
                   } else {
+                    setChitType('standard');
                     setPostLiftExtra(Math.round(chitValue * 0.01));
                   }
                 }}
@@ -442,10 +493,10 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
             </label>
           </div>
 
-          <div className="field-row-2">
+          {chitType === 'fixed' ? (
             <div className="field-group">
               <label className="field-label" htmlFor="ac-base">
-                {isFixedMonthly ? 'Fixed Monthly (₹)' : 'Base / Month (₹)'}
+                Fixed Monthly Amount (₹) — Stays same even after lift
               </label>
               <input
                 id="ac-base"
@@ -457,20 +508,37 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                 required
               />
             </div>
-            <div className="field-group">
-              <label className="field-label" htmlFor="ac-extra">Extra After Lift (₹)</label>
-              <input
-                id="ac-extra"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                className="field-input num"
-                value={postLiftExtra}
-                onChange={(e) => setPostLiftExtra(Math.max(0, Number(e.target.value)))}
-                required
-              />
+          ) : (
+            <div className="field-row-2">
+              <div className="field-group">
+                <label className="field-label" htmlFor="ac-base">
+                  {isFixedMonthly ? 'Fixed Monthly (₹)' : 'Base / Month (₹)'}
+                </label>
+                <input
+                  id="ac-base"
+                  type="number"
+                  inputMode="numeric"
+                  className="field-input num"
+                  value={baseInstallment}
+                  onChange={(e) => setBaseInstallment(Number(e.target.value))}
+                  required
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="ac-extra">Extra After Lift (₹)</label>
+                <input
+                  id="ac-extra"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  className="field-input num"
+                  value={postLiftExtra}
+                  onChange={(e) => setPostLiftExtra(Math.max(0, Number(e.target.value)))}
+                  required
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="field-row-2">
             <div className="field-group">
