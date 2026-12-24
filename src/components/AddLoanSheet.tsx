@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
-import type { InterestRateUnit, Member, MoneyLoan } from '../types';
+import type { InterestRateUnit, LoanPayment, Member, MoneyLoan } from '../types';
 import { formatINR, generateId, todayISO } from '../utils/chitMath';
-import { formatShortDate } from '../utils/interestMath';
+import {
+  addCalendarMonthsISO,
+  formatShortDate,
+  getNextInterestDueDate,
+} from '../utils/interestMath';
 import { BottomSheet } from './BottomSheet';
 
 interface AddLoanSheetProps {
@@ -30,6 +34,8 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
   const [dueDate, setDueDate] = useState('');
   const [suretyNote, setSuretyNote] = useState('');
   const [loanNotes, setLoanNotes] = useState('');
+  const [markPastPaid, setMarkPastPaid] = useState(true);
+  const [pastMonthsCount, setPastMonthsCount] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -50,7 +56,18 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
     setDueDate('');
     setSuretyNote('');
     setLoanNotes('');
+    setMarkPastPaid(true);
+    setPastMonthsCount(0);
   }, [open, defaultMemberId, members]);
+
+  const completedCycles = startDate ? getNextInterestDueDate(startDate).completedCycles : 0;
+
+  const handleStartDateChange = (nextDate: string) => {
+    setStartDate(nextDate);
+    const cycles = nextDate ? getNextInterestDueDate(nextDate).completedCycles : 0;
+    setPastMonthsCount(cycles);
+    if (cycles > 0) setMarkPastPaid(true);
+  };
 
   const handleSelectLinkedMember = (memberId: string) => {
     setLinkedMemberId(memberId);
@@ -65,10 +82,27 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
   const rateNum = Math.max(0, Number(ratePercent) || 0);
   const monthlyRate = rateUnit === 'monthly' ? rateNum : rateNum / 12;
   const estMonthlyInterest = Math.round((principalNum * monthlyRate) / 100);
+  const safePastCount = Math.max(0, Math.min(completedCycles, pastMonthsCount));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!borrowerName.trim() || principalNum <= 0) return;
+
+    const effectiveStart = startDate || todayISO();
+    const initialPayments: LoanPayment[] = [];
+    if (markPastPaid && safePastCount > 0 && estMonthlyInterest > 0) {
+      for (let c = 1; c <= safePastCount; c++) {
+        initialPayments.push({
+          id: generateId('lpay'),
+          amount: estMonthlyInterest,
+          date: addCalendarMonthsISO(effectiveStart, c),
+          kind: 'interest',
+          mode: 'UPI',
+          note: `M${c} interest (prior paid)`,
+          cycleMonth: c,
+        });
+      }
+    }
 
     const loan: MoneyLoan = {
       id: generateId('loan'),
@@ -79,12 +113,12 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
       ratePercent: rateNum,
       rateUnit,
       calcType: 'simple',
-      startDate: startDate || todayISO(),
+      startDate: effectiveStart,
       dueDate: dueDate || undefined,
       status: 'active',
       suretyNote: suretyNote.trim() || undefined,
       notes: loanNotes.trim() || undefined,
-      payments: [],
+      payments: initialPayments,
       createdAt: new Date().toISOString(),
     };
 
@@ -199,7 +233,7 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
               type="date"
               className="field-input"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => handleStartDateChange(e.target.value)}
               required
             />
           </div>
@@ -214,6 +248,63 @@ export const AddLoanSheet: React.FC<AddLoanSheetProps> = ({
             />
           </div>
         </div>
+
+        {completedCycles > 0 && estMonthlyInterest > 0 && (
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: 12,
+              background: markPastPaid ? 'var(--status-paid-bg)' : 'var(--bg-subtle)',
+              border: `1px solid ${
+                markPastPaid ? 'rgba(21, 115, 71, 0.28)' : 'var(--border-subtle)'
+              }`,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 9,
+                fontSize: 13,
+                fontWeight: 700,
+                color: markPastPaid ? 'var(--status-paid)' : 'var(--ink-secondary)',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={markPastPaid}
+                onChange={(e) => setMarkPastPaid(e.target.checked)}
+                style={{ width: 17, height: 17, accentColor: 'var(--brand-primary)' }}
+              />
+              <span>Mark past interest months as already Paid</span>
+            </label>
+            {markPastPaid && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <input
+                  type="number"
+                  min={1}
+                  max={completedCycles}
+                  value={safePastCount}
+                  onChange={(e) =>
+                    setPastMonthsCount(
+                      Math.max(1, Math.min(completedCycles, Number(e.target.value) || 1))
+                    )
+                  }
+                  className="field-input num"
+                  style={{ width: 68, minHeight: 34, padding: '4px 8px', fontSize: 13.5 }}
+                />
+                <span className="helper-text num" style={{ color: 'var(--status-paid-ink)' }}>
+                  of {completedCycles} past mo{completedCycles > 1 ? 's' : ''} (M1–M{safePastCount} •{' '}
+                  <strong>{formatINR(safePastCount * estMonthlyInterest)}</strong>)
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         <div
           className="card"

@@ -3,6 +3,7 @@ import {
   Calculator,
   Calendar,
   Check,
+  CheckCheck,
   CheckCircle2,
   ChevronRight,
   Edit3,
@@ -28,6 +29,7 @@ import {
   formatShortDate,
   getInterestPortfolio,
   getLoanLiveSummary,
+  getNextInterestDueDate,
 } from '../utils/interestMath';
 import {
   composeLoanReminderMessage,
@@ -75,6 +77,8 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const [dueDate, setDueDate] = useState('');
   const [suretyNote, setSuretyNote] = useState('');
   const [loanNotes, setLoanNotes] = useState('');
+  const [markPastPaid, setMarkPastPaid] = useState(true);
+  const [pastMonthsCount, setPastMonthsCount] = useState(0);
 
   // Selected Loan Detail / Payment Sheet
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
@@ -120,12 +124,20 @@ export const InterestView: React.FC<InterestViewProps> = ({
     });
   }, [calcPrincipal, calcRate, calcUnit, durationMode, calcMonths, calcDays, calcStart, calcEnd]);
 
+  const formCompletedCycles = startDate ? getNextInterestDueDate(startDate).completedCycles : 0;
+  const formMonthlyRate =
+    rateUnit === 'monthly' ? Math.max(0, Number(ratePercent) || 0) : Math.max(0, Number(ratePercent) || 0) / 12;
+  const formEstMonthlyInt = Math.round((Math.max(0, Number(principal) || 0) * formMonthlyRate) / 100);
+  const safeFormPastCount = Math.max(0, Math.min(formCompletedCycles, pastMonthsCount));
+
   const openNewLoanModal = (prefill?: {
     principal?: number;
     rate?: number;
     unit?: InterestRateUnit;
     start?: string;
   }) => {
+    const initStart = prefill?.start ?? todayISO();
+    const initCycles = initStart ? getNextInterestDueDate(initStart).completedCycles : 0;
     setEditingLoanId(null);
     setLinkedMemberId('');
     setBorrowerName('');
@@ -133,10 +145,12 @@ export const InterestView: React.FC<InterestViewProps> = ({
     setPrincipal(String(prefill?.principal ?? 100000));
     setRatePercent(String(prefill?.rate ?? 2));
     setRateUnit(prefill?.unit ?? 'monthly');
-    setStartDate(prefill?.start ?? todayISO());
+    setStartDate(initStart);
     setDueDate('');
     setSuretyNote('');
     setLoanNotes('');
+    setMarkPastPaid(true);
+    setPastMonthsCount(initCycles);
     setShowLoanForm(true);
   };
 
@@ -193,6 +207,21 @@ export const InterestView: React.FC<InterestViewProps> = ({
       return;
     }
 
+    const initialPayments: LoanPayment[] = [];
+    if (markPastPaid && safeFormPastCount > 0 && formEstMonthlyInt > 0) {
+      for (let c = 1; c <= safeFormPastCount; c++) {
+        initialPayments.push({
+          id: generateId('lpay'),
+          amount: formEstMonthlyInt,
+          date: addCalendarMonthsISO(startDate, c),
+          kind: 'interest',
+          mode: 'UPI',
+          note: `M${c} interest (prior paid)`,
+          cycleMonth: c,
+        });
+      }
+    }
+
     const newLoan: MoneyLoan = {
       id: generateId('loan'),
       borrowerName: borrowerName.trim(),
@@ -207,14 +236,18 @@ export const InterestView: React.FC<InterestViewProps> = ({
       status: 'active',
       suretyNote: suretyNote.trim() || undefined,
       notes: loanNotes.trim() || undefined,
-      payments: [],
+      payments: initialPayments,
       createdAt: new Date().toISOString(),
     };
     onAddLoan(newLoan);
     setShowLoanForm(false);
     setSubTab('loans');
     setStatusFilter('active');
-    onShowToast(`Added ${formatINR(newLoan.principal)} interest entry for ${newLoan.borrowerName}`);
+    onShowToast(
+      initialPayments.length > 0
+        ? `Added ${formatINR(newLoan.principal)} (${initialPayments.length} past mos marked paid ✓)`
+        : `Added ${formatINR(newLoan.principal)} interest entry for ${newLoan.borrowerName}`
+    );
   };
 
   const openLoanDetail = (loan: MoneyLoan) => {
@@ -291,22 +324,126 @@ export const InterestView: React.FC<InterestViewProps> = ({
     openWhatsApp(loan.borrowerPhone, msg);
   };
 
-  // Monthly cycle dates anchored on the selected loan's exact Date Taken
+  // Interactive monthly cycles from M1 anchored on the selected loan's exact Date Taken
   const loanDueDatesPreview = useMemo(() => {
     if (!selectedLoan || !selectedLoanSummary) return [];
-    const totalCycles = Math.max(3, selectedLoanSummary.elapsed.months + 2);
-    const startCycle = Math.max(1, totalCycles - 5);
-    const list: Array<{ cycle: number; date: string; isNext: boolean }> = [];
-    for (let c = startCycle; c <= totalCycles; c++) {
+    const completedCycles = selectedLoanSummary.elapsed.months;
+    const totalCycles = Math.max(3, completedCycles + 2);
+    const taggedPayments = new Map<number, LoanPayment>();
+    let untaggedInterestTotal = 0;
+
+    for (const p of selectedLoan.payments) {
+      if (p.kind !== 'interest') continue;
+      if (typeof p.cycleMonth === 'number') {
+        taggedPayments.set(p.cycleMonth, p);
+      } else {
+        untaggedInterestTotal += p.amount;
+      }
+    }
+
+    const monthlyAmt = selectedLoanSummary.monthlyInterestOnRemaining;
+    let remainingUntagged = untaggedInterestTotal;
+
+    const list: Array<{
+      cycle: number;
+      date: string;
+      isNext: boolean;
+      isPast: boolean;
+      isPaid: boolean;
+      taggedPaymentId: string | null;
+    }> = [];
+
+    for (let c = 1; c <= totalCycles; c++) {
       const iso = addCalendarMonthsISO(selectedLoan.startDate, c);
+      const tagged = taggedPayments.get(c) ?? null;
+      let coveredByUntagged = false;
+      if (!tagged && monthlyAmt > 0 && remainingUntagged >= monthlyAmt) {
+        coveredByUntagged = true;
+        remainingUntagged -= monthlyAmt;
+      }
       list.push({
         cycle: c,
         date: iso,
         isNext: iso === selectedLoanSummary.nextDueDate,
+        isPast: c <= completedCycles,
+        isPaid: Boolean(tagged) || coveredByUntagged,
+        taggedPaymentId: tagged?.id ?? null,
       });
     }
     return list;
   }, [selectedLoan, selectedLoanSummary]);
+
+  const unpaidPastCycles = useMemo(
+    () => loanDueDatesPreview.filter((item) => item.isPast && !item.isPaid),
+    [loanDueDatesPreview]
+  );
+
+  const handleToggleCycleMonth = (item: {
+    cycle: number;
+    date: string;
+    isPaid: boolean;
+    taggedPaymentId: string | null;
+  }) => {
+    if (!selectedLoan || !selectedLoanSummary) return;
+
+    if (item.taggedPaymentId) {
+      onUpdateLoan({
+        ...selectedLoan,
+        payments: selectedLoan.payments.filter((p) => p.id !== item.taggedPaymentId),
+      });
+      onShowToast(`Unmarked M${item.cycle} (${formatShortDate(item.date)})`);
+      return;
+    }
+
+    if (item.isPaid) {
+      onShowToast(`M${item.cycle} is covered by an earlier manual payment — delete it in History below.`);
+      return;
+    }
+
+    const amt = selectedLoanSummary.monthlyInterestOnRemaining;
+    if (amt <= 0) return;
+
+    const entry: LoanPayment = {
+      id: generateId('lpay'),
+      amount: amt,
+      date: item.date,
+      kind: 'interest',
+      mode: 'UPI',
+      note: `M${item.cycle} interest`,
+      cycleMonth: item.cycle,
+    };
+    onUpdateLoan({
+      ...selectedLoan,
+      payments: [...selectedLoan.payments, entry],
+    });
+    onShowToast(`Marked M${item.cycle} (${formatINR(amt)}) paid ✓`);
+  };
+
+  const handleMarkAllPastCyclesPaid = () => {
+    if (!selectedLoan || !selectedLoanSummary || unpaidPastCycles.length === 0) return;
+    const amt = selectedLoanSummary.monthlyInterestOnRemaining;
+    if (amt <= 0) return;
+
+    const newEntries: LoanPayment[] = unpaidPastCycles.map((item) => ({
+      id: generateId('lpay'),
+      amount: amt,
+      date: item.date,
+      kind: 'interest',
+      mode: 'UPI',
+      note: `M${item.cycle} interest (past paid)`,
+      cycleMonth: item.cycle,
+    }));
+
+    onUpdateLoan({
+      ...selectedLoan,
+      payments: [...selectedLoan.payments, ...newEntries],
+    });
+    onShowToast(
+      `Marked ${newEntries.length} past month${newEntries.length > 1 ? 's' : ''} paid (${formatINR(
+        newEntries.length * amt
+      )}) ✓`
+    );
+  };
 
   return (
     <div className="list-stack" style={{ gap: 14 }}>
@@ -813,7 +950,15 @@ export const InterestView: React.FC<InterestViewProps> = ({
                 type="date"
                 className="field-input"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => {
+                  const nextDate = e.target.value;
+                  setStartDate(nextDate);
+                  if (!editingLoanId) {
+                    const cycles = nextDate ? getNextInterestDueDate(nextDate).completedCycles : 0;
+                    setPastMonthsCount(cycles);
+                    if (cycles > 0) setMarkPastPaid(true);
+                  }
+                }}
                 required
               />
             </div>
@@ -828,6 +973,64 @@ export const InterestView: React.FC<InterestViewProps> = ({
               />
             </div>
           </div>
+
+          {!editingLoanId && formCompletedCycles > 0 && formEstMonthlyInt > 0 && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 12,
+                background: markPastPaid ? 'var(--status-paid-bg)' : 'var(--bg-subtle)',
+                border: `1px solid ${
+                  markPastPaid ? 'rgba(21, 115, 71, 0.28)' : 'var(--border-subtle)'
+                }`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 9,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: markPastPaid ? 'var(--status-paid)' : 'var(--ink-secondary)',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={markPastPaid}
+                  onChange={(e) => setMarkPastPaid(e.target.checked)}
+                  style={{ width: 17, height: 17, accentColor: 'var(--brand-primary)' }}
+                />
+                <span>Mark past interest months as already Paid</span>
+              </label>
+              {markPastPaid && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    type="number"
+                    min={1}
+                    max={formCompletedCycles}
+                    value={safeFormPastCount}
+                    onChange={(e) =>
+                      setPastMonthsCount(
+                        Math.max(1, Math.min(formCompletedCycles, Number(e.target.value) || 1))
+                      )
+                    }
+                    className="field-input num"
+                    style={{ width: 68, minHeight: 34, padding: '4px 8px', fontSize: 13.5 }}
+                  />
+                  <span className="helper-text num" style={{ color: 'var(--status-paid-ink)' }}>
+                    of {formCompletedCycles} past mo{formCompletedCycles > 1 ? 's' : ''} (M1–M{safeFormPastCount} •{' '}
+                    <strong>{formatINR(safeFormPastCount * formEstMonthlyInt)}</strong>)
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
           <p className="helper-text" style={{ marginTop: -4 }}>
             Monthly interest dates run month-to-month from <strong>{formatShortDate(startDate)}</strong> (not fixed to the 1st).
           </p>
@@ -957,22 +1160,75 @@ export const InterestView: React.FC<InterestViewProps> = ({
                 </div>
               </div>
 
-              {/* Monthly Interest Cycle Dates from Exact Date Taken */}
+              {/* Interactive Monthly Interest Cycles (tap any month to mark Paid / Unpaid) */}
               {loanDueDatesPreview.length > 0 && (
-                <div>
-                  <p className="helper-text" style={{ marginBottom: 5 }}>
-                    Monthly interest dates (from {formatShortDate(selectedLoan.startDate)}):
-                  </p>
-                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                    {loanDueDatesPreview.map((item) => (
-                      <span
-                        key={item.cycle}
-                        className={`badge num ${item.isNext ? 'badge-gold' : 'badge-upcoming'}`}
-                        style={{ fontSize: 10.5 }}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <p className="helper-text">
+                      Tap any month to mark Paid / Unpaid:
+                    </p>
+                    {selectedLoan.status === 'active' && unpaidPastCycles.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{
+                          background: 'var(--status-paid-bg)',
+                          color: 'var(--status-paid)',
+                          minHeight: 28,
+                          padding: '0 9px',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                        }}
+                        onClick={handleMarkAllPastCyclesPaid}
                       >
-                        M{item.cycle}: {formatShortDate(item.date).replace(/ \d{4}$/, '')}
-                      </span>
-                    ))}
+                        <CheckCheck size={13} />
+                        Mark Past {unpaidPastCycles.length} Paid
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {loanDueDatesPreview.map((item) => {
+                      const badgeCls = item.isPaid
+                        ? 'badge-paid'
+                        : item.isPast
+                        ? 'badge-pending'
+                        : item.isNext
+                        ? 'badge-gold'
+                        : 'badge-upcoming';
+                      return (
+                        <button
+                          key={item.cycle}
+                          type="button"
+                          className={`badge num ${badgeCls}`}
+                          style={{
+                            fontSize: 11.5,
+                            padding: '5px 9px',
+                            border: item.isPaid
+                              ? '1px solid rgba(34, 197, 94, 0.35)'
+                              : item.isPast
+                              ? '1px solid rgba(239, 68, 68, 0.32)'
+                              : '1px solid transparent',
+                          }}
+                          title={
+                            item.isPaid
+                              ? `M${item.cycle} paid — tap to undo`
+                              : `Tap to mark M${item.cycle} (${formatShortDate(item.date)}) paid`
+                          }
+                          onClick={() => handleToggleCycleMonth(item)}
+                        >
+                          {item.isPaid && <Check size={11} />}
+                          M{item.cycle}: {formatShortDate(item.date).replace(/ \d{4}$/, '')}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

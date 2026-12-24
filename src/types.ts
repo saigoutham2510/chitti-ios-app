@@ -72,6 +72,7 @@ export interface LoanPayment {
   kind: 'interest' | 'principal';
   mode: PaymentMode;
   note?: string;
+  cycleMonth?: number; // 1-based monthly interest cycle number (M1, M2, ...)
 }
 
 export interface MoneyLoan {
