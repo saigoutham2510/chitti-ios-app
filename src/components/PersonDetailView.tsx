@@ -441,7 +441,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
               <FileText size={14} /> Send Chit Status Details
             </p>
             <p className="helper-text" style={{ color: '#24663c' }}>
-              Explains amount, start month, current month &amp; paid-out status.
+              Clean table: chit, month, post-lift/base due &amp; total.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
