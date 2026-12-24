@@ -183,33 +183,50 @@ export function composeChitPlanExplanationMessage(plan: {
     scheduleLines.push(`Month ${num}  →  *${formatINR(getPayout(m))}*`);
   }
 
+  const isFixed = plan.postLiftExtra === 0;
   const lines = [
     `*${formatINR(plan.chitValue)} Chit Plan — Full Details & Process*`,
     ``,
     `*Quick Summary*`,
     `• Chit Value: *${formatINR(plan.chitValue)}*`,
     `• Duration: *${lastMonth} Months* (${lastMonth} Members)`,
-    `• Regular Monthly Payment: *${formatINR(plan.baseInstallment)} / month*`,
-    `• After Lifting (from next month): *${formatINR(postLiftMonthly)} / month* (+${formatINR(plan.postLiftExtra)} extra)`,
+    isFixed
+      ? `• Fixed Monthly Payment: *${formatINR(plan.baseInstallment)} / month* (stays fixed even after lifting)`
+      : `• Regular Monthly Payment: *${formatINR(plan.baseInstallment)} / month*`,
+    ...(isFixed
+      ? []
+      : [
+          `• After Lifting (from next month): *${formatINR(postLiftMonthly)} / month* (+${formatINR(plan.postLiftExtra)} extra)`,
+        ]),
     `• Payout Starts at *${formatINR(getPayout(1))}* (Month 1) and grows *+${formatINR(plan.monthlyIncrement)}/month* up to *${formatINR(lastPayout)}* (Month ${lastMonth})`,
     ``,
     `*How It Works (Step-by-Step)*`,
     `1) *Monthly Saving:* All ${lastMonth} members pay *${formatINR(plan.baseInstallment)}* every month on time.`,
     `2) *Fixed Monthly Payout (No Bidding):* Each month, one member lifts the chit and receives the exact fixed amount from the table below—no auction or guessing.`,
-    `3) *Payment Rule After You Lift:*`,
-    `   • Before lifting: pay *${formatINR(plan.baseInstallment)} / month*`,
-    `   • In your lift month: pay regular *${formatINR(plan.baseInstallment)}*`,
-    `   • From the *very next month onwards*: pay *${formatINR(postLiftMonthly)} / month* until Month ${lastMonth}`,
+    ...(isFixed
+      ? [
+          `3) *Same Fixed Amount After You Lift:* Your monthly payment stays fixed at *${formatINR(plan.baseInstallment)} / month* for all ${lastMonth} months — no extra increase after lifting.`,
+        ]
+      : [
+          `3) *Payment Rule After You Lift:*`,
+          `   • Before lifting: pay *${formatINR(plan.baseInstallment)} / month*`,
+          `   • In your lift month: pay regular *${formatINR(plan.baseInstallment)}*`,
+          `   • From the *very next month onwards*: pay *${formatINR(postLiftMonthly)} / month* until Month ${lastMonth}`,
+        ]),
     `4) *Fair Rules:* Each slot can be lifted once in the ${lastMonth}-month cycle, and monthly payments continue regularly until all ${lastMonth} months complete.`,
     ``,
     `*Two Simple Examples*`,
-    `• *If you need money early (Month ${sampleLiftMonth}):* You get *${formatINR(sampleLiftPayout)}*. You pay ${formatINR(plan.baseInstallment)}/mo for Months 1–${sampleLiftMonth}, then ${formatINR(postLiftMonthly)}/mo from Month ${sampleLiftMonth + 1} to Month ${lastMonth}.`,
+    isFixed
+      ? `• *If you need money early (Month ${sampleLiftMonth}):* You get *${formatINR(sampleLiftPayout)}*. You continue paying the same fixed ${formatINR(plan.baseInstallment)}/mo until Month ${lastMonth}.`
+      : `• *If you need money early (Month ${sampleLiftMonth}):* You get *${formatINR(sampleLiftPayout)}*. You pay ${formatINR(plan.baseInstallment)}/mo for Months 1–${sampleLiftMonth}, then ${formatINR(postLiftMonthly)}/mo from Month ${sampleLiftMonth + 1} to Month ${lastMonth}.`,
     `• *If you save till the end (Month ${lastMonth}):* You pay ${formatINR(plan.baseInstallment)}/mo for all ${lastMonth} months (*${formatINR(fullBaseTotal)}* total) and receive *${formatINR(lastPayout)}*${waitingBonus > 0 ? ` — an extra *${formatINR(waitingBonus)}* bonus for waiting!` : `.`}`,
     ``,
     `*Month-by-Month Payout Chart*`,
     ...scheduleLines,
     ``,
-    `_Note: Once you lift the chit, from the next month onwards you pay an extra ${formatINR(plan.postLiftExtra)}/month (total ${formatINR(postLiftMonthly)}/month)._`,
+    isFixed
+      ? `_Note: Monthly payment stays fixed at ${formatINR(plan.baseInstallment)}/month for all ${lastMonth} months even after lifting._`
+      : `_Note: Once you lift the chit, from the next month onwards you pay an extra ${formatINR(plan.postLiftExtra)}/month (total ${formatINR(postLiftMonthly)}/month)._`,
   ];
 
   return lines.join('\n');
@@ -268,7 +285,7 @@ export function composePersonChitSummaryMessage(params: {
           `• Monthly Payment: *${formatINR(curState.due)}/month* (${formatINR(chit.baseInstallment)} base + ${formatINR(chit.postLiftExtra)} after payout)`
         );
       } else {
-        lines.push(`• Monthly Payment: *${formatINR(curState.due)}/month*`);
+        lines.push(`• Monthly Payment: *${formatINR(curState.due)}/month* (Fixed even after payout)`);
       }
     } else if (chit.liftMonth) {
       const monthPart = payoutMo ? `${payoutMo} (Month ${chit.liftMonth})` : `Month ${chit.liftMonth}`;

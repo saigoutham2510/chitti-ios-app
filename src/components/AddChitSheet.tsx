@@ -76,22 +76,28 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     const p = PRESET_PLANS.find((item) => item.key === key);
     if (!p) return;
     setChitValue(p.chitValue);
-    setDurationMonths(p.durationMonths);
-    setBaseInstallment(p.baseInstallment);
-    setPostLiftExtra(p.postLiftExtra);
+    if (durationMonths === 25) {
+      // Keep 25-month fixed monthly behavior if user already selected 25 months
+      setBaseInstallment(Math.round(p.chitValue / 25));
+      setPostLiftExtra(0);
+    } else {
+      setDurationMonths(p.durationMonths);
+      setBaseInstallment(p.baseInstallment);
+      setPostLiftExtra(p.postLiftExtra);
+    }
     setMonth1Payout(p.month1Payout);
     setMonthlyIncrement(p.monthlyIncrement);
   };
 
   const handleChitValueChange = (val: number) => {
     setChitValue(val);
-    if (presetKey === 'custom' && val > 0 && durationMonths > 0) {
+    if (val > 0 && durationMonths > 0) {
       const base = Math.round(val / durationMonths);
-      const extra = Math.round(val * 0.01);
+      const extra = durationMonths === 25 ? 0 : Math.round(val * 0.01);
       setBaseInstallment(base);
       setPostLiftExtra(extra);
       setMonth1Payout(Math.round(val * 0.95));
-      setMonthlyIncrement(extra);
+      setMonthlyIncrement(Math.round(val * 0.01));
     }
   };
 
@@ -99,10 +105,18 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     const safe = Math.max(2, Math.min(60, Math.round(months) || 20));
     setDurationMonths(safe);
     if (currentMonth > safe) setCurrentMonth(safe);
-    if (chitValue > 0 && presetKey === 'custom') {
+    if (chitValue > 0) {
       setBaseInstallment(Math.round(chitValue / safe));
+      if (safe === 25) {
+        // 25-month chits default to Fixed Monthly amount (same even after lift)
+        setPostLiftExtra(0);
+      } else if (safe === 20 && postLiftExtra === 0) {
+        setPostLiftExtra(Math.round(chitValue * 0.01));
+      }
     }
   };
+
+  const isFixedMonthly = postLiftExtra === 0;
 
   const lastPayout = useMemo(
     () => getMonthPayout({ month1Payout, monthlyIncrement }, durationMonths),
@@ -356,94 +370,136 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
           </button>
         </div>
 
-        {/* Total Months (Editable — defaults to 20, quick 25-month tap) */}
-        <div className="field-group">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <label className="field-label" htmlFor="ac-dur">Total Months</label>
-            <div style={{ display: 'flex', gap: 5 }}>
-              {[20, 25].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`btn btn-sm ${durationMonths === m ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ minHeight: 26, padding: '0 9px', fontSize: 11.5 }}
-                  onClick={() => handleDurationChange(m)}
-                >
-                  {m} Mos
-                </button>
-              ))}
-            </div>
-          </div>
-          <input
-            id="ac-dur"
-            type="number"
-            min={2}
-            max={60}
-            className="field-input num"
-            value={durationMonths}
-            onChange={(e) => handleDurationChange(Number(e.target.value))}
-            required
-          />
-        </div>
-
-        {presetKey === 'custom' && (
-          <div className="card list-stack" style={{ gap: 10 }}>
+        {/* Always-Editable Chit Terms (Pre-filled by preset, 100% editable!) */}
+        <div className="card list-stack" style={{ gap: 10 }}>
+          <div className="field-row-2">
             <div className="field-group">
-              <label className="field-label">Chit Value (₹)</label>
+              <label className="field-label" htmlFor="ac-val">Chit Value (₹)</label>
               <input
+                id="ac-val"
                 type="number"
+                inputMode="numeric"
                 className="field-input num"
                 value={chitValue}
                 onChange={(e) => handleChitValueChange(Number(e.target.value))}
                 required
               />
             </div>
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label">Base / Month (₹)</label>
-                <input
-                  type="number"
-                  className="field-input num"
-                  value={baseInstallment}
-                  onChange={(e) => setBaseInstallment(Number(e.target.value))}
-                  required
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label">Extra After Lift (₹)</label>
-                <input
-                  type="number"
-                  className="field-input num"
-                  value={postLiftExtra}
-                  onChange={(e) => setPostLiftExtra(Number(e.target.value))}
-                  required
-                />
-              </div>
-            </div>
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label">Month 1 Payout (₹)</label>
-                <input
-                  type="number"
-                  className="field-input num"
-                  value={month1Payout}
-                  onChange={(e) => setMonth1Payout(Number(e.target.value))}
-                  required
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label">Payout Step / Mo (₹)</label>
-                <input
-                  type="number"
-                  className="field-input num"
-                  value={monthlyIncrement}
-                  onChange={(e) => setMonthlyIncrement(Number(e.target.value))}
-                  required
-                />
-              </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="ac-dur">Total Months</label>
+              <input
+                id="ac-dur"
+                type="number"
+                min={2}
+                max={60}
+                className="field-input num"
+                value={durationMonths}
+                onChange={(e) => handleDurationChange(Number(e.target.value))}
+                required
+              />
             </div>
           </div>
-        )}
+
+          {/* Quick 20 / 25 Month Switcher + Fixed Monthly Toggle */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 5 }}>
+              {[20, 25].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`btn btn-sm ${durationMonths === m ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
+                  onClick={() => handleDurationChange(m)}
+                >
+                  {m} Mos{m === 25 ? ' (Fixed)' : ''}
+                </button>
+              ))}
+            </div>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 12.2,
+                fontWeight: 600,
+                color: 'var(--brand-primary)',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={isFixedMonthly}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    setPostLiftExtra(0);
+                  } else {
+                    setPostLiftExtra(Math.round(chitValue * 0.01));
+                  }
+                }}
+                style={{ width: 16, height: 16, accentColor: 'var(--brand-primary)' }}
+              />
+              Fixed even after lift
+            </label>
+          </div>
+
+          <div className="field-row-2">
+            <div className="field-group">
+              <label className="field-label" htmlFor="ac-base">
+                {isFixedMonthly ? 'Fixed Monthly (₹)' : 'Base / Month (₹)'}
+              </label>
+              <input
+                id="ac-base"
+                type="number"
+                inputMode="numeric"
+                className="field-input num"
+                value={baseInstallment}
+                onChange={(e) => setBaseInstallment(Number(e.target.value))}
+                required
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="ac-extra">Extra After Lift (₹)</label>
+              <input
+                id="ac-extra"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                className="field-input num"
+                value={postLiftExtra}
+                onChange={(e) => setPostLiftExtra(Math.max(0, Number(e.target.value)))}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="field-row-2">
+            <div className="field-group">
+              <label className="field-label" htmlFor="ac-m1">Month 1 Payout (₹)</label>
+              <input
+                id="ac-m1"
+                type="number"
+                inputMode="numeric"
+                className="field-input num"
+                value={month1Payout}
+                onChange={(e) => setMonth1Payout(Number(e.target.value))}
+                required
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="ac-step">Payout Step / Mo (₹)</label>
+              <input
+                id="ac-step"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                className="field-input num"
+                value={monthlyIncrement}
+                onChange={(e) => setMonthlyIncrement(Math.max(0, Number(e.target.value)))}
+                required
+              />
+            </div>
+          </div>
+        </div>
 
         <div className="field-row-2">
           <div className="field-group">
@@ -513,7 +569,9 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
         <div className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: 'rgba(14,77,58,0.16)', padding: 12 }}>
           <p className="helper-text num" style={{ color: 'var(--brand-primary)', fontWeight: 600 }}>
             Payout: {formatINR(month1Payout)} (M1) → {formatINR(lastPayout)} (M{durationMonths}) •{' '}
-            Monthly: {formatINR(baseInstallment)} → {formatINR(baseInstallment + postLiftExtra)} after lift
+            {isFixedMonthly
+              ? `Monthly: ${formatINR(baseInstallment)} fixed (same even after lift)`
+              : `Monthly: ${formatINR(baseInstallment)} → ${formatINR(baseInstallment + postLiftExtra)} after lift`}
           </p>
         </div>
 

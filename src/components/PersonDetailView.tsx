@@ -549,7 +549,9 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       <span>•</span>
                       <span>
                         {formatINR(chit.baseInstallment)}/mo
-                        {chit.postLiftExtra > 0 ? ` (+${formatINR(chit.postLiftExtra)} post-lift)` : ''}
+                        {chit.postLiftExtra > 0
+                          ? ` (+${formatINR(chit.postLiftExtra)} post-lift)`
+                          : ' (Fixed)'}
                       </span>
                     </p>
                     {chit.scheduledPayoutMonth && !chit.payoutDisbursed && (
@@ -926,22 +928,45 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 />
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              {['20', '25'].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`btn btn-sm ${ecDuration === m ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
-                  onClick={() => setEcDuration(m)}
-                >
-                  {m} Months
-                </button>
-              ))}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {['20', '25'].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`btn btn-sm ${ecDuration === m ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
+                    onClick={() => {
+                      setEcDuration(m);
+                      if (m === '25') setEcExtra('0');
+                    }}
+                  >
+                    {m} Mos{m === '25' ? ' (Fixed)' : ''}
+                  </button>
+                ))}
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.2, fontWeight: 600, color: 'var(--brand-primary)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={Number(ecExtra) === 0}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setEcExtra('0');
+                    } else {
+                      const val = Number(ecValue) || editingChit.chitValue;
+                      setEcExtra(String(Math.round(val * 0.01)));
+                    }
+                  }}
+                  style={{ width: 16, height: 16, accentColor: 'var(--brand-primary)' }}
+                />
+                Fixed after lift
+              </label>
             </div>
             <div className="field-row-2">
               <div className="field-group">
-                <label className="field-label">Base Monthly (₹)</label>
+                <label className="field-label">
+                  {Number(ecExtra) === 0 ? 'Fixed Monthly (₹)' : 'Base Monthly (₹)'}
+                </label>
                 <input
                   type="number"
                   className="field-input num"
@@ -954,6 +979,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 <label className="field-label">Extra After Lift (₹)</label>
                 <input
                   type="number"
+                  min={0}
                   className="field-input num"
                   value={ecExtra}
                   onChange={(e) => setEcExtra(e.target.value)}

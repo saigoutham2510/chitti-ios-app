@@ -175,15 +175,18 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
                 onClick={() => {
                   setCustomDuration(m);
                   setCustomBase(Math.round(customValue / m));
+                  setCustomExtra(m === 25 ? 0 : Math.round(customValue * 0.01));
                 }}
               >
-                {m} Months
+                {m} Months{m === 25 ? ' (Fixed)' : ''}
               </button>
             ))}
           </div>
           <div className="field-row-2">
             <div className="field-group">
-              <label className="field-label">Base / Month</label>
+              <label className="field-label">
+                {customExtra === 0 ? 'Fixed / Month (₹)' : 'Base / Month (₹)'}
+              </label>
               <input
                 type="number"
                 className="field-input num"
@@ -192,9 +195,10 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
               />
             </div>
             <div className="field-group">
-              <label className="field-label">Extra After Lift</label>
+              <label className="field-label">Extra After Lift (₹)</label>
               <input
                 type="number"
+                min={0}
                 className="field-input num"
                 value={customExtra}
                 onChange={(e) => setCustomExtra(Number(e.target.value))}
@@ -250,7 +254,9 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
             </p>
           </div>
           <div>
-            <p className="kpi-label">After Lifting (Next Mo)</p>
+            <p className="kpi-label">
+              {plan.postLiftExtra === 0 ? 'After Lifting (Fixed)' : 'After Lifting (Next Mo)'}
+            </p>
             <p className="num" style={{ margin: 0, fontWeight: 700, fontSize: 14.5, color: 'var(--brand-primary)' }}>
               {formatINR(postLiftMonthly)} / mo
             </p>
@@ -288,12 +294,20 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
 
           <div>
             <strong style={{ color: 'var(--ink-primary)' }}>3. Simple Rule After You Lift</strong>
-            <p style={{ margin: '2px 0 0' }}>
-              • Before lifting: pay <strong className="num">{formatINR(plan.baseInstallment)}/mo</strong>.<br />
-              • In your lift month: pay regular <strong className="num">{formatINR(plan.baseInstallment)}</strong>.<br />
-              • From the <strong>next month onwards</strong>: pay{' '}
-              <strong className="num">{formatINR(postLiftMonthly)}/mo</strong> (+{formatINR(plan.postLiftExtra)} extra) until Month {plan.durationMonths}.
-            </p>
+            {plan.postLiftExtra === 0 ? (
+              <p style={{ margin: '2px 0 0' }}>
+                • <strong>Fixed monthly payment:</strong> You pay the exact same{' '}
+                <strong className="num">{formatINR(plan.baseInstallment)}/mo</strong> for all{' '}
+                {plan.durationMonths} months — <strong>even after lifting</strong> (no extra increase).
+              </p>
+            ) : (
+              <p style={{ margin: '2px 0 0' }}>
+                • Before lifting: pay <strong className="num">{formatINR(plan.baseInstallment)}/mo</strong>.<br />
+                • In your lift month: pay regular <strong className="num">{formatINR(plan.baseInstallment)}</strong>.<br />
+                • From the <strong>next month onwards</strong>: pay{' '}
+                <strong className="num">{formatINR(postLiftMonthly)}/mo</strong> (+{formatINR(plan.postLiftExtra)} extra) until Month {plan.durationMonths}.
+              </p>
+            )}
           </div>
 
           <div
@@ -409,8 +423,9 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
         </table>
       </div>
       <p className="helper-text" style={{ textAlign: 'center' }}>
-        Note: After lifting the chit, pay an extra {formatINR(plan.postLiftExtra)}/month (total{' '}
-        {formatINR(postLiftMonthly)}/month) starting from the next month.
+        {plan.postLiftExtra === 0
+          ? `Note: Fixed monthly payment of ${formatINR(plan.baseInstallment)}/month for all ${plan.durationMonths} months (stays the same even after lifting).`
+          : `Note: After lifting the chit, pay an extra ${formatINR(plan.postLiftExtra)}/month (total ${formatINR(postLiftMonthly)}/month) starting from the next month.`}
       </p>
     </div>
   );
