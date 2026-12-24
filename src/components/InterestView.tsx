@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Calculator,
   Calendar,
   Check,
@@ -555,6 +556,12 @@ export const InterestView: React.FC<InterestViewProps> = ({
                       >
                         <p className="row-title" style={{ fontSize: 15.5 }}>
                           <span>{loan.borrowerName}</span>
+                          {loan.status === 'active' && s.isOverdue && (
+                            <span className="badge badge-pending num">
+                              <AlertCircle size={11} />
+                              Overdue{s.overdueDays > 0 ? ` • ${s.overdueDays}d` : ''}
+                            </span>
+                          )}
                           <span className="badge badge-brand" style={{ gap: 2 }}>
                             <User size={11} />
                             Person
@@ -565,9 +572,16 @@ export const InterestView: React.FC<InterestViewProps> = ({
                           Taken {formatShortDate(loan.startDate)} ({s.elapsed.months} mo{s.elapsed.months === 1 ? '' : 's'})
                         </p>
                         {loan.status === 'active' && (
-                          <p className="row-meta" style={{ color: 'var(--brand-primary-text)', fontWeight: 600 }}>
-                            Due every {formatOrdinalDay(s.dueDay)} • Next: {formatShortDate(s.nextDueDate)}
-                          </p>
+                          s.isOverdue && s.overdueSinceDate ? (
+                            <p className="row-meta num" style={{ color: 'var(--status-pending)', fontWeight: 700 }}>
+                              Overdue since {formatShortDate(s.overdueSinceDate)}
+                              {s.overdueDays > 0 ? ` (${s.overdueDays}d late)` : ''} • Due every {formatOrdinalDay(s.dueDay)}
+                            </p>
+                          ) : (
+                            <p className="row-meta" style={{ color: 'var(--brand-primary-text)', fontWeight: 600 }}>
+                              Due every {formatOrdinalDay(s.dueDay)} • Next: {formatShortDate(s.nextDueDate)}
+                            </p>
+                          )
                         )}
                       </button>
                       <span className="badge badge-gold num">{rateBadge}</span>
@@ -1104,31 +1118,63 @@ export const InterestView: React.FC<InterestViewProps> = ({
                     <Edit3 size={12} />
                     Edit
                   </button>
-                  <span className={`badge ${selectedLoan.status === 'active' ? 'badge-brand' : 'badge-paid'}`}>
-                    {selectedLoan.status === 'active' ? 'Active' : 'Closed'}
-                  </span>
+                  {selectedLoan.status === 'active' && selectedLoanSummary.isOverdue ? (
+                    <span className="badge badge-pending">
+                      <AlertCircle size={11} />
+                      Overdue
+                    </span>
+                  ) : (
+                    <span className={`badge ${selectedLoan.status === 'active' ? 'badge-brand' : 'badge-paid'}`}>
+                      {selectedLoan.status === 'active' ? 'Active' : 'Closed'}
+                    </span>
+                  )}
                 </div>
               </div>
 
               <div
                 style={{
-                  background: 'var(--brand-primary-soft)',
+                  background:
+                    selectedLoan.status === 'active' && selectedLoanSummary.isOverdue
+                      ? 'var(--status-pending-bg)'
+                      : 'var(--brand-primary-soft)',
                   borderRadius: 10,
                   padding: '8px 10px',
                   fontSize: 12.2,
-                  color: 'var(--brand-primary-text)',
+                  color:
+                    selectedLoan.status === 'active' && selectedLoanSummary.isOverdue
+                      ? 'var(--status-pending)'
+                      : 'var(--brand-primary-text)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 6,
                   flexWrap: 'wrap',
                 }}
               >
-                <Calendar size={14} style={{ flexShrink: 0 }} />
-                <span>
-                  Taken <strong>{formatShortDate(selectedLoan.startDate)}</strong> • Due every{' '}
-                  <strong>{formatOrdinalDay(selectedLoanSummary.dueDay)}</strong> • Next:{' '}
-                  <strong>{formatShortDate(selectedLoanSummary.nextDueDate)}</strong>
-                </span>
+                {selectedLoan.status === 'active' &&
+                selectedLoanSummary.isOverdue &&
+                selectedLoanSummary.overdueSinceDate ? (
+                  <>
+                    <AlertCircle size={14} style={{ flexShrink: 0 }} />
+                    <span className="num">
+                      Taken <strong>{formatShortDate(selectedLoan.startDate)}</strong> •{' '}
+                      <strong>
+                        Overdue since {formatShortDate(selectedLoanSummary.overdueSinceDate)}
+                        {selectedLoanSummary.overdueDays > 0
+                          ? ` (${selectedLoanSummary.overdueDays}d late)`
+                          : ''}
+                      </strong>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Calendar size={14} style={{ flexShrink: 0 }} />
+                    <span>
+                      Taken <strong>{formatShortDate(selectedLoan.startDate)}</strong> • Due every{' '}
+                      <strong>{formatOrdinalDay(selectedLoanSummary.dueDay)}</strong> • Next:{' '}
+                      <strong>{formatShortDate(selectedLoanSummary.nextDueDate)}</strong>
+                    </span>
+                  </>
+                )}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>

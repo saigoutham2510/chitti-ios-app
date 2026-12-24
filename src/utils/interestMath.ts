@@ -187,6 +187,10 @@ export interface LoanLiveSummary {
   elapsed: DurationBreakdown;
   dueDay: number;
   nextDueDate: string;
+  isOverdue: boolean;
+  overdueCycle: number | null;
+  overdueSinceDate: string | null;
+  overdueDays: number;
 }
 
 /**
@@ -202,9 +206,8 @@ export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): Loan
 
   const sortedPayments = [...loan.payments].sort((a, b) => a.date.localeCompare(b.date));
   const principalPayments = sortedPayments.filter((p) => p.kind === 'principal');
-  const interestPaid = sortedPayments
-    .filter((p) => p.kind === 'interest')
-    .reduce((sum, p) => sum + p.amount, 0);
+  const interestPayments = sortedPayments.filter((p) => p.kind === 'interest');
+  const interestPaid = interestPayments.reduce((sum, p) => sum + p.amount, 0);
 
   const principalRepaid = principalPayments.reduce((sum, p) => sum + p.amount, 0);
   const principalRemaining = Math.max(0, loan.principal - principalRepaid);
@@ -219,19 +222,57 @@ export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): Loan
 
   // Accrue simple interest strictly for each completed monthly cycle (M1..completedMonths)
   let accruedInterest = 0;
+  const cycleAmounts: number[] = [];
   for (let c = 1; c <= completedMonths; c++) {
     const cycleStartDate = addCalendarMonthsISO(loan.startDate, c - 1);
     const repaidBeforeCycle = principalPayments
       .filter((p) => p.date <= cycleStartDate)
       .reduce((sum, p) => sum + p.amount, 0);
     const cyclePrincipal = Math.max(0, loan.principal - repaidBeforeCycle);
-    accruedInterest += Math.round(cyclePrincipal * rMonth);
+    const amt = Math.round(cyclePrincipal * rMonth);
+    cycleAmounts.push(amt);
+    accruedInterest += amt;
   }
 
   const roundedAccrued = Math.round(accruedInterest);
   const interestBalanceDue = Math.max(0, roundedAccrued - interestPaid);
   const totalBalanceDue = loan.status === 'closed' ? 0 : principalRemaining + interestBalanceDue;
   const monthlyInterestOnRemaining = Math.round(principalRemaining * rMonth);
+
+  // Detect earliest unpaid completed cycle so overdue loans don't falsely show a future Next due date
+  let overdueCycle: number | null = null;
+  let overdueSinceDate: string | null = null;
+  let overdueDays = 0;
+
+  if (loan.status === 'active' && interestBalanceDue > 0 && completedMonths > 0) {
+    const taggedCycles = new Set<number>();
+    let untaggedRemaining = 0;
+    for (const p of interestPayments) {
+      if (typeof p.cycleMonth === 'number') {
+        taggedCycles.add(p.cycleMonth);
+      } else {
+        untaggedRemaining += p.amount;
+      }
+    }
+    for (let c = 1; c <= completedMonths; c++) {
+      if (taggedCycles.has(c)) continue;
+      const dueForCycle = cycleAmounts[c - 1] ?? monthlyInterestOnRemaining;
+      if (dueForCycle > 0 && untaggedRemaining >= dueForCycle) {
+        untaggedRemaining -= dueForCycle;
+        continue;
+      }
+      overdueCycle = c;
+      overdueSinceDate = addCalendarMonthsISO(loan.startDate, c);
+      overdueDays = calculateDuration(overdueSinceDate, effectiveEndDate).totalDays;
+      break;
+    }
+    // Fallback if balance is due due to partial payment on an earlier tagged cycle
+    if (overdueCycle === null) {
+      overdueCycle = completedMonths;
+      overdueSinceDate = addCalendarMonthsISO(loan.startDate, completedMonths);
+      overdueDays = calculateDuration(overdueSinceDate, effectiveEndDate).totalDays;
+    }
+  }
 
   return {
     principalOriginal: loan.principal,
@@ -247,6 +288,10 @@ export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): Loan
     elapsed: calculateDuration(loan.startDate, effectiveEndDate),
     dueDay: schedule.dueDay,
     nextDueDate: schedule.nextDueDate,
+    isOverdue: overdueCycle !== null,
+    overdueCycle,
+    overdueSinceDate,
+    overdueDays,
   };
 }
 
