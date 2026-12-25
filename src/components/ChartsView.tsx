@@ -5,6 +5,7 @@ import {
   Calculator,
   CalendarClock,
   Copy,
+  Image as ImageIcon,
   Info,
   MessageCircle,
   PieChart,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { formatCompactINR, formatINR, getMonthPayout, simulateLift } from '../utils/chitMath';
 import { composeChitPlanExplanationMessage, openWhatsApp } from '../utils/whatsapp';
+import { shareOrDownloadChitPlanImage } from '../utils/planCardImage';
 import stepSavingImg from '../assets/charts/step-saving.webp';
 import stepPayoutImg from '../assets/charts/step-payout.webp';
 import stepPostLiftImg from '../assets/charts/step-postlift.webp';
@@ -52,6 +54,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
   const [monthlyIncrement, setMonthlyIncrement] = useState(1000);
   const [simMonth, setSimMonth] = useState(1);
   const [showSharePreview, setShowSharePreview] = useState(false);
+  const [sharingImage, setSharingImage] = useState(false);
 
   const applyValueAndDuration = (val: number, dur: number) => {
     const safeDur = Math.max(2, Math.min(60, Math.round(dur) || 20));
@@ -148,7 +151,23 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
       await navigator.clipboard.writeText(msg);
       onShowToast?.(`${plan.label} details copied!`);
     } catch {
-      onShowToast?.('Could not copy automatically — tap Share on WhatsApp.');
+      onShowToast?.('Could not copy automatically — tap Share Text.');
+    }
+  };
+
+  const handleSharePlanImage = async () => {
+    setSharingImage(true);
+    try {
+      const res = await shareOrDownloadChitPlanImage(plan);
+      if (res === 'downloaded') {
+        onShowToast?.(`Saved ${plan.label} image card — ready to send on WhatsApp ✓`);
+      } else if (res === 'shared') {
+        onShowToast?.(`Shared ${plan.label} image card ✓`);
+      }
+    } catch {
+      onShowToast?.('Could not create image card — try Share Text instead.');
+    } finally {
+      setSharingImage(false);
     }
   };
 
@@ -272,25 +291,37 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
           </pre>
         )}
 
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8 }}>
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            style={{ flex: 1, background: 'var(--whatsapp)', minHeight: 40 }}
-            onClick={handleSharePlanWhatsApp}
+            style={{ width: '100%', background: 'var(--whatsapp)', minHeight: 42 }}
+            disabled={sharingImage}
+            onClick={() => void handleSharePlanImage()}
           >
-            <MessageCircle size={16} />
-            Share on WhatsApp
+            <ImageIcon size={16} />
+            {sharingImage ? 'Creating Plan Card…' : 'Share Plan Image (Best for WhatsApp)'}
           </button>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            style={{ background: 'var(--bg-surface)', minHeight: 40 }}
-            onClick={handleCopyPlan}
-          >
-            <Copy size={15} />
-            Copy
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              style={{ flex: 1, background: 'var(--bg-surface)', minHeight: 38 }}
+              onClick={handleSharePlanWhatsApp}
+            >
+              <MessageCircle size={15} />
+              Share as Text
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              style={{ background: 'var(--bg-surface)', minHeight: 38 }}
+              onClick={handleCopyPlan}
+            >
+              <Copy size={15} />
+              Copy Text
+            </button>
+          </div>
         </div>
       </div>
 

@@ -193,7 +193,7 @@ export function composeChitPlanExplanationMessage(plan: {
     return `${net > 0 ? '+' : '-'}${formatINR(Math.abs(net))}`;
   };
 
-  // Build narrow (~29-char) monospace table that NEVER wraps on iPhone WhatsApp
+  // Build narrow ASCII monospace table (zero broken glyphs, aligns on every iPhone/Android)
   const payoutStrs: string[] = [];
   const netStrs: string[] = [];
   for (let m = 1; m <= lastMonth; m++) {
@@ -203,61 +203,62 @@ export function composeChitPlanExplanationMessage(plan: {
     netStrs.push(fmtNet(net));
   }
   const colPayoutW = Math.max(6, ...payoutStrs.map((s) => s.length));
-  const colNetW = Math.max(7, ...netStrs.map((s) => s.length));
+  const colNetW = Math.max(11, ...netStrs.map((s) => s.length));
 
   const tableLines: string[] = [
-    `Mo │ ${'Payout'.padEnd(colPayoutW)} │ ${'Net P/L'.padEnd(colNetW)}`,
-    `───┼─${'─'.repeat(colPayoutW)}─┼─${'─'.repeat(colNetW)}`,
+    `Mo | ${'Payout'.padEnd(colPayoutW)} | ${'Profit/Cost'.padEnd(colNetW)}`,
+    `---+-${'-'.repeat(colPayoutW)}-+-${'-'.repeat(colNetW)}`,
   ];
   for (let m = 1; m <= lastMonth; m++) {
     const num = String(m).padStart(2, '0');
     const pStr = payoutStrs[m - 1].padEnd(colPayoutW);
     const nStr = netStrs[m - 1];
-    tableLines.push(`${num} │ ${pStr} │ ${nStr}`);
+    tableLines.push(`${num} | ${pStr} | ${nStr}`);
   }
 
   const exampleLines: string[] = [
-    `• *Early (Month 1):* Get *${formatINR(month1Payout)}* | Pay ${formatINR(month1Paid)} _(${fmtNet(month1Net)})_`,
+    `- *Early Lift (Month 1):* Get *${formatINR(month1Payout)}* now. Total paid over ${lastMonth} mos: ${formatINR(month1Paid)} (${formatINR(Math.abs(month1Net))} early-cash cost).`,
   ];
   if (breakEvenMonth && breakEvenMonth > 1 && breakEvenMonth < lastMonth) {
     const bePayout = getPayout(breakEvenMonth);
     const bePaid = getTotalPaid(breakEvenMonth);
     const beNet = bePayout - bePaid;
     exampleLines.push(
-      `• *Break-Even (Month ${breakEvenMonth}):* Get *${formatINR(bePayout)}* | Pay ${formatINR(bePaid)} _(${fmtNet(beNet)})_`
+      `- *Break-Even (Month ${breakEvenMonth}):* Get *${formatINR(bePayout)}*. Total paid: ${formatINR(bePaid)} (${beNet === 0 ? '₹0 difference' : `+${formatINR(beNet)} profit`}).`
     );
   }
   exampleLines.push(
-    `• *Wait till End (Month ${lastMonth}):* Get *${formatINR(lastPayout)}* | Pay ${formatINR(lastPaid)} _(${fmtNet(lastNet)})_`
+    `- *Wait till End (Month ${lastMonth}):* Get *${formatINR(lastPayout)}*. Total paid: ${formatINR(lastPaid)} (${lastNet > 0 ? `+${formatINR(lastNet)} profit bonus` : fmtNet(lastNet)}).`
   );
 
   const lines = [
-    `💎 *${formatINR(plan.chitValue)} CHIT PLAN (${lastMonth} Months${isFixed ? ' • Fixed' : ''})*`,
-    `━━━━━━━━━━━━━━━━━━━━`,
+    `*${formatINR(plan.chitValue)} CHIT PLAN (${lastMonth} Months${isFixed ? ' - Fixed' : ''})*`,
+    `-------------------------`,
     ``,
-    `📌 *PLAN SUMMARY*`,
-    `• Chit Value : *${formatINR(plan.chitValue)}*`,
-    `• Duration   : *${lastMonth} Months* (${lastMonth} Members)`,
+    `*PLAN SUMMARY*`,
+    `- Chit Value  : *${formatINR(plan.chitValue)}*`,
+    `- Duration    : *${lastMonth} Months* (${lastMonth} Members)`,
     ...(isFixed
-      ? [`• Monthly    : *${formatINR(plan.baseInstallment)}/mo* (Fixed even after lift)`]
+      ? [`- Monthly Pay : *${formatINR(plan.baseInstallment)}/mo* (Fixed even after lift)`]
       : [
-          `• Before Lift: *${formatINR(plan.baseInstallment)}/mo*`,
-          `• After Lift : *${formatINR(postLiftMonthly)}/mo* (+${formatINR(plan.postLiftExtra)}/mo)`,
+          `- Before Lift : *${formatINR(plan.baseInstallment)}/mo*`,
+          `- After Lift  : *${formatINR(postLiftMonthly)}/mo* (+${formatINR(plan.postLiftExtra)}/mo)`,
         ]),
-    `• Due Window : *1st – 10th* of every month`,
-    `• Pay Modes  : *UPI / Bank / Cash*`,
+    `- Due Window  : *1st to 10th* of every month`,
+    `- Pay Via     : *UPI / Bank / Cash*`,
     ``,
-    `✅ *HOW IT WORKS (3 STEPS)*`,
-    `1️⃣ Pay *${formatINR(plan.baseInstallment)}* every month (1st–10th).`,
-    `2️⃣ Lift in any month you need cash — fixed payout, *no bidding*.`,
+    `*HOW IT WORKS (3 STEPS)*`,
+    `1. Pay *${formatINR(plan.baseInstallment)}* every month (1st-10th).`,
+    `2. Lift in any month you need cash - fixed payout, *no bidding*.`,
     isFixed
-      ? `3️⃣ Even after lifting, your payment stays *${formatINR(plan.baseInstallment)}/mo* till Month ${lastMonth}.`
-      : `3️⃣ From the *next month after lifting*, pay *${formatINR(postLiftMonthly)}/mo* till Month ${lastMonth}.`,
+      ? `3. Even after lifting, your payment stays *${formatINR(plan.baseInstallment)}/mo* till Month ${lastMonth}.`
+      : `3. From the *next month after lifting*, pay *${formatINR(postLiftMonthly)}/mo* till Month ${lastMonth}.`,
     ``,
-    `💡 *PROFIT vs EARLY-LIFT EXAMPLES*`,
+    `*SIMPLE EXAMPLES*`,
     ...exampleLines,
     ``,
-    `📊 *PAYOUT & PROFIT/COST CHART*`,
+    `*MONTH-BY-MONTH PAYOUT*`,
+    `_(- = early cash cost, + = profit bonus)_`,
     '```',
     ...tableLines,
     '```',
