@@ -414,8 +414,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
                       className="row-meta num"
                       style={{ color: 'var(--status-pending)', fontWeight: 700, marginTop: 2 }}
                     >
-                      Overdue since {formatShortDate(s.overdueSinceDate)}
-                      {s.overdueDays > 0 ? ` (${s.overdueDays}d late)` : ''} • Due every{' '}
+                      Due {s.overdueMonths} mo{s.overdueMonths > 1 ? 's' : ''} (since {formatShortDate(s.overdueSinceDate)}) • Due every{' '}
                       {formatOrdinalDay(s.dueDay)}
                     </p>
                   ) : (

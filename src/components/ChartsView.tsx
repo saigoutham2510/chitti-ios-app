@@ -627,7 +627,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
           <CalendarClock size={16} style={{ flexShrink: 0 }} />
           <span>
             <strong>Due Window:</strong> Pay monthly installments between the{' '}
-            <strong>1st and 10th</strong> of every month. Payments after the 10th are marked late.
+            <strong>1st and 10th</strong> of every month.
           </span>
         </div>
       </section>

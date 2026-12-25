@@ -124,7 +124,6 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const [calcUnit, setCalcUnit] = useState<InterestRateUnit>('monthly');
   const [durationMode, setDurationMode] = useState<'dates' | 'manual'>('dates');
   const [calcMonths, setCalcMonths] = useState('6');
-  const [calcDays, setCalcDays] = useState('0');
   const [calcStart, setCalcStart] = useState(todayISO());
   const [calcEnd, setCalcEnd] = useState(() => addCalendarMonthsISO(todayISO(), 6));
 
@@ -169,8 +168,8 @@ export const InterestView: React.FC<InterestViewProps> = ({
         ratePercent: Math.max(0, parseNum(calcRate)),
         rateUnit: calcUnit,
         months: dur.months,
-        days: dur.days,
-        fractionalMonths: dur.fractionalMonths,
+        days: 0,
+        fractionalMonths: dur.months,
       });
     }
     return calculateInterest({
@@ -178,9 +177,9 @@ export const InterestView: React.FC<InterestViewProps> = ({
       ratePercent: Math.max(0, parseNum(calcRate)),
       rateUnit: calcUnit,
       months: Math.max(0, Math.floor(parseNum(calcMonths))),
-      days: Math.max(0, Math.floor(parseNum(calcDays))),
+      days: 0,
     });
-  }, [calcPrincipal, calcRate, calcUnit, durationMode, calcMonths, calcDays, calcStart, calcEnd]);
+  }, [calcPrincipal, calcRate, calcUnit, durationMode, calcMonths, calcStart, calcEnd]);
 
   const formCompletedCycles = startDate ? getNextInterestDueDate(startDate).completedCycles : 0;
   const formPrincipalNum = Math.max(0, parseNum(principal));
@@ -784,7 +783,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                           {loan.status === 'active' && s.isOverdue && (
                             <span className="badge badge-pending num">
                               <AlertCircle size={11} />
-                              Overdue{s.overdueDays > 0 ? ` • ${s.overdueDays}d` : ''}
+                              Due • {s.overdueMonths} mo{s.overdueMonths > 1 ? 's' : ''}
                             </span>
                           )}
                           <span className="badge badge-brand" style={{ gap: 2 }}>
@@ -799,8 +798,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                         {loan.status === 'active' && (
                           s.isOverdue && s.overdueSinceDate ? (
                             <p className="row-meta num" style={{ color: 'var(--status-pending)', fontWeight: 700 }}>
-                              Overdue since {formatShortDate(s.overdueSinceDate)}
-                              {s.overdueDays > 0 ? ` (${s.overdueDays}d late)` : ''} • Due every {formatOrdinalDay(s.dueDay)}
+                              Due {s.overdueMonths} mo{s.overdueMonths > 1 ? 's' : ''} (since {formatShortDate(s.overdueSinceDate)}) • Due every {formatOrdinalDay(s.dueDay)}
                             </p>
                           ) : (
                             <p className="row-meta" style={{ color: 'var(--brand-primary-text)', fontWeight: 600 }}>
@@ -1012,29 +1010,16 @@ export const InterestView: React.FC<InterestViewProps> = ({
             </div>
 
             {durationMode === 'manual' ? (
-              <div className="field-row-2">
-                <div className="field-group">
-                  <label className="field-label" htmlFor="calc-m">Months</label>
-                  <input
-                    id="calc-m"
-                    type="text"
-                    inputMode="numeric"
-                    className="field-input num"
-                    value={calcMonths}
-                    onChange={(e) => setCalcMonths(e.target.value.replace(/[^0-9]/g, ''))}
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="calc-d">Extra Days</label>
-                  <input
-                    id="calc-d"
-                    type="text"
-                    inputMode="numeric"
-                    className="field-input num"
-                    value={calcDays}
-                    onChange={(e) => setCalcDays(e.target.value.replace(/[^0-9]/g, ''))}
-                  />
-                </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="calc-m">Months</label>
+                <input
+                  id="calc-m"
+                  type="text"
+                  inputMode="numeric"
+                  className="field-input num"
+                  value={calcMonths}
+                  onChange={(e) => setCalcMonths(e.target.value.replace(/[^0-9]/g, ''))}
+                />
               </div>
             ) : (
               <div className="field-row-2">
@@ -1066,7 +1051,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
           <div className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: 'rgba(14,77,58,0.18)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <span className="field-label" style={{ color: 'var(--brand-primary-text)' }}>
-                Principal-Only ({calcResult.durationMonths}m {calcResult.durationDays}d)
+                Principal-Only ({calcResult.durationMonths} mo{calcResult.durationMonths === 1 ? '' : 's'})
               </span>
               <span className="badge badge-brand num">
                 {calcResult.monthlyRatePercent.toFixed(2).replace(/\.00$/, '')}%/mo ={' '}
@@ -1443,10 +1428,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                     <span className="num">
                       Taken <strong>{formatShortDate(selectedLoan.startDate)}</strong> •{' '}
                       <strong>
-                        Overdue since {formatShortDate(selectedLoanSummary.overdueSinceDate)}
-                        {selectedLoanSummary.overdueDays > 0
-                          ? ` (${selectedLoanSummary.overdueDays}d late)`
-                          : ''}
+                        Due {selectedLoanSummary.overdueMonths} mo{selectedLoanSummary.overdueMonths > 1 ? 's' : ''} (since {formatShortDate(selectedLoanSummary.overdueSinceDate)})
                       </strong>
                     </span>
                   </>

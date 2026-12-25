@@ -157,8 +157,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           name: loan.borrowerName,
           phone: loan.borrowerPhone,
           amount: sum.interestBalanceDue,
-          overdueDays: Math.max(1, sum.overdueDays),
-          detail: `Interest • ${sum.overdueDays}d overdue${sincePart ? ` (${sincePart})` : ''}`,
+          overdueDays: Math.max(1, sum.overdueMonths) * 30,
+          detail: `Interest • Due ${sum.overdueMonths} mo${sum.overdueMonths > 1 ? 's' : ''}${sincePart ? ` (${sincePart})` : ''}`,
         });
       }
     }

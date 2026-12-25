@@ -194,6 +194,7 @@ export interface LoanLiveSummary {
   overdueCycle: number | null;
   overdueSinceDate: string | null;
   overdueDays: number;
+  overdueMonths: number;
 }
 
 /**
@@ -258,10 +259,11 @@ export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): Loan
     }
   }
 
-  // Detect earliest unpaid completed cycle so overdue loans don't falsely show a future Next due date
+  // Detect earliest unpaid completed cycle & count unpaid overdue months
   let overdueCycle: number | null = null;
   let overdueSinceDate: string | null = null;
   let overdueDays = 0;
+  let unpaidOverdueCycles = 0;
 
   for (let c = 1; c <= completedMonths; c++) {
     if (taggedCycles.has(c)) continue;
@@ -270,19 +272,28 @@ export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): Loan
       untaggedRemaining -= dueForCycle;
       continue;
     }
-    if (loan.status === 'active' && interestBalanceDue > 0 && overdueCycle === null) {
-      overdueCycle = c;
-      overdueSinceDate = addCalendarMonthsISO(loan.startDate, c);
-      overdueDays = calculateDuration(overdueSinceDate, effectiveEndDate).totalDays;
+    if (loan.status === 'active' && interestBalanceDue > 0) {
+      unpaidOverdueCycles += 1;
+      if (overdueCycle === null) {
+        overdueCycle = c;
+        overdueSinceDate = addCalendarMonthsISO(loan.startDate, c);
+        overdueDays = calculateDuration(overdueSinceDate, effectiveEndDate).totalDays;
+      }
     }
   }
 
   // Fallback if balance is due due to partial payment on an earlier tagged cycle
   if (loan.status === 'active' && interestBalanceDue > 0 && completedMonths > 0 && overdueCycle === null) {
     overdueCycle = completedMonths;
+    unpaidOverdueCycles = 1;
     overdueSinceDate = addCalendarMonthsISO(loan.startDate, completedMonths);
     overdueDays = calculateDuration(overdueSinceDate, effectiveEndDate).totalDays;
   }
+
+  const overdueMonths =
+    overdueCycle !== null
+      ? Math.max(1, unpaidOverdueCycles)
+      : 0;
 
   // Advance nextDueDate past any future months already paid in advance
   let nextDueCycle = completedMonths + 1;
@@ -324,6 +335,7 @@ export function getLoanLiveSummary(loan: MoneyLoan, asOfDate = todayISO()): Loan
     overdueCycle,
     overdueSinceDate,
     overdueDays,
+    overdueMonths,
   };
 }
 
