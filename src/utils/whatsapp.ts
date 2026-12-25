@@ -76,7 +76,8 @@ export function composeSimpleReceiptMessage(params: {
   mode?: string;
   date: string;
 }): string {
-  const modePart = params.mode ? ` (${params.mode})` : '';
+  const publicMode = params.mode?.startsWith('Bank •') ? 'Bank' : params.mode;
+  const modePart = publicMode ? ` (${publicMode})` : '';
   return [
     `Namaste ${params.memberName} garu,`,
     ``,

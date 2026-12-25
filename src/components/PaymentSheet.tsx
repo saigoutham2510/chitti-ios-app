@@ -4,6 +4,7 @@ import type { Member, PaymentEntry, PaymentMode, PersonChit } from '../types';
 import {
   computeMultiMonthSplit,
   formatINR,
+  formatPaymentMode,
   getCalendarMonthLabel,
   getChitDisplayName,
   getChitMonthState,
@@ -11,6 +12,7 @@ import {
   todayISO,
 } from '../utils/chitMath';
 import { composeSimpleReceiptMessage, openWhatsApp } from '../utils/whatsapp';
+import { BankAccountPicker, getEffectiveBankAccounts } from './BankAccountPicker';
 import { BottomSheet } from './BottomSheet';
 
 interface PaymentSheetProps {
@@ -19,14 +21,22 @@ interface PaymentSheetProps {
   member: Member | null;
   month: number;
   organizerName: string;
+  bankAccounts?: string[];
+  onAddBankAccount: (bankName: string) => void;
   onClose: () => void;
   onAddMultiMonthPayment: (
     chitId: string,
     splits: Array<{ month: number; amount: number }>,
-    meta: { date: string; mode: PaymentMode; note?: string }
+    meta: { date: string; mode: PaymentMode; bankAccount?: string; note?: string }
   ) => void;
   onDeletePayment: (chitId: string, month: number, entryId: string) => void;
-  onUpdatePaymentMode?: (chitId: string, month: number, entryId: string, mode: PaymentMode) => void;
+  onUpdatePaymentMode?: (
+    chitId: string,
+    month: number,
+    entryId: string,
+    mode: PaymentMode,
+    bankAccount?: string
+  ) => void;
 }
 
 export const PaymentSheet: React.FC<PaymentSheetProps> = ({
@@ -34,19 +44,25 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
   chit,
   member,
   month,
+  bankAccounts,
+  onAddBankAccount,
   onClose,
   onAddMultiMonthPayment,
   onDeletePayment,
   onUpdatePaymentMode,
 }) => {
+  const effectiveBanks = useMemo(() => getEffectiveBankAccounts(bankAccounts), [bankAccounts]);
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<PaymentMode>('UPI');
+  const [bankAccount, setBankAccount] = useState<string>(effectiveBanks[0] ?? 'Axis');
   const [date, setDate] = useState(todayISO());
   const [note, setNote] = useState('');
   const [autoSplit, setAutoSplit] = useState(true);
+  const [editingBankEntryId, setEditingBankEntryId] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState<{
     totalAmount: number;
     mode: PaymentMode;
+    bankAccount?: string;
     date: string;
     monthsCount: number;
   } | null>(null);
@@ -61,6 +77,10 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
       setNote('');
       setAutoSplit(true);
       setLastSaved(null);
+      setEditingBankEntryId(null);
+      if (!bankAccount && effectiveBanks[0]) {
+        setBankAccount(effectiveBanks[0]);
+      }
     }
   }, [open, chit?.id, month]);
 
@@ -108,6 +128,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
     e.preventDefault();
     if (numericAmount <= 0) return;
 
+    const chosenBank = mode === 'Bank' ? bankAccount || effectiveBanks[0] : undefined;
     const finalSplits =
       autoSplit && canAutoSplit
         ? splitPreview.map((s) => ({ month: s.month, amount: s.amount }))
@@ -116,12 +137,14 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
     onAddMultiMonthPayment(chit.id, finalSplits, {
       date,
       mode,
+      bankAccount: chosenBank,
       note: note.trim() || undefined,
     });
 
     setLastSaved({
       totalAmount: numericAmount,
       mode,
+      bankAccount: chosenBank,
       date,
       monthsCount: finalSplits.length,
     });
@@ -132,11 +155,16 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
     setNote('');
   };
 
-  const handleSendSimpleReceipt = (amt: number, payMode: PaymentMode, payDate: string) => {
+  const handleSendSimpleReceipt = (
+    amt: number,
+    payMode: PaymentMode,
+    payDate: string,
+    payBank?: string
+  ) => {
     const msg = composeSimpleReceiptMessage({
       memberName: member?.name ?? 'Member',
       amount: amt,
-      mode: payMode,
+      mode: formatPaymentMode(payMode, payBank),
       date: payDate,
     });
     openWhatsApp(member?.phone ?? '', msg);
@@ -225,7 +253,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
         >
           <div>
             <p style={{ margin: 0, fontWeight: 700, color: 'var(--status-paid)', fontSize: 13.5 }}>
-              Saved {formatINR(lastSaved.totalAmount)} ({lastSaved.mode})
+              Saved {formatINR(lastSaved.totalAmount)} ({formatPaymentMode(lastSaved.mode, lastSaved.bankAccount)})
               {lastSaved.monthsCount > 1 ? ` • ${lastSaved.monthsCount} mos` : ''}
             </p>
             <p className="helper-text">Tap to send WhatsApp receipt</p>
@@ -234,7 +262,12 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
             type="button"
             className="btn btn-whatsapp btn-sm"
             onClick={() =>
-              handleSendSimpleReceipt(lastSaved.totalAmount, lastSaved.mode, lastSaved.date)
+              handleSendSimpleReceipt(
+                lastSaved.totalAmount,
+                lastSaved.mode,
+                lastSaved.date,
+                lastSaved.bankAccount
+              )
             }
           >
             <MessageCircle size={15} />
@@ -369,6 +402,16 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
             </div>
           </div>
 
+          {mode === 'Bank' && (
+            <BankAccountPicker
+              bankAccounts={effectiveBanks}
+              selected={bankAccount}
+              onSelect={setBankAccount}
+              onAddBankAccount={onAddBankAccount}
+              label="Received in Bank Account"
+            />
+          )}
+
           <div className="field-row-2">
             <div className="field-group">
               <label className="field-label" htmlFor="pay-date">
@@ -421,6 +464,8 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
           <div className="list-card">
             {entries.map((entry: PaymentEntry) => {
               const isEntryLate = Boolean(entry.date && entry.date > state.dueDateISO);
+              const showBankEdit =
+                editingBankEntryId === entry.id || (entry.mode === 'Bank' && !entry.bankAccount);
               return (
                 <div
                   key={entry.id}
@@ -431,7 +476,9 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                     <div className="row-main">
                       <p className="row-title num">
                         {formatINR(entry.amount)}
-                        <span className="badge badge-brand">{entry.mode}</span>
+                        <span className="badge badge-brand">
+                          {formatPaymentMode(entry.mode, entry.bankAccount)}
+                        </span>
                         {isEntryLate && <span className="badge badge-partial">Late</span>}
                       </p>
                       <p className="row-meta">
@@ -444,7 +491,14 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                         type="button"
                         className="btn btn-whatsapp btn-sm"
                         title="Send WhatsApp Receipt"
-                        onClick={() => handleSendSimpleReceipt(entry.amount, entry.mode, entry.date)}
+                        onClick={() =>
+                          handleSendSimpleReceipt(
+                            entry.amount,
+                            entry.mode,
+                            entry.date,
+                            entry.bankAccount
+                          )
+                        }
                       >
                         <MessageCircle size={14} />
                       </button>
@@ -459,30 +513,64 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                     </div>
                   </div>
                   {onUpdatePaymentMode && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                      <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-muted)', marginRight: 2 }}>
-                        Mode:
-                      </span>
-                      {(['UPI', 'Cash', 'Bank'] as PaymentMode[]).map((mKey) => (
-                        <button
-                          key={mKey}
-                          type="button"
-                          className={`btn btn-sm ${entry.mode === mKey ? 'btn-primary' : 'btn-outline'}`}
-                          style={{
-                            minHeight: 26,
-                            padding: '0 9px',
-                            fontSize: 11.2,
-                            background: entry.mode === mKey ? undefined : 'var(--bg-surface)',
+                    <div className="list-stack" style={{ gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-muted)', marginRight: 2 }}>
+                          Mode:
+                        </span>
+                        {(['UPI', 'Cash', 'Bank'] as PaymentMode[]).map((mKey) => (
+                          <button
+                            key={mKey}
+                            type="button"
+                            className={`btn btn-sm ${entry.mode === mKey ? 'btn-primary' : 'btn-outline'}`}
+                            style={{
+                              minHeight: 26,
+                              padding: '0 9px',
+                              fontSize: 11.2,
+                              background: entry.mode === mKey ? undefined : 'var(--bg-surface)',
+                            }}
+                            onClick={() => {
+                              if (mKey === 'Bank') {
+                                setEditingBankEntryId((cur) =>
+                                  cur === entry.id && entry.mode === 'Bank' ? null : entry.id
+                                );
+                                if (entry.mode !== 'Bank') {
+                                  onUpdatePaymentMode(
+                                    chit.id,
+                                    month,
+                                    entry.id,
+                                    'Bank',
+                                    entry.bankAccount || effectiveBanks[0]
+                                  );
+                                }
+                              } else {
+                                setEditingBankEntryId(null);
+                                if (entry.mode !== mKey) {
+                                  onUpdatePaymentMode(chit.id, month, entry.id, mKey, undefined);
+                                }
+                              }
+                            }}
+                          >
+                            {mKey === 'Bank' && entry.mode === 'Bank' && entry.bankAccount
+                              ? `Bank (${entry.bankAccount})`
+                              : mKey}
+                          </button>
+                        ))}
+                      </div>
+
+                      {entry.mode === 'Bank' && showBankEdit && (
+                        <BankAccountPicker
+                          bankAccounts={effectiveBanks}
+                          selected={entry.bankAccount}
+                          onSelect={(acc) => {
+                            onUpdatePaymentMode(chit.id, month, entry.id, 'Bank', acc);
+                            setEditingBankEntryId(null);
                           }}
-                          onClick={() => {
-                            if (entry.mode !== mKey) {
-                              onUpdatePaymentMode(chit.id, month, entry.id, mKey);
-                            }
-                          }}
-                        >
-                          {mKey}
-                        </button>
-                      ))}
+                          onAddBankAccount={onAddBankAccount}
+                          label="Bank Account"
+                          compact
+                        />
+                      )}
                     </div>
                   )}
                 </div>

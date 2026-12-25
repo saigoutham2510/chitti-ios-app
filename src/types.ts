@@ -1,10 +1,19 @@
 export type PaymentMode = 'UPI' | 'Cash' | 'Bank';
 
+export const DEFAULT_BANK_ACCOUNTS: string[] = [
+  'Axis',
+  'ICICI',
+  'SBI',
+  'SBI Joint Account',
+  'IDBI Dolly',
+];
+
 export interface PaymentEntry {
   id: string;
   amount: number;
   date: string; // YYYY-MM-DD
   mode: PaymentMode;
+  bankAccount?: string; // When mode === 'Bank', e.g. 'Axis', 'ICICI', 'SBI', etc.
   note?: string;
 }
 
@@ -29,6 +38,7 @@ export interface PersonChit {
   payoutDisbursed: boolean;
   payoutDate?: string;
   payoutMode?: PaymentMode;
+  payoutBankAccount?: string;
   scheduledPayoutMonth?: string; // Optional planned payout month e.g. "2026-09"
   suretyNote?: string;
   status: 'active' | 'completed';
@@ -57,6 +67,7 @@ export interface AppSettings {
   passcode: string; // 4-digit PIN (local device lock)
   biometricEnabled?: boolean; // Face ID / Touch ID unlock via WebAuthn
   defaultPaymentMode?: PaymentMode; // Default mode for 1-tap quick-pay shortcuts ('UPI' | 'Cash' | 'Bank')
+  bankAccounts?: string[]; // Saved receiving/paying bank accounts when mode === 'Bank'
   themeMode?: ThemeMode; // 'system' (default) | 'light' | 'dark'
   gistToken?: string;
   gistId?: string;
@@ -73,6 +84,7 @@ export interface LoanPayment {
   date: string; // YYYY-MM-DD
   kind: 'interest' | 'principal' | 'topup';
   mode: PaymentMode;
+  bankAccount?: string;
   note?: string;
   cycleMonth?: number; // 1-based monthly interest cycle number (M1, M2, ...)
 }
@@ -105,6 +117,7 @@ export interface ManualPayout {
   payoutMonth: string; // YYYY-MM
   payoutDate: string; // YYYY-MM-DD
   mode: PaymentMode;
+  bankAccount?: string;
   status?: 'pending' | 'paid'; // 'pending' = Need to Pay, 'paid' = Paid (default)
   note?: string;
   createdAt: string;

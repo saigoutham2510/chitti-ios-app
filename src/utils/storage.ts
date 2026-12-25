@@ -298,6 +298,23 @@ export function normalizeToV2(parsed: any): AppData | null {
       ? rawPayMode
       : 'UPI';
 
+  const rawBanks = Array.isArray(parsed.settings?.bankAccounts)
+    ? parsed.settings.bankAccounts
+        .filter((b: unknown): b is string => typeof b === 'string' && b.trim().length > 0)
+        .map((b: string) => b.trim())
+    : [];
+  const mergedBanks: string[] = [];
+  const seenBanks = new Set<string>();
+  for (const name of [
+    ...(rawBanks.length > 0 ? rawBanks : ['Axis', 'ICICI', 'SBI', 'SBI Joint Account', 'IDBI Dolly']),
+  ]) {
+    const key = name.toLowerCase();
+    if (!seenBanks.has(key)) {
+      seenBanks.add(key);
+      mergedBanks.push(name);
+    }
+  }
+
   const baseSettings = {
     organizerName: cleanName,
     organizerPhone: parsed.settings?.organizerPhone ?? '',
@@ -306,6 +323,7 @@ export function normalizeToV2(parsed: any): AppData | null {
     passcode: parsed.settings?.passcode || '1234',
     biometricEnabled: Boolean(parsed.settings?.biometricEnabled),
     defaultPaymentMode,
+    bankAccounts: mergedBanks,
     themeMode,
     gistToken: parsed.settings?.gistToken,
     gistId: parsed.settings?.gistId,

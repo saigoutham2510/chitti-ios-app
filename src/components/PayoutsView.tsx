@@ -18,6 +18,7 @@ import type { AppData, PaymentMode, PersonChit } from '../types';
 import {
   formatCompactINR,
   formatINR,
+  formatPaymentMode,
   getCalendarMonthLabel,
   getCalendarYearMonth,
   getChitDisplayName,
@@ -61,6 +62,7 @@ interface PayoutRecord {
   amount: number;
   payoutDate?: string;
   payoutMode?: PaymentMode;
+  payoutBankAccount?: string;
   suretyNote?: string;
 }
 
@@ -131,6 +133,7 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
           amount,
           payoutDate: chit.payoutDate,
           payoutMode: chit.payoutMode,
+          payoutBankAccount: chit.payoutBankAccount,
           suretyNote: chit.suretyNote,
         });
       } else if (chit.liftMonth != null) {
@@ -222,6 +225,7 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
         amount: mp.amount,
         payoutDate: isPending ? undefined : mp.payoutDate,
         payoutMode: isPending ? undefined : mp.mode,
+        payoutBankAccount: isPending ? undefined : mp.bankAccount,
         suretyNote: mp.note,
       });
     }
@@ -1003,7 +1007,7 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
                         <p className="row-meta num">
                           {item.payoutMonthIndex != null ? `M${item.payoutMonthIndex}` : item.chitName}
                           {item.payoutDate ? ` • ${formatShortDate(item.payoutDate)}` : ''}
-                          {item.payoutMode ? ` • ${item.payoutMode}` : ''}
+                          {item.payoutMode ? ` • ${formatPaymentMode(item.payoutMode, item.payoutBankAccount)}` : ''}
                           {item.suretyNote ? ` • ${item.suretyNote}` : ''}
                         </p>
                       </button>
@@ -1110,7 +1114,7 @@ export const PayoutsView: React.FC<PayoutsViewProps> = ({
                                 item.payoutMonthIndex != null ? ` (M${item.payoutMonthIndex})` : ''
                               }`}
                           {item.payoutDate ? ` • ${formatShortDate(item.payoutDate)}` : ''}
-                          {item.payoutMode ? ` • ${item.payoutMode}` : ''}
+                          {item.payoutMode ? ` • ${formatPaymentMode(item.payoutMode, item.payoutBankAccount)}` : ''}
                           {item.suretyNote ? ` • ${item.suretyNote}` : ''}
                         </p>
                       </button>

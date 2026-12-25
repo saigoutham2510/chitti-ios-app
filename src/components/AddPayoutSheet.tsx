@@ -12,6 +12,7 @@ import {
   getMonthPayout,
   todayISO,
 } from '../utils/chitMath';
+import { BankAccountPicker, getEffectiveBankAccounts } from './BankAccountPicker';
 import { BottomSheet } from './BottomSheet';
 import { PersonAutocomplete } from './PersonAutocomplete';
 
@@ -28,6 +29,8 @@ interface AddPayoutSheetProps {
   members: Member[];
   chits: PersonChit[];
   preselectedMemberId?: string | null;
+  bankAccounts?: string[];
+  onAddBankAccount: (bankName: string) => void;
   onSubmit: (result: PayoutSubmission) => void;
 }
 
@@ -69,12 +72,16 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
   members,
   chits,
   preselectedMemberId,
+  bankAccounts,
+  onAddBankAccount,
   onSubmit,
 }) => {
+  const effectiveBanks = getEffectiveBankAccounts(bankAccounts ?? appData.settings.bankAccounts);
   const [payoutStatus, setPayoutStatus] = useState<'pending' | 'paid'>('pending');
   const [payoutMonth, setPayoutMonth] = useState(getCurrentYearMonth());
   const [payoutDate, setPayoutDate] = useState(todayISO());
   const [mode, setMode] = useState<PaymentMode>('Bank');
+  const [bankAccount, setBankAccount] = useState<string>(effectiveBanks[0] ?? 'Axis');
   const [recipients, setRecipients] = useState<RecipientDraft[]>([makeEmptyRecipient()]);
 
   const getUnpaidChitsForMember = (mId: string) =>
@@ -90,6 +97,7 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
     setPayoutMonth(ym);
     setPayoutDate(today);
     setMode('Bank');
+    setBankAccount(effectiveBanks[0] ?? 'Axis');
 
     const initialMemberId = preselectedMemberId ?? '';
     const unpaid = getUnpaidChitsForMember(initialMemberId);
@@ -242,6 +250,7 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
             payoutDisbursed: true,
             payoutDate: finalDate,
             payoutMode: mode,
+            payoutBankAccount: mode === 'Bank' ? bankAccount || effectiveBanks[0] : undefined,
             scheduledPayoutMonth: finalYM,
             suretyNote: extraNote || undefined,
           });
@@ -270,6 +279,10 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
           payoutMonth: finalYM,
           payoutDate: payoutStatus === 'paid' ? finalDate : '',
           mode,
+          bankAccount:
+            payoutStatus === 'paid' && mode === 'Bank'
+              ? bankAccount || effectiveBanks[0]
+              : undefined,
           status: payoutStatus,
           note: d.note.trim() || undefined,
           createdAt: now,
@@ -347,20 +360,31 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
         </div>
 
         {payoutStatus === 'paid' && (
-          <div className="field-group">
-            <span className="field-label">Payment Mode</span>
-            <div className="segmented">
-              {(['Bank', 'UPI', 'Cash'] as PaymentMode[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`segmented-btn ${mode === m ? 'active' : ''}`}
-                  onClick={() => setMode(m)}
-                >
-                  {m}
-                </button>
-              ))}
+          <div className="list-stack" style={{ gap: 8 }}>
+            <div className="field-group">
+              <span className="field-label">Payment Mode</span>
+              <div className="segmented">
+                {(['Bank', 'UPI', 'Cash'] as PaymentMode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`segmented-btn ${mode === m ? 'active' : ''}`}
+                    onClick={() => setMode(m)}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
             </div>
+            {mode === 'Bank' && (
+              <BankAccountPicker
+                bankAccounts={effectiveBanks}
+                selected={bankAccount}
+                onSelect={setBankAccount}
+                onAddBankAccount={onAddBankAccount}
+                label="Bank Account"
+              />
+            )}
           </div>
         )}
 

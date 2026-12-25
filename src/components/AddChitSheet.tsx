@@ -29,6 +29,7 @@ import {
   saveImportedContacts,
   type ImportedPhoneContact,
 } from '../utils/contacts';
+import { BankAccountPicker } from './BankAccountPicker';
 import { BottomSheet } from './BottomSheet';
 import { PersonAutocomplete } from './PersonAutocomplete';
 
@@ -59,6 +60,8 @@ interface AddChitSheetProps {
   defaultMemberId?: string | null;
   initialMode?: 'single' | 'batch';
   prefillTemplate?: BatchPrefillTemplate | null;
+  bankAccounts?: string[];
+  onAddBankAccount: (bankName: string) => void;
   onClose: () => void;
   onCreateChits: (chits: PersonChit[], newMembers?: Member[]) => void;
 }
@@ -69,6 +72,8 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   defaultMemberId,
   initialMode = 'single',
   prefillTemplate = null,
+  bankAccounts,
+  onAddBankAccount,
   onClose,
   onCreateChits,
 }) => {
@@ -104,6 +109,9 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   const [currentMonthStr, setCurrentMonthStr] = useState('1');
   const [markPriorPaid, setMarkPriorPaid] = useState(true);
   const [priorPayMode, setPriorPayMode] = useState<PaymentMode>('UPI');
+  const [priorPayBank, setPriorPayBank] = useState<string>(
+    () => (bankAccounts && bankAccounts[0]) || 'Axis'
+  );
   const [dueDayStr, setDueDayStr] = useState('10');
   const [quantity, setQuantity] = useState(1);
   const [label, setLabel] = useState('');
@@ -523,6 +531,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                 amount: safeBase,
                 date: `${ym}-${dayStr}`,
                 mode: priorPayMode,
+                bankAccount: priorPayMode === 'Bank' ? priorPayBank : undefined,
                 note: 'Prior month paid',
               },
             ];
@@ -1618,26 +1627,38 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
               </span>
             </label>
             {markPriorPaid && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 26 }}>
-                <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-muted)' }}>
-                  Mode:
-                </span>
-                {(['UPI', 'Cash', 'Bank'] as PaymentMode[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={`btn btn-sm ${priorPayMode === m ? 'btn-primary' : 'btn-outline'}`}
-                    style={{
-                      minHeight: 26,
-                      padding: '0 9px',
-                      fontSize: 11.5,
-                      background: priorPayMode === m ? undefined : 'var(--bg-surface)',
-                    }}
-                    onClick={() => setPriorPayMode(m)}
-                  >
-                    {m}
-                  </button>
-                ))}
+              <div className="list-stack" style={{ gap: 8, paddingLeft: 26 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-muted)' }}>
+                    Mode:
+                  </span>
+                  {(['UPI', 'Cash', 'Bank'] as PaymentMode[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className={`btn btn-sm ${priorPayMode === m ? 'btn-primary' : 'btn-outline'}`}
+                      style={{
+                        minHeight: 26,
+                        padding: '0 9px',
+                        fontSize: 11.5,
+                        background: priorPayMode === m ? undefined : 'var(--bg-surface)',
+                      }}
+                      onClick={() => setPriorPayMode(m)}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                {priorPayMode === 'Bank' && (
+                  <BankAccountPicker
+                    bankAccounts={bankAccounts}
+                    selected={priorPayBank}
+                    onSelect={setPriorPayBank}
+                    onAddBankAccount={onAddBankAccount}
+                    label="Received in Bank Account"
+                    compact
+                  />
+                )}
               </div>
             )}
           </div>

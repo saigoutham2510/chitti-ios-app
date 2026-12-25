@@ -17,7 +17,13 @@ import type {
   MoneyLoan,
   PaymentMode,
 } from '../types';
-import { formatCompactINR, formatINR, generateId, todayISO } from '../utils/chitMath';
+import {
+  formatCompactINR,
+  formatINR,
+  formatPaymentMode,
+  generateId,
+  todayISO,
+} from '../utils/chitMath';
 import {
   addCalendarMonthsISO,
   formatOrdinalDay,
@@ -30,6 +36,7 @@ import {
   composeSimpleReceiptMessage,
   openWhatsApp,
 } from '../utils/whatsapp';
+import { BankAccountPicker, getEffectiveBankAccounts } from './BankAccountPicker';
 import { BottomSheet } from './BottomSheet';
 
 function parseNum(raw: string): number {
@@ -44,6 +51,8 @@ interface PersonLoansSectionProps {
   member: Member;
   organizerName: string;
   defaultPayMode: PaymentMode;
+  bankAccounts?: string[];
+  onAddBankAccount: (bankName: string) => void;
   onAddInterestForPerson: () => void;
   onUpdateLoan: (loan: MoneyLoan) => void;
   onDeleteLoan: (loanId: string) => void;
@@ -56,12 +65,15 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
   member,
   organizerName,
   defaultPayMode,
+  bankAccounts,
+  onAddBankAccount,
   onAddInterestForPerson,
   onUpdateLoan,
   onDeleteLoan,
   onQuickPayLoanInterest,
   onShowToast,
 }) => {
+  const effectiveBanks = getEffectiveBankAccounts(bankAccounts);
   const [expandedLoanId, setExpandedLoanId] = useState<string | null>(null);
 
   // Record Transaction Modal state
@@ -69,6 +81,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
   const [payKind, setPayKind] = useState<'interest' | 'principal' | 'topup'>('interest');
   const [payAmount, setPayAmount] = useState('');
   const [payMode, setPayMode] = useState<PaymentMode>(defaultPayMode);
+  const [payBankAccount, setPayBankAccount] = useState<string>(effectiveBanks[0] ?? 'Axis');
   const [payDate, setPayDate] = useState(todayISO());
   const [payNote, setPayNote] = useState('');
 
@@ -104,6 +117,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
         : ''
     );
     setPayMode(defaultPayMode);
+    setPayBankAccount(effectiveBanks[0] ?? 'Axis');
     setPayDate(todayISO());
     setPayNote('');
   };
@@ -120,6 +134,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
       date: payDate || todayISO(),
       kind: payKind,
       mode: payMode,
+      bankAccount: payMode === 'Bank' ? payBankAccount || effectiveBanks[0] : undefined,
       note: payNote.trim() || undefined,
     };
 
@@ -131,7 +146,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
     onShowToast(
       payKind === 'topup'
         ? `Added +${formatINR(entry.amount)} principal (Give More) ✓`
-        : `Recorded ${formatINR(entry.amount)} (${payKind === 'interest' ? 'Interest' : 'Principal Back'}) ✓`
+        : `Recorded ${formatINR(entry.amount)} (${payKind === 'interest' ? 'Interest' : 'Principal Back'}) via ${formatPaymentMode(entry.mode, entry.bankAccount)} ✓`
     );
   };
 
@@ -195,6 +210,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
       isPaid: boolean;
       taggedPaymentId: string | null;
       paymentMode?: PaymentMode;
+      paymentBankAccount?: string;
     }> = [];
 
     for (let c = 1; c <= totalCycles; c++) {
@@ -213,6 +229,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
         isPaid: Boolean(tagged) || coveredByUntagged,
         taggedPaymentId: tagged?.id ?? null,
         paymentMode: tagged?.mode,
+        paymentBankAccount: tagged?.bankAccount,
       });
     }
     return list;
@@ -223,11 +240,16 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
     | { kind: 'past'; loan: MoneyLoan; cycles: Array<{ cycle: number; date: string }>; amount: number }
     | null
   >(null);
+  const [cycleBankStep, setCycleBankStep] = useState(false);
 
-  const handleConfirmCycleMode = (mode: PaymentMode) => {
+  const handleConfirmCycleMode = (mode: PaymentMode, bankAccount?: string) => {
     if (!pendingCycleAction) return;
     const action = pendingCycleAction;
     setPendingCycleAction(null);
+    setCycleBankStep(false);
+
+    const chosenBank = mode === 'Bank' ? bankAccount : undefined;
+    const modeLabel = formatPaymentMode(mode, chosenBank);
 
     if (action.kind === 'single') {
       const entry: LoanPayment = {
@@ -236,6 +258,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
         date: action.date,
         kind: 'interest',
         mode,
+        bankAccount: chosenBank,
         note: `M${action.cycle} interest`,
         cycleMonth: action.cycle,
       };
@@ -243,7 +266,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
         ...action.loan,
         payments: [...action.loan.payments, entry],
       });
-      onShowToast(`Marked M${action.cycle} (${formatINR(action.amount)}) paid via ${mode} ✓`);
+      onShowToast(`Marked M${action.cycle} (${formatINR(action.amount)}) paid via ${modeLabel} ✓`);
       return;
     }
 
@@ -254,6 +277,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
       date: c.date,
       kind: 'interest',
       mode,
+      bankAccount: chosenBank,
       note: `M${c.cycle} interest (past paid)`,
       cycleMonth: c.cycle,
     }));
@@ -262,7 +286,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
       payments: [...action.loan.payments, ...entries],
     });
     onShowToast(
-      `Marked ${entries.length} past month${entries.length > 1 ? 's' : ''} paid via ${mode} (${formatINR(
+      `Marked ${entries.length} past month${entries.length > 1 ? 's' : ''} paid via ${modeLabel} (${formatINR(
         entries.length * perCycle
       )}) ✓`
     );
@@ -649,7 +673,9 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
                       >
                         {item.isPaid && <Check size={11} />}
                         M{item.cycle}: {formatShortDate(item.date).replace(/ \d{4}$/, '')}
-                        {item.isPaid && item.paymentMode ? ` • ${item.paymentMode}` : ''}
+                        {item.isPaid && item.paymentMode
+                          ? ` • ${formatPaymentMode(item.paymentMode, item.paymentBankAccount, true)}`
+                          : ''}
                       </button>
                     );
                   })}
@@ -679,7 +705,9 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
                                   ? 'Principal Back'
                                   : 'Interest'}
                               </span>
-                              <span className="badge badge-upcoming">{p.mode}</span>
+                              <span className="badge badge-upcoming">
+                                {formatPaymentMode(p.mode, p.bankAccount)}
+                              </span>
                             </p>
                             <p className="row-meta">
                               {formatShortDate(p.date)}
@@ -696,7 +724,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
                                 const msg = composeSimpleReceiptMessage({
                                   memberName: loan.borrowerName || member.name,
                                   amount: p.amount,
-                                  mode: p.mode,
+                                  mode: formatPaymentMode(p.mode, p.bankAccount),
                                   date: p.date,
                                 });
                                 openWhatsApp(loan.borrowerPhone || member.phone, msg);
@@ -864,6 +892,16 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
               </div>
             </div>
 
+            {payMode === 'Bank' && (
+              <BankAccountPicker
+                bankAccounts={effectiveBanks}
+                selected={payBankAccount}
+                onSelect={setPayBankAccount}
+                onAddBankAccount={onAddBankAccount}
+                label={payKind === 'topup' ? 'Paid from Bank Account' : 'Received in Bank Account'}
+              />
+            )}
+
             <button type="submit" className="btn btn-primary btn-full">
               <CheckCircle2 size={16} />
               {payKind === 'topup'
@@ -1013,7 +1051,10 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
       {/* Payment Mode Picker when marking interest cycle(s) paid */}
       <BottomSheet
         open={Boolean(pendingCycleAction)}
-        onClose={() => setPendingCycleAction(null)}
+        onClose={() => {
+          setPendingCycleAction(null);
+          setCycleBankStep(false);
+        }}
         title="How was this paid?"
       >
         {pendingCycleAction && (
@@ -1049,14 +1090,35 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
                 <button
                   key={m}
                   type="button"
-                  className="btn btn-primary"
-                  style={{ minHeight: 54, fontSize: 15, fontWeight: 700 }}
-                  onClick={() => handleConfirmCycleMode(m)}
+                  className={`btn ${m === 'Bank' && cycleBankStep ? 'btn-primary' : 'btn-outline'}`}
+                  style={{
+                    minHeight: 50,
+                    fontSize: 15,
+                    fontWeight: 700,
+                    background: m === 'Bank' && cycleBankStep ? undefined : 'var(--bg-surface)',
+                  }}
+                  onClick={() => {
+                    if (m === 'Bank') {
+                      setCycleBankStep(true);
+                    } else {
+                      handleConfirmCycleMode(m);
+                    }
+                  }}
                 >
                   {m}
                 </button>
               ))}
             </div>
+
+            {cycleBankStep && (
+              <BankAccountPicker
+                bankAccounts={effectiveBanks}
+                onSelect={(acc) => handleConfirmCycleMode('Bank', acc)}
+                onAddBankAccount={onAddBankAccount}
+                label="Which Bank Account?"
+                instantAction
+              />
+            )}
           </div>
         )}
       </BottomSheet>

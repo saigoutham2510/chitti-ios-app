@@ -139,6 +139,21 @@ function mergeManualPayout(local: ManualPayout, incoming: ManualPayout): ManualP
  * Keeps device-local lock / appearance settings intact while applying incoming shared settings.
  */
 export function applyDeviceLocalSettings(local: AppData, target: AppData): AppData {
+  const bankSet = new Set<string>();
+  const mergedBanks: string[] = [];
+  for (const name of [
+    ...(target.settings.bankAccounts ?? []),
+    ...(local.settings.bankAccounts ?? []),
+  ]) {
+    const clean = name.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!bankSet.has(key)) {
+      bankSet.add(key);
+      mergedBanks.push(clean);
+    }
+  }
+
   return {
     ...target,
     settings: {
@@ -149,6 +164,7 @@ export function applyDeviceLocalSettings(local: AppData, target: AppData): AppDa
       themeMode: local.settings.themeMode ?? target.settings.themeMode,
       defaultPaymentMode:
         local.settings.defaultPaymentMode ?? target.settings.defaultPaymentMode,
+      bankAccounts: mergedBanks.length > 0 ? mergedBanks : target.settings.bankAccounts,
       gistToken: local.settings.gistToken,
       gistId: local.settings.gistId,
       lastBackupAt: local.settings.lastBackupAt ?? target.settings.lastBackupAt,

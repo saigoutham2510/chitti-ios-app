@@ -31,6 +31,7 @@ import type {
 } from './types';
 import {
   formatINR,
+  formatPaymentMode,
   generateId,
   getCalendarMonthLabel,
   getChitAdvanceStatus,
@@ -51,6 +52,7 @@ import { composeSimpleReceiptMessage, openWhatsApp } from './utils/whatsapp';
 import { HomeView } from './components/HomeView';
 import { PasscodeLock } from './components/PasscodeLock';
 import { BottomSheet } from './components/BottomSheet';
+import { BankAccountPicker, getEffectiveBankAccounts } from './components/BankAccountPicker';
 import type { PayoutSubmission } from './components/AddPayoutSheet';
 import type { MergePeoplePayload } from './components/MergePeopleSheet';
 import { decodeImportFromHash } from './utils/importLink';
@@ -143,6 +145,7 @@ export const App: React.FC = () => {
     | { kind: 'person'; memberId: string; includeInterest: boolean; title: string; subtitle: string; amount: number }
     | null
   >(null);
+  const [quickPayBankStep, setQuickPayBankStep] = useState(false);
 
   // Local PIN lock state
   const [unlocked, setUnlocked] = useState<boolean>(() => !loadAppData().settings.passcodeEnabled);
@@ -857,11 +860,13 @@ export const App: React.FC = () => {
   const handleAddMultiMonthPayment = (
     chitId: string,
     splits: Array<{ month: number; amount: number }>,
-    meta: { date: string; mode: PaymentMode; note?: string }
+    meta: { date: string; mode: PaymentMode; bankAccount?: string; note?: string }
   ) => {
     if (splits.length === 0) return;
     const target = data.chits.find((c) => c.id === chitId);
     const member = target ? data.members.find((m) => m.id === target.memberId) : null;
+    const chosenBank = meta.mode === 'Bank' ? meta.bankAccount : undefined;
+    const modeLabel = formatPaymentMode(meta.mode, chosenBank);
 
     const added: Array<{ chitId: string; month: number; entryId: string }> = [];
     const entriesByMonth = new Map<number, PaymentEntry>();
@@ -877,6 +882,7 @@ export const App: React.FC = () => {
         amount: Math.round(s.amount),
         date: meta.date,
         mode: meta.mode,
+        bankAccount: chosenBank,
         note:
           meta.note ||
           (splits.length > 1 ? `Multi-month payment (${splits.length} mos)` : undefined),
@@ -900,8 +906,8 @@ export const App: React.FC = () => {
 
     showToast(
       splits.length > 1
-        ? `Recorded ${formatINR(totalAmount)} across ${splits.length} months ✓`
-        : `Recorded ${formatINR(totalAmount)} ✓`,
+        ? `Recorded ${formatINR(totalAmount)} (${modeLabel}) across ${splits.length} months ✓`
+        : `Recorded ${formatINR(totalAmount)} (${modeLabel}) ✓`,
       {
         undoAction: () => {
           removePaymentBatch(added);
@@ -912,7 +918,7 @@ export const App: React.FC = () => {
               const msg = composeSimpleReceiptMessage({
                 memberName: member.name,
                 amount: totalAmount,
-                mode: meta.mode,
+                mode: modeLabel,
                 date: meta.date,
               });
               openWhatsApp(member.phone, msg);
@@ -922,7 +928,12 @@ export const App: React.FC = () => {
     );
   };
 
-  const executeQuickPayFull = (chitId: string, month: number, mode: PaymentMode) => {
+  const executeQuickPayFull = (
+    chitId: string,
+    month: number,
+    mode: PaymentMode,
+    bankAccount?: string
+  ) => {
     const target = data.chits.find((c) => c.id === chitId);
     if (!target) return;
     const st = getChitMonthState(target, month);
@@ -932,11 +943,14 @@ export const App: React.FC = () => {
     const entryId = generateId('pay');
     const payDate = todayISO();
     const isAdvance = month > target.currentMonth;
+    const chosenBank = mode === 'Bank' ? bankAccount : undefined;
+    const modeLabel = formatPaymentMode(mode, chosenBank);
     const entry: PaymentEntry = {
       id: entryId,
       amount: st.remaining,
       date: payDate,
       mode,
+      bankAccount: chosenBank,
       note: isAdvance ? 'Advance Paid' : 'Quick Paid',
     };
 
@@ -956,8 +970,8 @@ export const App: React.FC = () => {
     }));
 
     const toastMsg = isAdvance
-      ? `Paid M${month} advance (${getCalendarMonthLabel(target.startMonth, month)}) — ${formatINR(st.remaining)} via ${mode} ✓`
-      : `Paid ${formatINR(st.remaining)} via ${mode} ✓`;
+      ? `Paid M${month} advance (${getCalendarMonthLabel(target.startMonth, month)}) — ${formatINR(st.remaining)} via ${modeLabel} ✓`
+      : `Paid ${formatINR(st.remaining)} via ${modeLabel} ✓`;
 
     showToast(toastMsg, {
       undoAction: () => {
@@ -969,7 +983,7 @@ export const App: React.FC = () => {
             const msg = composeSimpleReceiptMessage({
               memberName: member.name,
               amount: st.remaining,
-              mode,
+              mode: modeLabel,
               date: payDate,
             });
             openWhatsApp(member.phone, msg);
@@ -986,6 +1000,7 @@ export const App: React.FC = () => {
 
     const member = data.members.find((m) => m.id === target.memberId);
     const isAdvance = month > target.currentMonth;
+    setQuickPayBankStep(false);
     setPendingQuickPay({
       kind: 'chit',
       chitId,
@@ -996,12 +1011,19 @@ export const App: React.FC = () => {
     });
   };
 
-  const executeMarkMonthsPaid = (chitId: string, months: number[], mode: PaymentMode) => {
+  const executeMarkMonthsPaid = (
+    chitId: string,
+    months: number[],
+    mode: PaymentMode,
+    bankAccount?: string
+  ) => {
     const target = data.chits.find((c) => c.id === chitId);
     if (!target || months.length === 0) return;
 
     const member = data.members.find((m) => m.id === target.memberId);
     const payDate = todayISO();
+    const chosenBank = mode === 'Bank' ? bankAccount : undefined;
+    const modeLabel = formatPaymentMode(mode, chosenBank);
     const sorted = Array.from(new Set(months)).sort((a, b) => a - b);
     const added: Array<{ chitId: string; month: number; entryId: string }> = [];
     const entriesByMonth = new Map<number, PaymentEntry>();
@@ -1019,6 +1041,7 @@ export const App: React.FC = () => {
         amount: st.remaining,
         date: payDate,
         mode,
+        bankAccount: chosenBank,
         note: `Bulk paid (${sorted.length} mos)`,
       });
     }
@@ -1042,7 +1065,7 @@ export const App: React.FC = () => {
     }));
 
     showToast(
-      `Marked ${added.length} month${added.length > 1 ? 's' : ''} paid (${formatINR(totalAmount)}) via ${mode} ✓`,
+      `Marked ${added.length} month${added.length > 1 ? 's' : ''} paid (${formatINR(totalAmount)}) via ${modeLabel} ✓`,
       {
         undoAction: () => {
           removePaymentBatch(added);
@@ -1053,7 +1076,7 @@ export const App: React.FC = () => {
               const msg = composeSimpleReceiptMessage({
                 memberName: member.name,
                 amount: totalAmount,
-                mode,
+                mode: modeLabel,
                 date: payDate,
               });
               openWhatsApp(member.phone, msg);
@@ -1063,9 +1086,14 @@ export const App: React.FC = () => {
     );
   };
 
-  const handleMarkMonthsPaid = (chitId: string, months: number[], mode?: PaymentMode) => {
+  const handleMarkMonthsPaid = (
+    chitId: string,
+    months: number[],
+    mode?: PaymentMode,
+    bankAccount?: string
+  ) => {
     if (mode) {
-      executeMarkMonthsPaid(chitId, months, mode);
+      executeMarkMonthsPaid(chitId, months, mode, bankAccount);
       return;
     }
     const target = data.chits.find((c) => c.id === chitId);
@@ -1088,6 +1116,7 @@ export const App: React.FC = () => {
     }
 
     const member = data.members.find((m) => m.id === target.memberId);
+    setQuickPayBankStep(false);
     setPendingQuickPay({
       kind: 'chit_months',
       chitId,
@@ -1101,11 +1130,13 @@ export const App: React.FC = () => {
   const buildPendingInterestPayments = (
     loan: MoneyLoan,
     payDate: string,
-    mode: PaymentMode
+    mode: PaymentMode,
+    bankAccount?: string
   ): { entries: LoanPayment[]; total: number } => {
     const sum = getLoanLiveSummary(loan);
     if (sum.interestBalanceDue <= 0) return { entries: [], total: 0 };
 
+    const chosenBank = mode === 'Bank' ? bankAccount : undefined;
     const taggedCycles = new Set<number>();
     let untaggedInterestTotal = 0;
     for (const p of loan.payments) {
@@ -1136,6 +1167,7 @@ export const App: React.FC = () => {
         date: payDate,
         kind: 'interest',
         mode,
+        bankAccount: chosenBank,
         note: `M${c} interest (Quick Paid)`,
         cycleMonth: c,
       });
@@ -1150,6 +1182,7 @@ export const App: React.FC = () => {
         date: payDate,
         kind: 'interest',
         mode,
+        bankAccount: chosenBank,
         note: 'Interest (Quick Paid)',
       });
       total += remainingDue;
@@ -1158,12 +1191,18 @@ export const App: React.FC = () => {
     return { entries, total };
   };
 
-  const executeQuickPayLoanInterest = (loanId: string, mode: PaymentMode) => {
+  const executeQuickPayLoanInterest = (
+    loanId: string,
+    mode: PaymentMode,
+    bankAccount?: string
+  ) => {
     const loan = data.loans.find((l) => l.id === loanId);
     if (!loan || loan.status !== 'active') return;
     const payDate = todayISO();
+    const chosenBank = mode === 'Bank' ? bankAccount : undefined;
+    const modeLabel = formatPaymentMode(mode, chosenBank);
     const sum = getLoanLiveSummary(loan);
-    let { entries, total } = buildPendingInterestPayments(loan, payDate, mode);
+    let { entries, total } = buildPendingInterestPayments(loan, payDate, mode, chosenBank);
     let isAdvance = false;
 
     if (entries.length === 0) {
@@ -1181,6 +1220,7 @@ export const App: React.FC = () => {
           date: payDate,
           kind: 'interest',
           mode,
+          bankAccount: chosenBank,
           note: `M${sum.nextDueCycle} interest (Advance Paid)`,
           cycleMonth: sum.nextDueCycle,
         },
@@ -1196,8 +1236,8 @@ export const App: React.FC = () => {
     }));
 
     const toastMsg = isAdvance
-      ? `Paid M${sum.nextDueCycle} advance (${formatShortDate(sum.nextDueDate)}) — ${formatINR(total)} via ${mode} ✓`
-      : `Paid ${formatINR(total)} interest via ${mode} ✓`;
+      ? `Paid M${sum.nextDueCycle} advance (${formatShortDate(sum.nextDueDate)}) — ${formatINR(total)} via ${modeLabel} ✓`
+      : `Paid ${formatINR(total)} interest via ${modeLabel} ✓`;
 
     showToast(toastMsg, {
       undoAction: () => {
@@ -1213,7 +1253,7 @@ export const App: React.FC = () => {
         const msg = composeSimpleReceiptMessage({
           memberName: loan.borrowerName,
           amount: total,
-          mode,
+          mode: modeLabel,
           date: payDate,
         });
         openWhatsApp(loan.borrowerPhone, msg);
@@ -1225,6 +1265,7 @@ export const App: React.FC = () => {
     const loan = data.loans.find((l) => l.id === loanId);
     if (!loan || loan.status !== 'active') return;
     const sum = getLoanLiveSummary(loan);
+    setQuickPayBankStep(false);
 
     if (sum.interestBalanceDue > 0) {
       setPendingQuickPay({
@@ -1254,10 +1295,13 @@ export const App: React.FC = () => {
   const executeQuickPayAllForPerson = (
     memberId: string,
     includeInterest: boolean,
-    mode: PaymentMode
+    mode: PaymentMode,
+    bankAccount?: string
   ) => {
     const member = data.members.find((m) => m.id === memberId);
     const payDate = todayISO();
+    const chosenBank = mode === 'Bank' ? bankAccount : undefined;
+    const modeLabel = formatPaymentMode(mode, chosenBank);
     const added: Array<{ chitId: string; month: number; entryId: string }> = [];
     const additionsByChit = new Map<string, Map<number, PaymentEntry>>();
     const addedLoanPayments: Array<{ loanId: string; paymentId: string }> = [];
@@ -1278,6 +1322,7 @@ export const App: React.FC = () => {
             amount: st.remaining,
             date: payDate,
             mode,
+            bankAccount: chosenBank,
             note: 'Quick Paid All',
           });
         }
@@ -1287,7 +1332,7 @@ export const App: React.FC = () => {
     if (includeInterest) {
       for (const l of data.loans) {
         if (l.memberId !== memberId || l.status !== 'active') continue;
-        const { entries, total } = buildPendingInterestPayments(l, payDate, mode);
+        const { entries, total } = buildPendingInterestPayments(l, payDate, mode, chosenBank);
         if (entries.length > 0) {
           additionsByLoan.set(l.id, entries);
           for (const e of entries) {
@@ -1316,6 +1361,7 @@ export const App: React.FC = () => {
             amount: st.remaining,
             date: payDate,
             mode,
+            bankAccount: chosenBank,
             note: 'Advance Paid',
           });
         }
@@ -1333,6 +1379,7 @@ export const App: React.FC = () => {
             date: payDate,
             kind: 'interest',
             mode,
+            bankAccount: chosenBank,
             note: `M${sum.nextDueCycle} interest (Advance Paid)`,
             cycleMonth: sum.nextDueCycle,
           };
@@ -1373,8 +1420,8 @@ export const App: React.FC = () => {
 
     showToast(
       isAdvance
-        ? `Paid next month in advance (${formatINR(totalPaidNow)}) via ${mode} ✓`
-        : `Paid ${formatINR(totalPaidNow)} via ${mode} ✓`,
+        ? `Paid next month in advance (${formatINR(totalPaidNow)}) via ${modeLabel} ✓`
+        : `Paid ${formatINR(totalPaidNow)} via ${modeLabel} ✓`,
       {
         undoAction: () => {
           if (added.length > 0) {
@@ -1402,7 +1449,7 @@ export const App: React.FC = () => {
               const msg = composeSimpleReceiptMessage({
                 memberName: member.name,
                 amount: totalPaidNow,
-                mode,
+                mode: modeLabel,
                 date: payDate,
               });
               openWhatsApp(member.phone, msg);
@@ -1414,6 +1461,7 @@ export const App: React.FC = () => {
 
   const handleQuickPayAllForPerson = (memberId: string, includeInterest = false) => {
     const member = data.members.find((m) => m.id === memberId);
+    setQuickPayBankStep(false);
     let chitDue = 0;
     let chitDueMonths = 0;
     for (const c of data.chits) {
@@ -1484,26 +1532,29 @@ export const App: React.FC = () => {
     });
   };
 
-  const handleConfirmQuickPayMode = (mode: PaymentMode) => {
+  const handleConfirmQuickPayMode = (mode: PaymentMode, bankAccount?: string) => {
     const req = pendingQuickPay;
     if (!req) return;
     setPendingQuickPay(null);
+    setQuickPayBankStep(false);
     if (req.kind === 'chit') {
-      executeQuickPayFull(req.chitId, req.month, mode);
+      executeQuickPayFull(req.chitId, req.month, mode, bankAccount);
     } else if (req.kind === 'chit_months') {
-      executeMarkMonthsPaid(req.chitId, req.months, mode);
+      executeMarkMonthsPaid(req.chitId, req.months, mode, bankAccount);
     } else if (req.kind === 'loan') {
-      executeQuickPayLoanInterest(req.loanId, mode);
+      executeQuickPayLoanInterest(req.loanId, mode, bankAccount);
     } else if (req.kind === 'person') {
-      executeQuickPayAllForPerson(req.memberId, req.includeInterest, mode);
+      executeQuickPayAllForPerson(req.memberId, req.includeInterest, mode, bankAccount);
     }
   };
 
   const handleSettlePersonDuesFromPayout = (
     memberId: string,
     date: string,
-    mode: PaymentMode
+    mode: PaymentMode,
+    bankAccount?: string
   ) => {
+    const chosenBank = mode === 'Bank' ? bankAccount : undefined;
     updateData((prev) => ({
       ...prev,
       chits: prev.chits.map((c) => {
@@ -1520,6 +1571,7 @@ export const App: React.FC = () => {
                 amount: st.remaining,
                 date,
                 mode,
+                bankAccount: chosenBank,
                 note: 'Deducted from payout settlement',
               },
             ];
@@ -1592,8 +1644,10 @@ export const App: React.FC = () => {
     chitId: string,
     month: number,
     entryId: string,
-    nextMode: PaymentMode
+    nextMode: PaymentMode,
+    bankAccount?: string
   ) => {
+    const chosenBank = nextMode === 'Bank' ? bankAccount : undefined;
     updateData((prev) => ({
       ...prev,
       chits: prev.chits.map((c) => {
@@ -1603,12 +1657,31 @@ export const App: React.FC = () => {
           ...c,
           payments: {
             ...c.payments,
-            [month]: existing.map((e) => (e.id === entryId ? { ...e, mode: nextMode } : e)),
+            [month]: existing.map((e) =>
+              e.id === entryId ? { ...e, mode: nextMode, bankAccount: chosenBank } : e
+            ),
           },
         };
       }),
     }));
-    showToast(`Updated payment mode to ${nextMode} ✓`);
+    showToast(`Updated payment mode to ${formatPaymentMode(nextMode, chosenBank)} ✓`);
+  };
+
+  const handleAddBankAccount = (bankName: string) => {
+    const clean = bankName.trim();
+    if (!clean) return;
+    updateData((prev) => {
+      const current = getEffectiveBankAccounts(prev.settings.bankAccounts);
+      if (current.some((b) => b.toLowerCase() === clean.toLowerCase())) return prev;
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          bankAccounts: [...current, clean],
+        },
+      };
+    });
+    showToast(`Added bank account "${clean}" ✓`);
   };
 
   const handleUpdateSettings = (settings: AppSettings) => {
@@ -1791,6 +1864,7 @@ export const App: React.FC = () => {
             chits={selectedPersonChits}
             loans={selectedPersonLoans}
             organizerName={data.settings.organizerName}
+            onAddBankAccount={handleAddBankAccount}
             onBack={() => setSelectedPersonId(null)}
             onUpdateMember={handleUpdateMember}
             onDeleteMember={handleDeleteMember}
@@ -1888,6 +1962,8 @@ export const App: React.FC = () => {
             members={data.members}
             organizerName={data.settings.organizerName}
             organizerUpi={data.settings.organizerUpi}
+            bankAccounts={data.settings.bankAccounts}
+            onAddBankAccount={handleAddBankAccount}
             onOpenPersonForLoan={handleOpenPersonForLoan}
             onAddLoan={handleAddLoan}
             onUpdateLoan={handleUpdateLoan}
@@ -2192,6 +2268,8 @@ export const App: React.FC = () => {
             defaultMemberId={addChitModal.memberId}
             initialMode={addChitModal.mode ?? 'single'}
             prefillTemplate={addChitModal.template ?? null}
+            bankAccounts={data.settings.bankAccounts}
+            onAddBankAccount={handleAddBankAccount}
             onClose={() => setAddChitModal({ open: false })}
             onCreateChits={handleCreateChits}
           />
@@ -2217,6 +2295,8 @@ export const App: React.FC = () => {
             members={data.members}
             chits={data.chits}
             preselectedMemberId={addPayoutModal.memberId}
+            bankAccounts={data.settings.bankAccounts}
+            onAddBankAccount={handleAddBankAccount}
             onClose={() => setAddPayoutModal({ open: false })}
             onSubmit={handleSavePayouts}
           />
@@ -2241,6 +2321,8 @@ export const App: React.FC = () => {
             member={collectMember}
             month={collectTarget?.month ?? 1}
             organizerName={data.settings.organizerName}
+            bankAccounts={data.settings.bankAccounts}
+            onAddBankAccount={handleAddBankAccount}
             onClose={() => setCollectTarget(null)}
             onAddMultiMonthPayment={handleAddMultiMonthPayment}
             onDeletePayment={handleDeletePayment}
@@ -2249,10 +2331,13 @@ export const App: React.FC = () => {
         )}
       </Suspense>
 
-      {/* Instant 1-Tap Payment Mode Picker (UPI / Cash / Bank) whenever clicking Paid */}
+      {/* Instant 1-Tap Payment Mode Picker (UPI / Cash / Bank + Bank Account) whenever clicking Paid */}
       <BottomSheet
         open={Boolean(pendingQuickPay)}
-        onClose={() => setPendingQuickPay(null)}
+        onClose={() => {
+          setPendingQuickPay(null);
+          setQuickPayBankStep(false);
+        }}
         title="How was this paid?"
       >
         {pendingQuickPay && (
@@ -2292,45 +2377,65 @@ export const App: React.FC = () => {
                 [
                   ['UPI', 'GPay / PhonePe', Smartphone],
                   ['Cash', 'In hand', Banknote],
-                  ['Bank', 'IMPS / NEFT', Building2],
+                  ['Bank', 'Pick account', Building2],
                 ] as Array<[PaymentMode, string, React.FC<{ size?: number }>]>
-              ).map(([modeKey, sub, Icon]) => (
-                <button
-                  key={modeKey}
-                  type="button"
-                  className="card card-interactive"
-                  style={{
-                    padding: '14px 8px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 6,
-                    textAlign: 'center',
-                    borderColor: 'var(--border-strong)',
-                  }}
-                  onClick={() => handleConfirmQuickPayMode(modeKey)}
-                >
-                  <span
+              ).map(([modeKey, sub, Icon]) => {
+                const isBankActive = modeKey === 'Bank' && quickPayBankStep;
+                return (
+                  <button
+                    key={modeKey}
+                    type="button"
+                    className="card card-interactive"
                     style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 12,
-                      background: 'var(--brand-primary-soft)',
-                      color: 'var(--brand-primary-text)',
-                      display: 'inline-flex',
+                      padding: '14px 8px',
+                      display: 'flex',
+                      flexDirection: 'column',
                       alignItems: 'center',
-                      justifyContent: 'center',
+                      gap: 6,
+                      textAlign: 'center',
+                      borderColor: isBankActive ? 'var(--brand-primary)' : 'var(--border-strong)',
+                      background: isBankActive ? 'var(--brand-primary-soft)' : undefined,
+                    }}
+                    onClick={() => {
+                      if (modeKey === 'Bank') {
+                        setQuickPayBankStep(true);
+                      } else {
+                        handleConfirmQuickPayMode(modeKey);
+                      }
                     }}
                   >
-                    <Icon size={20} />
-                  </span>
-                  <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink-primary)' }}>
-                    {modeKey}
-                  </span>
-                  <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{sub}</span>
-                </button>
-              ))}
+                    <span
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 12,
+                        background: isBankActive ? 'var(--brand-primary)' : 'var(--brand-primary-soft)',
+                        color: isBankActive ? '#ffffff' : 'var(--brand-primary-text)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Icon size={20} />
+                    </span>
+                    <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink-primary)' }}>
+                      {modeKey}
+                    </span>
+                    <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{sub}</span>
+                  </button>
+                );
+              })}
             </div>
+
+            {quickPayBankStep && (
+              <BankAccountPicker
+                bankAccounts={data.settings.bankAccounts}
+                onSelect={(acc) => handleConfirmQuickPayMode('Bank', acc)}
+                onAddBankAccount={handleAddBankAccount}
+                label="Received in Which Bank Account?"
+                instantAction
+              />
+            )}
           </div>
         )}
       </BottomSheet>

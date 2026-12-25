@@ -4,6 +4,7 @@ import type { AppData, PaymentMode } from '../types';
 import {
   formatCompactINR,
   formatINR,
+  formatPaymentMode,
   getChitDisplayName,
   getCurrentYearMonth,
   getMonthPayout,
@@ -30,6 +31,7 @@ interface ActivityEntry {
   title: string;
   amount: number;
   mode: PaymentMode;
+  bankAccount?: string;
   direction: 'in' | 'out';
   note?: string;
 }
@@ -51,6 +53,7 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
 }) => {
   const [period, setPeriod] = useState<PeriodFilter>('today');
   const [modeFilter, setModeFilter] = useState<ModeFilter>('all');
+  const [bankFilter, setBankFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
 
   const today = useMemo(() => todayISO(), []);
@@ -77,6 +80,7 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
             title: `${chitName} • M${mKey}`,
             amount: p.amount,
             mode: p.mode,
+            bankAccount: p.bankAccount,
             direction: 'in',
             note: p.note,
           });
@@ -92,6 +96,7 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
           title: `Payout • ${chitName} (M${chit.liftMonth})`,
           amount: getMonthPayout(chit, chit.liftMonth),
           mode: chit.payoutMode ?? 'Bank',
+          bankAccount: chit.payoutBankAccount,
           direction: 'out',
           note: chit.suretyNote,
         });
@@ -114,6 +119,7 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
               : 'Interest Paid',
           amount: lp.amount,
           mode: lp.mode,
+          bankAccount: lp.bankAccount,
           direction: lp.kind === 'topup' ? 'out' : 'in',
           note: lp.note,
         });
@@ -132,6 +138,7 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
         title: mp.chitLabel || 'Payout',
         amount: mp.amount,
         mode: mp.mode,
+        bankAccount: mp.bankAccount,
         direction: 'out',
         note: mp.note,
       });
@@ -141,6 +148,16 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
     return list;
   }, [data]);
 
+  const usedBankAccounts = useMemo(() => {
+    const set = new Set<string>();
+    for (const e of allEntries) {
+      if (e.mode === 'Bank' && e.bankAccount?.trim()) {
+        set.add(e.bankAccount.trim());
+      }
+    }
+    return Array.from(set);
+  }, [allEntries]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allEntries.filter((e) => {
@@ -148,28 +165,47 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
       if (period === 'week' && e.date < weekCutoff) return false;
       if (period === 'month' && !e.date.startsWith(curYM)) return false;
       if (modeFilter !== 'all' && e.mode !== modeFilter) return false;
+      if (
+        modeFilter === 'Bank' &&
+        bankFilter !== 'all' &&
+        (e.bankAccount?.trim().toLowerCase() ?? '') !== bankFilter.toLowerCase()
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         e.personName.toLowerCase().includes(q) ||
         e.title.toLowerCase().includes(q) ||
+        (e.bankAccount?.toLowerCase().includes(q) ?? false) ||
         (e.note?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [allEntries, period, modeFilter, query, today, weekCutoff, curYM]);
+  }, [allEntries, period, modeFilter, bankFilter, query, today, weekCutoff, curYM]);
 
   const totals = useMemo(() => {
     let totalIn = 0;
     let totalOut = 0;
     const byMode: Record<PaymentMode, number> = { UPI: 0, Cash: 0, Bank: 0 };
+    const byBank = new Map<string, number>();
     for (const e of filtered) {
       if (e.direction === 'in') {
         totalIn += e.amount;
         byMode[e.mode] = (byMode[e.mode] ?? 0) + e.amount;
+        if (e.mode === 'Bank' && e.bankAccount?.trim()) {
+          const bName = e.bankAccount.trim();
+          byBank.set(bName, (byBank.get(bName) ?? 0) + e.amount);
+        }
       } else {
         totalOut += e.amount;
       }
     }
-    return { totalIn, totalOut, net: totalIn - totalOut, byMode };
+    return {
+      totalIn,
+      totalOut,
+      net: totalIn - totalOut,
+      byMode,
+      byBank: Array.from(byBank.entries()).sort((a, b) => b[1] - a[1]),
+    };
   }, [filtered]);
 
   return (
@@ -204,12 +240,40 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
               type="button"
               className={`btn btn-sm ${modeFilter === m ? 'btn-primary' : 'btn-outline'}`}
               style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
-              onClick={() => setModeFilter(m)}
+              onClick={() => {
+                setModeFilter(m);
+                if (m !== 'Bank') setBankFilter('all');
+              }}
             >
               {m === 'all' ? 'All Modes' : m}
             </button>
           ))}
         </div>
+
+        {/* Bank Account Filter Pills when Bank mode is selected */}
+        {modeFilter === 'Bank' && usedBankAccounts.length > 0 && (
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${bankFilter === 'all' ? 'btn-secondary' : 'btn-outline'}`}
+              style={{ minHeight: 26, padding: '0 9px', fontSize: 11.5 }}
+              onClick={() => setBankFilter('all')}
+            >
+              All Banks
+            </button>
+            {usedBankAccounts.map((acc) => (
+              <button
+                key={acc}
+                type="button"
+                className={`btn btn-sm ${bankFilter === acc ? 'btn-secondary' : 'btn-outline'}`}
+                style={{ minHeight: 26, padding: '0 9px', fontSize: 11.5 }}
+                onClick={() => setBankFilter(acc)}
+              >
+                {acc}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Search */}
         <div className="search-box">
@@ -218,7 +282,7 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by person or note..."
+            placeholder="Filter by person, bank (Axis, SBI...), or note..."
           />
         </div>
 
@@ -267,6 +331,17 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
             <strong>{formatINR(totals.byMode.Cash)}</strong> • Bank{' '}
             <strong>{formatINR(totals.byMode.Bank)}</strong>
           </p>
+          {totals.byBank.length > 0 && (
+            <p className="helper-text num" style={{ marginTop: -2 }}>
+              By Bank:{' '}
+              {totals.byBank.map(([acc, amt], idx) => (
+                <React.Fragment key={acc}>
+                  {idx > 0 ? ' • ' : ''}
+                  {acc} <strong>{formatINR(amt)}</strong>
+                </React.Fragment>
+              ))}
+            </p>
+          )}
         </div>
 
         {/* Entries List */}
@@ -326,7 +401,9 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
                   <div style={{ minWidth: 0 }}>
                     <p className="row-title" style={{ fontSize: 13.5 }}>
                       <span>{e.personName}</span>
-                      <span className="badge badge-upcoming">{e.mode}</span>
+                      <span className="badge badge-upcoming">
+                        {formatPaymentMode(e.mode, e.bankAccount)}
+                      </span>
                     </p>
                     <p className="row-meta">
                       {e.title} • {formatShortDate(e.date)}
@@ -339,8 +416,8 @@ export const ActivityLogSheet: React.FC<ActivityLogSheetProps> = ({
                   style={{
                     fontWeight: 700,
                     fontSize: 13.5,
-                    flexShrink: 0,
                     color: e.direction === 'in' ? 'var(--status-paid)' : 'var(--status-pending)',
+                    flexShrink: 0,
                   }}
                 >
                   {e.direction === 'in' ? '+' : '−'}

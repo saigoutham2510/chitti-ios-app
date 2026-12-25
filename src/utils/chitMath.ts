@@ -1,4 +1,16 @@
-import type { AppData, PaymentEntry, PersonChit, PresetPlan } from '../types';
+import type { AppData, PaymentEntry, PaymentMode, PersonChit, PresetPlan } from '../types';
+
+export function formatPaymentMode(
+  mode: PaymentMode,
+  bankAccount?: string,
+  compact = false
+): string {
+  if (mode === 'Bank' && bankAccount?.trim()) {
+    const clean = bankAccount.trim();
+    return compact ? clean : `Bank • ${clean}`;
+  }
+  return mode;
+}
 
 /**
  * Exact fixed-chart presets from Chitti.xlsx:

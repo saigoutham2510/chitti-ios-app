@@ -23,7 +23,13 @@ import type {
   MoneyLoan,
   PaymentMode,
 } from '../types';
-import { formatCompactINR, formatINR, generateId, todayISO } from '../utils/chitMath';
+import {
+  formatCompactINR,
+  formatINR,
+  formatPaymentMode,
+  generateId,
+  todayISO,
+} from '../utils/chitMath';
 import {
   addCalendarMonthsISO,
   calculateDuration,
@@ -39,6 +45,7 @@ import {
   composeSimpleReceiptMessage,
   openWhatsApp,
 } from '../utils/whatsapp';
+import { BankAccountPicker, getEffectiveBankAccounts } from './BankAccountPicker';
 import { BottomSheet } from './BottomSheet';
 import { PersonAutocomplete } from './PersonAutocomplete';
 
@@ -47,6 +54,8 @@ interface InterestViewProps {
   members: Member[];
   organizerName: string;
   organizerUpi: string;
+  bankAccounts?: string[];
+  onAddBankAccount: (bankName: string) => void;
   onOpenPersonForLoan: (loan: MoneyLoan) => void;
   onAddLoan: (loan: MoneyLoan) => void;
   onUpdateLoan: (loan: MoneyLoan) => void;
@@ -67,6 +76,8 @@ export const InterestView: React.FC<InterestViewProps> = ({
   members,
   organizerName,
   organizerUpi,
+  bankAccounts,
+  onAddBankAccount,
   onOpenPersonForLoan,
   onAddLoan,
   onUpdateLoan,
@@ -74,6 +85,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
   onQuickPayLoanInterest,
   onShowToast,
 }) => {
+  const effectiveBanks = useMemo(() => getEffectiveBankAccounts(bankAccounts), [bankAccounts]);
   const [subTab, setSubTab] = useState<'loans' | 'calculator'>('loans');
   const [statusFilter, setStatusFilter] = useState<'active' | 'closed'>('active');
   const [dueFilter, setDueFilter] = useState<'all' | 'overdue' | 'paid'>('all');
@@ -102,6 +114,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const [payKind, setPayKind] = useState<'interest' | 'principal' | 'topup'>('interest');
   const [payAmount, setPayAmount] = useState('');
   const [payMode, setPayMode] = useState<PaymentMode>('UPI');
+  const [payBankAccount, setPayBankAccount] = useState<string>(effectiveBanks[0] ?? 'Axis');
   const [payDate, setPayDate] = useState(todayISO());
   const [payNote, setPayNote] = useState('');
 
@@ -319,6 +332,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
       date: payDate,
       kind: payKind,
       mode: payMode,
+      bankAccount: payMode === 'Bank' ? payBankAccount || effectiveBanks[0] : undefined,
       note: payNote.trim() || undefined,
     };
     const updated: MoneyLoan = {
@@ -1708,6 +1722,16 @@ export const InterestView: React.FC<InterestViewProps> = ({
                   </div>
                 </div>
 
+                {payMode === 'Bank' && (
+                  <BankAccountPicker
+                    bankAccounts={effectiveBanks}
+                    selected={payBankAccount}
+                    onSelect={setPayBankAccount}
+                    onAddBankAccount={onAddBankAccount}
+                    label={payKind === 'topup' ? 'Paid from Bank Account' : 'Received in Bank Account'}
+                  />
+                )}
+
                 <button type="submit" className="btn btn-primary btn-full">
                   <CheckCircle2 size={16} />
                   {payKind === 'topup'
@@ -1745,7 +1769,9 @@ export const InterestView: React.FC<InterestViewProps> = ({
                                 ? 'Principal Back'
                                 : 'Interest'}
                             </span>
-                            <span className="badge badge-upcoming">{p.mode}</span>
+                            <span className="badge badge-upcoming">
+                              {formatPaymentMode(p.mode, p.bankAccount)}
+                            </span>
                           </p>
                           <p className="row-meta">
                             {formatShortDate(p.date)}
@@ -1761,7 +1787,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
                               const msg = composeSimpleReceiptMessage({
                                 memberName: selectedLoan.borrowerName,
                                 amount: p.amount,
-                                mode: p.mode,
+                                mode: formatPaymentMode(p.mode, p.bankAccount),
                                 date: p.date,
                               });
                               openWhatsApp(selectedLoan.borrowerPhone, msg);

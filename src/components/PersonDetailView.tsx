@@ -24,6 +24,7 @@ import type { AppData, Member, MoneyLoan, PaymentEntry, PaymentMode, PersonChit 
 import {
   formatCompactINR,
   formatINR,
+  formatPaymentMode,
   generateId,
   getCalendarMonthLabel,
   getCalendarYearMonth,
@@ -47,6 +48,7 @@ import {
   openWhatsApp,
 } from '../utils/whatsapp';
 import { shareOrDownloadMemberStatementImage } from '../utils/statementCardImage';
+import { BankAccountPicker, getEffectiveBankAccounts } from './BankAccountPicker';
 import { BottomSheet } from './BottomSheet';
 import { PersonLoansSection } from './PersonLoansSection';
 
@@ -56,6 +58,7 @@ interface PersonDetailViewProps {
   chits: PersonChit[];
   loans: MoneyLoan[];
   organizerName: string;
+  onAddBankAccount: (bankName: string) => void;
   onBack: () => void;
   onUpdateMember: (member: Member) => void;
   onDeleteMember: (memberId: string) => void;
@@ -70,9 +73,19 @@ interface PersonDetailViewProps {
   onQuickPayLoanInterest: (loanId: string) => void;
   onOpenCollect: (chitId: string, month: number) => void;
   onQuickPayFull: (chitId: string, month: number) => void;
-  onMarkMonthsPaid: (chitId: string, months: number[], mode?: PaymentMode) => void;
+  onMarkMonthsPaid: (
+    chitId: string,
+    months: number[],
+    mode?: PaymentMode,
+    bankAccount?: string
+  ) => void;
   onQuickPayAllForPerson: (memberId: string) => void;
-  onSettlePersonDuesFromPayout: (memberId: string, date: string, mode: PaymentMode) => void;
+  onSettlePersonDuesFromPayout: (
+    memberId: string,
+    date: string,
+    mode: PaymentMode,
+    bankAccount?: string
+  ) => void;
   onOpenInterestTab: () => void;
   onShowToast: (msg: string) => void;
 }
@@ -83,6 +96,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   chits,
   loans,
   organizerName,
+  onAddBankAccount,
   onBack,
   onUpdateMember,
   onDeleteMember,
@@ -102,6 +116,8 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   onSettlePersonDuesFromPayout,
   onShowToast,
 }) => {
+  const effectiveBanks = getEffectiveBankAccounts(appData.settings.bankAccounts);
+
   // Edit Person Modal
   const [showEditPerson, setShowEditPerson] = useState(false);
   const [editName, setEditName] = useState(member.name);
@@ -136,6 +152,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   const [payoutMonth, setPayoutMonth] = useState(() => todayISO().slice(0, 7));
   const [payoutDate, setPayoutDate] = useState(todayISO());
   const [payoutMode, setPayoutMode] = useState<PaymentMode>('Bank');
+  const [payoutBankAccount, setPayoutBankAccount] = useState<string>(effectiveBanks[0] ?? 'Axis');
   const [suretyNote, setSuretyNote] = useState('');
 
   // Track which chits have their full months grid expanded + multi-month bulk pay selection
@@ -143,6 +160,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   const [multiSelectChitId, setMultiSelectChitId] = useState<string | null>(null);
   const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
   const [bulkMode, setBulkMode] = useState<PaymentMode>('UPI');
+  const [bulkBankAccount, setBulkBankAccount] = useState<string>(effectiveBanks[0] ?? 'Axis');
 
   const liftChit = chits.find((c) => c.id === liftChitId) ?? null;
   const editingChit = chits.find((c) => c.id === editChitId) ?? null;
@@ -328,6 +346,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     setPayoutMonth(defaultYM);
     setPayoutDate(defaultDate);
     setPayoutMode(c.payoutMode ?? 'Bank');
+    setPayoutBankAccount(c.payoutBankAccount ?? effectiveBanks[0] ?? 'Axis');
     setSuretyNote(c.suretyNote ?? '');
   };
 
@@ -372,6 +391,10 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       m && payoutDisbursed
         ? payoutDate || (payoutMonth ? `${payoutMonth}-15` : todayISO())
         : undefined;
+    const finalPayoutBank =
+      m && payoutDisbursed && payoutMode === 'Bank'
+        ? payoutBankAccount || effectiveBanks[0]
+        : undefined;
 
     onUpdateChit({
       ...liftChit,
@@ -380,11 +403,17 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       payoutDisbursed: m ? payoutDisbursed : false,
       payoutDate: finalPayoutDate,
       payoutMode: m && payoutDisbursed ? payoutMode : undefined,
+      payoutBankAccount: finalPayoutBank,
       suretyNote: m && settlementNoteParts.length > 0 ? settlementNoteParts.join(' • ') : undefined,
     });
 
     if (m && payoutDisbursed && deductPendingDues && markDeductedPaid && totals.totalDue > 0) {
-      onSettlePersonDuesFromPayout(member.id, finalPayoutDate ?? todayISO(), payoutMode);
+      onSettlePersonDuesFromPayout(
+        member.id,
+        finalPayoutDate ?? todayISO(),
+        payoutMode,
+        finalPayoutBank
+      );
     }
 
     const pMonthText = payoutMonth
@@ -760,6 +789,8 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
         member={member}
         organizerName={organizerName}
         defaultPayMode={appData.settings.defaultPaymentMode ?? 'UPI'}
+        bankAccounts={appData.settings.bankAccounts}
+        onAddBankAccount={onAddBankAccount}
         onAddInterestForPerson={onAddInterestForPerson}
         onUpdateLoan={onUpdateLoan}
         onDeleteLoan={onDeleteLoan}
@@ -1098,7 +1129,9 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     <div style={{ textAlign: 'right' }}>
                       {(() => {
                         const curEntries = chit.payments[chit.currentMonth] ?? [];
-                        const curModes = Array.from(new Set(curEntries.map((e) => e.mode))).join('+');
+                        const curModes = Array.from(
+                          new Set(curEntries.map((e) => formatPaymentMode(e.mode, e.bankAccount)))
+                        ).join(' + ');
                         return (
                           <>
                             <span className={`badge badge-${cur.isLate ? 'pending' : cur.status} num`}>
@@ -1630,7 +1663,12 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                               style={{ flex: 1, minHeight: 36 }}
                               disabled={selectedMonths.length === 0}
                               onClick={() => {
-                                onMarkMonthsPaid(chit.id, selectedMonths, bulkMode);
+                                onMarkMonthsPaid(
+                                  chit.id,
+                                  selectedMonths,
+                                  bulkMode,
+                                  bulkMode === 'Bank' ? bulkBankAccount || effectiveBanks[0] : undefined
+                                );
                                 setMultiSelectChitId(null);
                                 setSelectedMonths([]);
                               }}
@@ -1640,6 +1678,17 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                               {selectedTotal > 0 ? ` (${formatINR(selectedTotal)})` : ''}
                             </button>
                           </div>
+
+                          {bulkMode === 'Bank' && (
+                            <BankAccountPicker
+                              bankAccounts={effectiveBanks}
+                              selected={bulkBankAccount}
+                              onSelect={setBulkBankAccount}
+                              onAddBankAccount={onAddBankAccount}
+                              label="Received in Bank Account"
+                              compact
+                            />
+                          )}
                         </div>
                       )}
 
@@ -1653,7 +1702,9 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         {Array.from({ length: chit.durationMonths }, (_, i) => i + 1).map((m) => {
                           const st = getChitMonthState(chit, m);
                           const mEntries = chit.payments[m] ?? [];
-                          const mModes = Array.from(new Set(mEntries.map((e) => e.mode))).join('+');
+                          const mModes = Array.from(
+                            new Set(mEntries.map((e) => formatPaymentMode(e.mode, e.bankAccount, true)))
+                          ).join('+');
                           const isLift = chit.liftMonth === m;
                           const isPicked = isSelecting && selectedMonths.includes(m);
                           const canPick = st.remaining > 0;
@@ -2399,6 +2450,15 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         <option value="Cash">Cash</option>
                       </select>
                     </div>
+                    {payoutMode === 'Bank' && (
+                      <BankAccountPicker
+                        bankAccounts={effectiveBanks}
+                        selected={payoutBankAccount}
+                        onSelect={setPayoutBankAccount}
+                        onAddBankAccount={onAddBankAccount}
+                        label="Bank Account"
+                      />
+                    )}
                   </div>
                 )}
 

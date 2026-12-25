@@ -60,6 +60,7 @@ export function buildSyncPayload(data: AppData): AppData {
       passcodeEnabled: false,
       passcode: '1234',
       defaultPaymentMode: data.settings.defaultPaymentMode ?? 'UPI',
+      bankAccounts: data.settings.bankAccounts,
     },
   };
 }
