@@ -53,6 +53,7 @@ import { PersonAutocomplete } from './PersonAutocomplete';
 interface InterestViewProps {
   loans: MoneyLoan[];
   members: Member[];
+  initialDueFilter?: 'all' | 'due' | 'past_due' | 'paid';
   organizerName: string;
   organizerUpi: string;
   bankAccounts?: string[];
@@ -75,6 +76,7 @@ function parseNum(raw: string): number {
 export const InterestView: React.FC<InterestViewProps> = ({
   loans,
   members,
+  initialDueFilter = 'all',
   organizerName,
   organizerUpi,
   bankAccounts,
@@ -89,7 +91,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const effectiveBanks = useMemo(() => getEffectiveBankAccounts(bankAccounts), [bankAccounts]);
   const [subTab, setSubTab] = useState<'loans' | 'calculator'>('loans');
   const [statusFilter, setStatusFilter] = useState<'active' | 'closed'>('active');
-  const [dueFilter, setDueFilter] = useState<'all' | 'due' | 'past_due' | 'paid'>('all');
+  const [dueFilter, setDueFilter] = useState<'all' | 'due' | 'past_due' | 'paid'>(initialDueFilter);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);

@@ -117,6 +117,8 @@ interface ToastState {
 export const App: React.FC = () => {
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [activeTab, setActiveTab] = useState<MainTab>('home');
+  const [peopleInitialFilter, setPeopleInitialFilter] = useState<'all' | 'due'>('all');
+  const [interestInitialDueFilter, setInterestInitialDueFilter] = useState<'all' | 'due'>('all');
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<AppData | null>(null);
   const [showAddChoice, setShowAddChoice] = useState(false);
@@ -1994,10 +1996,26 @@ export const App: React.FC = () => {
               setActiveTab('people');
               setSelectedPersonId(id);
             }}
-            onOpenPeopleTab={() => setActiveTab('people')}
+            onOpenPeopleTab={() => {
+              setPeopleInitialFilter('all');
+              setActiveTab('people');
+            }}
+            onOpenPendingPeople={() => {
+              setPeopleInitialFilter('due');
+              setSelectedPersonId(null);
+              setActiveTab('people');
+            }}
+            onOpenPendingInterest={() => {
+              setInterestInitialDueFilter('due');
+              setSelectedPersonId(null);
+              setActiveTab('interest');
+            }}
             onOpenPayouts={() => setActiveTab('payouts')}
             onOpenAddChit={() => setAddChitModal({ open: true, memberId: null })}
-            onOpenInterest={() => setActiveTab('interest')}
+            onOpenInterest={() => {
+              setInterestInitialDueFilter('all');
+              setActiveTab('interest');
+            }}
             onQuickCollect={(chitId, month) => setCollectTarget({ chitId, month })}
             onQuickPayFull={handleQuickPayFull}
             onQuickPayAllForPerson={handleQuickPayAllForPerson}
@@ -2012,6 +2030,7 @@ export const App: React.FC = () => {
         ) : activeTab === 'people' ? (
           <PeopleView
             data={data}
+            initialFilter={peopleInitialFilter}
             onOpenPerson={(id) => setSelectedPersonId(id)}
             onAddPerson={handleAddMember}
             onUpdateMember={handleUpdateMember}
@@ -2054,6 +2073,7 @@ export const App: React.FC = () => {
           <InterestView
             loans={data.loans}
             members={data.members}
+            initialDueFilter={interestInitialDueFilter}
             organizerName={data.settings.organizerName}
             organizerUpi={data.settings.organizerUpi}
             bankAccounts={data.settings.bankAccounts}
@@ -2108,6 +2128,8 @@ export const App: React.FC = () => {
               type="button"
               className={`tab-item ${isActive || isPeopleActive ? 'active' : ''}`}
               onClick={() => {
+                if (key === 'people') setPeopleInitialFilter('all');
+                if (key === 'interest') setInterestInitialDueFilter('all');
                 setSelectedPersonId(null);
                 setActiveTab(key);
               }}

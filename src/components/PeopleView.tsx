@@ -42,6 +42,7 @@ import { InlinePendingInterestBox } from './PendingInterestSheet';
 
 interface PeopleViewProps {
   data: AppData;
+  initialFilter?: PersonFilter;
   onOpenPerson: (memberId: string) => void;
   onAddPerson: (member: Member) => void;
   onUpdateMember: (member: Member) => void;
@@ -59,6 +60,7 @@ type ChitFilter = 'all' | 'paid_out' | 'not_paid_out' | 'settled';
 
 export const PeopleView: React.FC<PeopleViewProps> = ({
   data,
+  initialFilter = 'all',
   onOpenPerson,
   onAddPerson,
   onUpdateMember,
@@ -73,7 +75,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   const [searchFocused, setSearchFocused] = useState(false);
   const [activeSuggIdx, setActiveSuggIdx] = useState(-1);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const [personFilter, setPersonFilter] = useState<PersonFilter>('all');
+  const [personFilter, setPersonFilter] = useState<PersonFilter>(initialFilter);
   const [personSort, setPersonSort] = useState<PersonSort>('due_desc');
   const [chitFilter, setChitFilter] = useState<ChitFilter>('all');
 

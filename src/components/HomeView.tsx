@@ -54,6 +54,8 @@ interface HomeViewProps {
   data: AppData;
   onOpenPerson: (memberId: string) => void;
   onOpenPeopleTab: () => void;
+  onOpenPendingPeople: () => void;
+  onOpenPendingInterest: () => void;
   onOpenPayouts: () => void;
   onOpenAddChit: () => void;
   onOpenInterest: () => void;
@@ -84,6 +86,8 @@ interface UnifiedOverdueItem {
 export const HomeView: React.FC<HomeViewProps> = ({
   data,
   onOpenPerson,
+  onOpenPendingPeople,
+  onOpenPendingInterest,
   onOpenPayouts,
   onOpenAddChit,
   onOpenInterest,
@@ -758,7 +762,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
             Payouts Paid: {formatCompactINR(currentMonthReport.payoutsDisbursed)}
           </p>
         </button>
-        <div className="kpi-tile">
+        <button
+          type="button"
+          className="kpi-tile"
+          style={{ textAlign: 'left', cursor: 'pointer' }}
+          onClick={() => {
+            if (metrics.pendingByPerson.length === 0 && interest.currentMonthInterestPending > 0) {
+              onOpenPendingInterest();
+            } else {
+              onOpenPendingPeople();
+            }
+          }}
+        >
           <p className="kpi-label">{currentMonthReport.label} Pending</p>
           <p
             className="kpi-value num"
@@ -778,7 +793,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   currentMonthPendingPeopleCount === 1 ? 'person' : 'people'
                 } due this mo`}
           </p>
-        </div>
+        </button>
       </section>
 
       {/* Monthly Cash-Flow & Mode Breakdown Card */}
