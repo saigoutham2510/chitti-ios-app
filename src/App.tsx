@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Home,
+  Layers,
   Lock,
   MessageCircle,
   Percent,
@@ -108,7 +109,11 @@ export const App: React.FC = () => {
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<AppData | null>(null);
   const [showAddChoice, setShowAddChoice] = useState(false);
-  const [addChitModal, setAddChitModal] = useState<{ open: boolean; memberId?: string | null }>({
+  const [addChitModal, setAddChitModal] = useState<{
+    open: boolean;
+    memberId?: string | null;
+    mode?: 'single' | 'batch';
+  }>({
     open: false,
   });
   const [addLoanModal, setAddLoanModal] = useState<{ open: boolean; memberId?: string | null }>({
@@ -364,19 +369,71 @@ export const App: React.FC = () => {
     }));
   };
 
-  const handleCreateChits = (createdChits: PersonChit[], newMember?: Member) => {
+  const handleCreateChits = (createdChits: PersonChit[], newMembers?: Member[]) => {
+    const addedMembers = newMembers ?? [];
     updateData((prev) => ({
       ...prev,
       isSampleData: false,
-      members: newMember ? [...prev.members, newMember] : prev.members,
+      members: addedMembers.length > 0 ? [...prev.members, ...addedMembers] : prev.members,
       chits: [...createdChits, ...prev.chits],
     }));
-    const targetMemberId = newMember?.id ?? createdChits[0]?.memberId;
+
+    const distinctMemberIds = Array.from(new Set(createdChits.map((c) => c.memberId)));
+    const createdChitIds = new Set(createdChits.map((c) => c.id));
+    const createdMemberIds = new Set(addedMembers.map((m) => m.id));
+
+    if (distinctMemberIds.length > 1) {
+      setActiveTab('people');
+      setSelectedPersonId(null);
+      showToast(
+        `Batch created: ${createdChits.length} chits for ${distinctMemberIds.length} people ✓`,
+        {
+          undoAction: () => {
+            updateData((prev) => {
+              const nextChits = prev.chits.filter((c) => !createdChitIds.has(c.id));
+              const nextMembers =
+                createdMemberIds.size > 0
+                  ? prev.members.filter(
+                      (m) =>
+                        !createdMemberIds.has(m.id) ||
+                        nextChits.some((c) => c.memberId === m.id) ||
+                        prev.loans.some((l) => l.memberId === m.id) ||
+                        (prev.extraPayouts ?? []).some((p) => p.memberId === m.id)
+                    )
+                  : prev.members;
+              return { ...prev, chits: nextChits, members: nextMembers };
+            });
+            showToast('Undid batch creation');
+          },
+        }
+      );
+      return;
+    }
+
+    const targetMemberId = addedMembers[0]?.id ?? distinctMemberIds[0];
     if (targetMemberId) {
       setActiveTab('people');
       setSelectedPersonId(targetMemberId);
     }
-    showToast(createdChits.length > 1 ? `Added ${createdChits.length} chits` : 'Chit added');
+    showToast(createdChits.length > 1 ? `Added ${createdChits.length} chits ✓` : 'Chit added ✓', {
+      undoAction: () => {
+        updateData((prev) => {
+          const nextChits = prev.chits.filter((c) => !createdChitIds.has(c.id));
+          const nextMembers =
+            createdMemberIds.size > 0
+              ? prev.members.filter(
+                  (m) =>
+                    !createdMemberIds.has(m.id) ||
+                    nextChits.some((c) => c.memberId === m.id) ||
+                    prev.loans.some((l) => l.memberId === m.id) ||
+                    (prev.extraPayouts ?? []).some((p) => p.memberId === m.id)
+                )
+              : prev.members;
+          return { ...prev, chits: nextChits, members: nextMembers };
+        });
+        showToast('Undid chit creation');
+      },
+    });
   };
 
   const handleUpdateChit = (updated: PersonChit) => {
@@ -1921,7 +1978,7 @@ export const App: React.FC = () => {
             }}
             onClick={() => {
               setShowAddChoice(false);
-              setAddChitModal({ open: true, memberId: selectedPerson?.id ?? null });
+              setAddChitModal({ open: true, memberId: selectedPerson?.id ?? null, mode: 'single' });
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -1951,6 +2008,52 @@ export const App: React.FC = () => {
             </div>
             <Plus size={18} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
           </button>
+
+          {!selectedPerson && (
+            <button
+              type="button"
+              className="card card-interactive"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                textAlign: 'left',
+                padding: '15px 16px',
+              }}
+              onClick={() => {
+                setShowAddChoice(false);
+                setAddChitModal({ open: true, memberId: null, mode: 'batch' });
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    background: 'var(--brand-primary-soft)',
+                    color: 'var(--brand-primary-text)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Layers size={20} />
+                </span>
+                <div>
+                  <p className="row-title" style={{ fontSize: 15 }}>
+                    Start New Batch (Multiple People)
+                  </p>
+                  <p className="row-meta">
+                    Add multiple people at once to the same chit; track payouts individually
+                  </p>
+                </div>
+              </div>
+              <Plus size={18} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
+            </button>
+          )}
 
           <button
             type="button"
@@ -2050,6 +2153,7 @@ export const App: React.FC = () => {
             open={addChitModal.open}
             members={data.members}
             defaultMemberId={addChitModal.memberId}
+            initialMode={addChitModal.mode ?? 'single'}
             onClose={() => setAddChitModal({ open: false })}
             onCreateChits={handleCreateChits}
           />

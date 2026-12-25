@@ -20,6 +20,8 @@ interface PersonAutocompleteProps {
   /** Show "+ Add '<query>' as new person" action when typed text doesn't exactly match */
   allowCreateNew?: boolean;
   newPersonHint?: string;
+  /** Optional callback invoked when user confirms creating/using a typed new name (click or Enter) */
+  onCreateNew?: (name: string) => void;
 }
 
 function getInitials(name: string): string {
@@ -55,6 +57,7 @@ export const PersonAutocomplete: React.FC<PersonAutocompleteProps> = ({
   required = false,
   allowCreateNew = true,
   newPersonHint = 'New person',
+  onCreateNew,
 }) => {
   const [focused, setFocused] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
@@ -115,6 +118,18 @@ export const PersonAutocomplete: React.FC<PersonAutocompleteProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && onCreateNew && trimmed.length > 0) {
+      e.preventDefault();
+      if (showDropdown && activeIdx >= 0 && activeIdx < matches.length) {
+        handlePick(matches[activeIdx]);
+      } else if (exactMatch) {
+        handlePick(exactMatch);
+      } else {
+        onCreateNew(trimmed);
+        setActiveIdx(-1);
+      }
+      return;
+    }
     if (!showDropdown) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -229,6 +244,9 @@ export const PersonAutocomplete: React.FC<PersonAutocompleteProps> = ({
               className="person-ac-item person-ac-new"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
+                if (onCreateNew) {
+                  onCreateNew(trimmed);
+                }
                 setFocused(false);
                 inputRef.current?.blur();
               }}
