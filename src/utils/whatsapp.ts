@@ -4,6 +4,7 @@ import {
   getCalendarYearMonth,
   getChitLifetimeSummary,
   getChitMonthState,
+  getMonthPayout,
 } from './chitMath';
 
 export function normalizeIndianPhone(phone: string): string {
@@ -161,19 +162,15 @@ export function composeChitPlanExplanationMessage(plan: {
   monthlyIncrement: number;
   customPayouts?: Record<number, number>;
 }): string {
-  const getPayout = (m: number) =>
-    plan.customPayouts && typeof plan.customPayouts[m] === 'number'
-      ? plan.customPayouts[m]
-      : plan.month1Payout + (m - 1) * plan.monthlyIncrement;
-
   const postLiftMonthly = plan.baseInstallment + plan.postLiftExtra;
   const lastMonth = plan.durationMonths;
   const isFixed = plan.postLiftExtra === 0;
+  const isFixed3L25 = lastMonth === 25 && Math.round(plan.chitValue) === 300000;
 
   // Build narrow ASCII monospace payout table (zero emojis, aligns on every phone)
   const payoutStrs: string[] = [];
   for (let m = 1; m <= lastMonth; m++) {
-    payoutStrs.push(formatINR(getPayout(m)));
+    payoutStrs.push(formatINR(getMonthPayout(plan, m)));
   }
   const colPayoutW = Math.max(11, ...payoutStrs.map((s) => s.length));
 
@@ -214,7 +211,9 @@ export function composeChitPlanExplanationMessage(plan: {
     ...tableLines,
     '```',
     ``,
-    `_Payout grows +${formatINR(plan.monthlyIncrement)} every month. Reply to confirm your slot!_`,
+    isFixed3L25
+      ? `_Payout starts at ₹3,00,000 (M1-M5) and grows up to ₹4,80,000 (M25). Reply to confirm your slot!_`
+      : `_Payout grows +${formatINR(plan.monthlyIncrement)} every month. Reply to confirm your slot!_`,
   ];
 
   return lines.join('\n');

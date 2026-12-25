@@ -147,7 +147,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
       const nextBase = safeDur === 25 ? FIXED_25_DEFAULT_MONTHLY : Math.round(safeVal / safeDur);
       setBaseInstallment(nextBase);
       setPostLiftExtra(safeDur === 25 ? 0 : Math.round(safeVal * 0.01));
-      setMonth1Payout(Math.round(safeVal * 0.95));
+      setMonth1Payout(safeDur === 25 ? 300000 : Math.round(safeVal * 0.95));
       setMonthlyIncrement(Math.round(safeVal * 0.01));
     }
   };
@@ -785,7 +785,9 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
               />
               <span className="chart-story-badge">Step 2</span>
               <span className="chart-story-chip num">
-                +{formatINR(plan.monthlyIncrement)} / month
+                {plan.durationMonths === 25 && plan.chitValue === 300000
+                  ? '₹3L → ₹4.8L'
+                  : `+${formatINR(plan.monthlyIncrement)} / month`}
               </span>
             </div>
             <div className="chart-story-body">
@@ -1775,7 +1777,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
               </>
             ) : (
               <p className="helper-text" style={{ margin: 0 }}>
-                No active ₹3L Fixed (25m) chits yet. Fixed chits will appear here separately at +₹72,750/chit (18.5% margin).
+                No active ₹3L Fixed (25m) chits yet. Fixed chits will appear here separately at +₹32,550/chit (8.3% margin).
               </p>
             )}
           </section>
@@ -1797,7 +1799,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                 rows: referencePlanRows.filter((r) => r.durationMonths === 20),
               },
               {
-                title: '25-Month Fixed Chit (18.5% Margin)',
+                title: '25-Month Fixed Chit (8.3% Margin)',
                 rows: referencePlanRows.filter((r) => r.durationMonths === 25),
               },
             ].map((section) => (

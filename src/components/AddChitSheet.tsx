@@ -201,7 +201,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
       setDurationStr(String(FIXED_DURATION_MONTHS));
       setBaseStr(String(FIXED_25_DEFAULT_MONTHLY));
       setExtraStr('0');
-      setM1PayoutStr(String(Math.round(FIXED_CHIT_VALUE * 0.95)));
+      setM1PayoutStr(String(FIXED_CHIT_VALUE));
       setIncrementStr(String(Math.round(FIXED_CHIT_VALUE * 0.01)));
       return;
     }
@@ -225,7 +225,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
       }
       setBaseStr(String(FIXED_25_DEFAULT_MONTHLY));
       setExtraStr('0');
-      setM1PayoutStr(String(Math.round(FIXED_CHIT_VALUE * 0.95)));
+      setM1PayoutStr(String(FIXED_CHIT_VALUE));
       setIncrementStr(String(Math.round(FIXED_CHIT_VALUE * 0.01)));
     } else {
       setDurationStr('20');

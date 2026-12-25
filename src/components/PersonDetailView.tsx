@@ -2622,7 +2622,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 setEcDuration('25');
                 setEcBase('15750');
                 setEcExtra('0');
-                setEcM1Payout('285000');
+                setEcM1Payout('300000');
                 setEcIncrement('3000');
               };
 
