@@ -7,9 +7,12 @@ import {
   Copy,
   Info,
   MessageCircle,
+  PieChart,
   Smartphone,
+  TrendingDown,
+  TrendingUp,
 } from 'lucide-react';
-import { formatINR, getMonthPayout, simulateLift } from '../utils/chitMath';
+import { formatCompactINR, formatINR, getMonthPayout, simulateLift } from '../utils/chitMath';
 import { composeChitPlanExplanationMessage, openWhatsApp } from '../utils/whatsapp';
 import stepSavingImg from '../assets/charts/step-saving.webp';
 import stepPayoutImg from '../assets/charts/step-payout.webp';
@@ -110,6 +113,22 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
 
   const safeSimMonth = Math.min(simMonth, plan.durationMonths);
   const sim = useMemo(() => simulateLift(plan, safeSimMonth), [plan, safeSimMonth]);
+
+  const allMonthsSim = useMemo(
+    () =>
+      Array.from({ length: plan.durationMonths }, (_, i) => simulateLift(plan, i + 1)),
+    [plan]
+  );
+
+  const breakEvenMonth = useMemo(() => {
+    const found = allMonthsSim.find((s) => s.netDifference >= 0);
+    return found ? found.liftMonth : null;
+  }, [allMonthsSim]);
+
+  const maxAbsNet = useMemo(
+    () => Math.max(1, ...allMonthsSim.map((s) => Math.abs(s.netDifference))),
+    [allMonthsSim]
+  );
 
   const lastMonthPayout = getMonthPayout(plan, plan.durationMonths);
   const fullBaseTotal = plan.baseInstallment * plan.durationMonths;
@@ -619,42 +638,474 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
         </p>
       </div>
 
-      {/* Full Fixed Payout Chart (3 Clean Columns — No Net) */}
-      <div className="table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Month</th>
-              <th>Payout (You Get)</th>
-              <th>Monthly Base</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Array.from({ length: plan.durationMonths }, (_, i) => i + 1).map((m) => (
-              <tr
-                key={m}
-                className={`clickable-row ${m === safeSimMonth ? 'highlight-row' : ''}`}
-                onClick={() => setSimMonth(m)}
+      {/* Interactive Pie / Donut Ratio Diagram + Month-by-Month Profit vs Loss Bar Chart */}
+      {(() => {
+        const isProfit = sim.netDifference > 0;
+        const isBreakEven = sim.netDifference === 0;
+        const isLoss = sim.netDifference < 0;
+        const totalPaidSafe = Math.max(1, sim.totalPaid);
+        const payoutSafe = Math.max(1, sim.payout);
+        const netPct = (sim.netDifference / totalPaidSafe) * 100;
+        const per100Return = Math.round((sim.payout / totalPaidSafe) * 100);
+        const returnMultiple = sim.payout / totalPaidSafe;
+
+        // SVG Donut math (radius 50, circumference ~314.16)
+        const radius = 50;
+        const circ = 2 * Math.PI * radius;
+        const primaryRatio = isLoss
+          ? Math.min(1, Math.max(0, sim.payout / totalPaidSafe))
+          : Math.min(1, Math.max(0, sim.totalPaid / payoutSafe));
+        const primaryLen = primaryRatio * circ;
+        const diffLen = Math.max(0, circ - primaryLen);
+
+        const diffColor = isLoss ? '#ef4444' : '#d4a23c';
+        const centerPctText = `${netPct > 0 ? '+' : ''}${netPct.toFixed(1)}%`;
+
+        const earlySim = allMonthsSim[0];
+        const breakEvenSim = breakEvenMonth ? allMonthsSim[breakEvenMonth - 1] : null;
+        const finalSim = allMonthsSim[allMonthsSim.length - 1];
+
+        return (
+          <>
+            {/* Card 1: Donut / Pie Ratio Breakdown */}
+            <section className="card list-stack" style={{ gap: 13 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <PieChart size={16} color="var(--brand-primary-text)" />
+                  <h2 className="section-title" style={{ fontSize: 15.5, margin: 0 }}>
+                    Profit / Loss Ratio (Month {safeSimMonth})
+                  </h2>
+                </div>
+                <span
+                  className={`badge num ${isLoss ? 'badge-pending' : isProfit ? 'badge-paid' : 'badge-gold'}`}
+                  style={{ fontSize: 11.5 }}
+                >
+                  {isLoss ? (
+                    <TrendingDown size={12} />
+                  ) : (
+                    <TrendingUp size={12} />
+                  )}
+                  {isLoss
+                    ? `${centerPctText} Cost`
+                    : isProfit
+                    ? `${centerPctText} Profit`
+                    : 'Break-Even'}
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 16,
+                  flexWrap: 'wrap',
+                  justifyContent: 'center',
+                }}
               >
-                <td className="num" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                  Month {m}
-                </td>
-                <td className="num" style={{ fontWeight: 700, whiteSpace: 'nowrap', color: 'var(--brand-primary-text)' }}>
-                  {formatINR(getMonthPayout(plan, m))}
-                </td>
-                <td className="num" style={{ color: 'var(--ink-secondary)', whiteSpace: 'nowrap' }}>
-                  {formatINR(plan.baseInstallment)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="helper-text" style={{ textAlign: 'center' }}>
-        {plan.postLiftExtra === 0
-          ? `Note: Fixed monthly payment of ${formatINR(plan.baseInstallment)}/month for all ${plan.durationMonths} months (stays the same even after lifting).`
-          : `Note: After lifting the chit, pay an extra ${formatINR(plan.postLiftExtra)}/month (total ${formatINR(postLiftMonthly)}/month) starting from the next month.`}
-      </p>
+                {/* Crisp SVG Donut / Pie Chart */}
+                <div style={{ position: 'relative', width: 138, height: 138, flexShrink: 0 }}>
+                  <svg viewBox="0 0 132 132" width="138" height="138" aria-label="Payout vs Total Paid pie diagram">
+                    <circle
+                      cx="66"
+                      cy="66"
+                      r={radius}
+                      fill="none"
+                      stroke="var(--bg-subtle)"
+                      strokeWidth="18"
+                    />
+                    {/* Primary Emerald Slice */}
+                    <circle
+                      cx="66"
+                      cy="66"
+                      r={radius}
+                      fill="none"
+                      stroke="#10b981"
+                      strokeWidth="18"
+                      strokeDasharray={`${primaryLen} ${circ}`}
+                      strokeLinecap="butt"
+                      transform="rotate(-90 66 66)"
+                      style={{ transition: 'stroke-dasharray 260ms ease' }}
+                    />
+                    {/* Profit (Gold) or Early-Lift Cost (Coral Red) Slice */}
+                    {diffLen > 0.5 && (
+                      <circle
+                        cx="66"
+                        cy="66"
+                        r={radius}
+                        fill="none"
+                        stroke={diffColor}
+                        strokeWidth="18"
+                        strokeDasharray={`${diffLen} ${circ}`}
+                        strokeDashoffset={-primaryLen}
+                        strokeLinecap="butt"
+                        transform="rotate(-90 66 66)"
+                        style={{ transition: 'stroke-dasharray 260ms ease, stroke-dashoffset 260ms ease' }}
+                      />
+                    )}
+                  </svg>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      textAlign: 'center',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <span
+                      className="num"
+                      style={{
+                        fontSize: 19,
+                        fontWeight: 800,
+                        lineHeight: 1.1,
+                        color: isLoss
+                          ? 'var(--status-overdue)'
+                          : isProfit
+                          ? 'var(--status-paid)'
+                          : 'var(--brand-primary-text)',
+                      }}
+                    >
+                      {centerPctText}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 700,
+                        letterSpacing: '0.04em',
+                        textTransform: 'uppercase',
+                        color: 'var(--ink-muted)',
+                        marginTop: 2,
+                      }}
+                    >
+                      {isLoss ? 'Early Cost' : isBreakEven ? 'Break-Even' : 'Net Profit'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Breakdown Legend */}
+                <div style={{ flex: '1 1 175px', display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.8, color: 'var(--ink-secondary)' }}>
+                      <span style={{ width: 10, height: 10, borderRadius: 3, background: '#10b981', flexShrink: 0 }} />
+                      {isLoss ? 'You Get (Payout)' : 'Your Paid Total'}
+                    </span>
+                    <strong className="num" style={{ fontSize: 13.8, color: 'var(--ink-primary)' }}>
+                      {formatINR(isLoss ? sim.payout : sim.totalPaid)}
+                    </strong>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.8, color: 'var(--ink-secondary)' }}>
+                      <span style={{ width: 10, height: 10, borderRadius: 3, background: diffColor, flexShrink: 0 }} />
+                      {isLoss ? 'Early-Lift Cost' : 'Profit Bonus'}
+                    </span>
+                    <strong
+                      className="num"
+                      style={{
+                        fontSize: 13.8,
+                        color: isLoss ? 'var(--status-overdue)' : 'var(--status-paid)',
+                      }}
+                    >
+                      {sim.netDifference > 0 ? '+' : ''}
+                      {formatINR(sim.netDifference)}
+                    </strong>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      paddingTop: 7,
+                      borderTop: '1px dashed var(--border-subtle)',
+                    }}
+                  >
+                    <span style={{ fontSize: 12.2, color: 'var(--ink-muted)', fontWeight: 600 }}>
+                      {isLoss ? 'Total You Pay' : 'Total You Get'}
+                    </span>
+                    <strong className="num" style={{ fontSize: 13.5, color: 'var(--ink-primary)' }}>
+                      {formatINR(isLoss ? sim.totalPaid : sim.payout)}
+                    </strong>
+                  </div>
+
+                  <div
+                    style={{
+                      background: 'var(--bg-subtle)',
+                      borderRadius: 9,
+                      padding: '7px 10px',
+                      fontSize: 11.8,
+                      color: 'var(--ink-secondary)',
+                    }}
+                  >
+                    Ratio:{' '}
+                    <strong className="num" style={{ color: 'var(--ink-primary)' }}>
+                      {returnMultiple.toFixed(2)}×
+                    </strong>{' '}
+                    — For every <strong className="num">₹100</strong> paid, you get{' '}
+                    <strong
+                      className="num"
+                      style={{
+                        color: isLoss ? 'var(--status-overdue)' : 'var(--status-paid)',
+                      }}
+                    >
+                      ₹{per100Return}
+                    </strong>
+                    .
+                  </div>
+                </div>
+              </div>
+
+              {/* Quick 3-Scenario Jump Pills */}
+              <div style={{ display: 'grid', gridTemplateColumns: breakEvenSim ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)', gap: 7 }}>
+                {[
+                  { label: `Early (M1)`, month: 1, net: earlySim.netDifference },
+                  ...(breakEvenSim && breakEvenSim.liftMonth !== 1 && breakEvenSim.liftMonth !== plan.durationMonths
+                    ? [{ label: `Break-Even (M${breakEvenSim.liftMonth})`, month: breakEvenSim.liftMonth, net: breakEvenSim.netDifference }]
+                    : []),
+                  { label: `End (M${plan.durationMonths})`, month: plan.durationMonths, net: finalSim.netDifference },
+                ].map((item) => {
+                  const active = safeSimMonth === item.month;
+                  return (
+                    <button
+                      key={item.month}
+                      type="button"
+                      onClick={() => setSimMonth(item.month)}
+                      style={{
+                        padding: '8px 6px',
+                        borderRadius: 10,
+                        border: active
+                          ? '1.5px solid var(--brand-primary)'
+                          : '1px solid var(--border-subtle)',
+                        background: active ? 'var(--brand-primary-soft)' : 'var(--bg-subtle)',
+                        cursor: 'pointer',
+                        textAlign: 'center',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 2,
+                      }}
+                    >
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-secondary)' }}>
+                        {item.label}
+                      </span>
+                      <span
+                        className="num"
+                        style={{
+                          fontSize: 12.2,
+                          fontWeight: 800,
+                          color:
+                            item.net < 0
+                              ? 'var(--status-overdue)'
+                              : item.net > 0
+                              ? 'var(--status-paid)'
+                              : 'var(--brand-primary-text)',
+                        }}
+                      >
+                        {item.net > 0 ? '+' : ''}
+                        {formatCompactINR(item.net)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Card 2: Interactive Profit vs Loss Journey Across All Months */}
+            <section className="card list-stack" style={{ gap: 11 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div>
+                  <h2 className="section-title" style={{ fontSize: 15.5, margin: 0 }}>
+                    Profit vs. Loss by Lift Month
+                  </h2>
+                  <p className="helper-text" style={{ marginTop: 2 }}>
+                    Tap any bar to inspect that month in the pie chart above
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 8, fontSize: 11, fontWeight: 700, flexShrink: 0 }}>
+                  <span style={{ color: 'var(--status-paid)' }}>▲ Profit</span>
+                  <span style={{ color: 'var(--status-overdue)' }}>▼ Cost</span>
+                </div>
+              </div>
+
+              {/* Selected Month Live Pill */}
+              <div
+                className="num"
+                style={{
+                  background: 'var(--bg-subtle)',
+                  borderRadius: 10,
+                  padding: '8px 11px',
+                  fontSize: 12.2,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span style={{ fontWeight: 700, color: 'var(--ink-primary)' }}>
+                  Month {safeSimMonth}: Get {formatINR(sim.payout)}
+                </span>
+                <span
+                  style={{
+                    fontWeight: 700,
+                    color: isLoss ? 'var(--status-overdue)' : 'var(--status-paid)',
+                  }}
+                >
+                  {sim.netDifference > 0 ? '+' : ''}
+                  {formatINR(sim.netDifference)} ({centerPctText})
+                </span>
+              </div>
+
+              {/* Diverging Bar Chart (Green Up = Profit, Red Down = Early Cost) */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'stretch',
+                  gap: plan.durationMonths > 20 ? 2 : 3,
+                  paddingTop: 4,
+                  paddingBottom: 2,
+                }}
+              >
+                {allMonthsSim.map((mSim) => {
+                  const isSel = mSim.liftMonth === safeSimMonth;
+                  const heightPct = Math.max(
+                    6,
+                    Math.round((Math.abs(mSim.netDifference) / maxAbsNet) * 100)
+                  );
+                  const pos = mSim.netDifference >= 0;
+                  const showTick =
+                    isSel ||
+                    mSim.liftMonth === 1 ||
+                    mSim.liftMonth === plan.durationMonths ||
+                    mSim.liftMonth % 5 === 0;
+
+                  return (
+                    <button
+                      key={mSim.liftMonth}
+                      type="button"
+                      onClick={() => setSimMonth(mSim.liftMonth)}
+                      title={`Month ${mSim.liftMonth}: Get ${formatINR(mSim.payout)} • Net ${mSim.netDifference >= 0 ? '+' : ''}${formatINR(mSim.netDifference)}`}
+                      aria-label={`Month ${mSim.liftMonth}`}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        padding: 0,
+                        border: 'none',
+                        background: isSel ? 'rgba(212, 162, 60, 0.14)' : 'transparent',
+                        borderRadius: 6,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                      }}
+                    >
+                      {/* Profit Half (Above Break-Even Line) */}
+                      <div
+                        style={{
+                          width: '100%',
+                          height: 62,
+                          display: 'flex',
+                          alignItems: 'flex-end',
+                          justifyContent: 'center',
+                          padding: '0 1px',
+                        }}
+                      >
+                        {pos && mSim.netDifference > 0 && (
+                          <div
+                            style={{
+                              width: '100%',
+                              maxWidth: 16,
+                              height: `${heightPct}%`,
+                              borderRadius: '4px 4px 1px 1px',
+                              background: isSel ? '#d4a23c' : '#10b981',
+                              opacity: isSel ? 1 : 0.78,
+                              transition: 'all 180ms ease',
+                            }}
+                          />
+                        )}
+                      </div>
+
+                      {/* Break-Even Baseline */}
+                      <div
+                        style={{
+                          width: '100%',
+                          height: 2,
+                          background: isSel ? '#d4a23c' : 'var(--border-strong)',
+                        }}
+                      />
+
+                      {/* Cost / Loss Half (Below Break-Even Line) */}
+                      <div
+                        style={{
+                          width: '100%',
+                          height: 62,
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          justifyContent: 'center',
+                          padding: '0 1px',
+                        }}
+                      >
+                        {!pos && (
+                          <div
+                            style={{
+                              width: '100%',
+                              maxWidth: 16,
+                              height: `${heightPct}%`,
+                              borderRadius: '1px 1px 4px 4px',
+                              background: isSel ? '#d4a23c' : '#ef4444',
+                              opacity: isSel ? 1 : 0.75,
+                              transition: 'all 180ms ease',
+                            }}
+                          />
+                        )}
+                      </div>
+
+                      {/* Month Label */}
+                      <span
+                        className="num"
+                        style={{
+                          fontSize: isSel ? 10 : 9,
+                          fontWeight: isSel ? 800 : 600,
+                          color: isSel ? 'var(--brand-primary-text)' : 'var(--ink-muted)',
+                          marginTop: 4,
+                          height: 13,
+                          lineHeight: '13px',
+                        }}
+                      >
+                        {showTick ? mSim.liftMonth : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="helper-text" style={{ margin: 0 }}>
+                {breakEvenMonth ? (
+                  <>
+                    <strong>Break-Even at Month {breakEvenMonth}:</strong> Lifting in{' '}
+                    {breakEvenMonth > 1 ? `Months 1–${breakEvenMonth - 1}` : 'early months'} has an
+                    early-cash cost; waiting from <strong>Month {breakEvenMonth}–{plan.durationMonths}</strong>{' '}
+                    earns net profit up to{' '}
+                    <strong className="num" style={{ color: 'var(--status-paid)' }}>
+                      +{formatINR(Math.max(0, finalSim.netDifference))}
+                    </strong>
+                    .
+                  </>
+                ) : (
+                  <>
+                    {plan.postLiftExtra === 0
+                      ? `Fixed monthly payment of ${formatINR(plan.baseInstallment)}/month for all ${plan.durationMonths} months.`
+                      : `After lifting, pay ${formatINR(postLiftMonthly)}/month starting from the next month.`}
+                  </>
+                )}
+              </p>
+            </section>
+          </>
+        );
+      })()}
     </div>
   );
 };
