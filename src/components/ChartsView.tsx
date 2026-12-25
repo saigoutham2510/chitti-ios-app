@@ -50,17 +50,13 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
   const [simMonth, setSimMonth] = useState(1);
 
   const applyValueAndDuration = (val: number, dur: number) => {
-    const safeVal = Math.max(0, Math.round(val));
     const safeDur = Math.max(2, Math.min(60, Math.round(dur) || 20));
+    // Fixed (25 months) is exclusively ₹3 Lakhs
+    const safeVal = safeDur === 25 ? 300000 : Math.max(0, Math.round(val));
     setChitValue(safeVal);
     setDurationMonths(safeDur);
     if (safeVal > 0) {
-      const nextBase =
-        safeDur === 25
-          ? safeVal === 300000
-            ? FIXED_25_DEFAULT_MONTHLY
-            : Math.round(safeVal * 0.0525)
-          : Math.round(safeVal / safeDur);
+      const nextBase = safeDur === 25 ? FIXED_25_DEFAULT_MONTHLY : Math.round(safeVal / safeDur);
       setBaseInstallment(nextBase);
       setPostLiftExtra(safeDur === 25 ? 0 : Math.round(safeVal * 0.01));
       setMonth1Payout(Math.round(safeVal * 0.95));
@@ -83,7 +79,8 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
     const l = Number(val);
     if (l >= 1 && l <= 15) {
       setIsCustomOpen(false);
-      applyValueAndDuration(l * 100000, durationMonths);
+      const nextDur = durationMonths === 25 && l !== 3 ? 20 : durationMonths;
+      applyValueAndDuration(l * 100000, nextDur);
     }
   };
 
@@ -175,7 +172,9 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
               type="button"
               className="btn btn-secondary btn-sm num"
               style={{ minHeight: 44, padding: '0 12px', flexShrink: 0, fontWeight: 700 }}
-              onClick={() => applyValueAndDuration(chitValue + 50000, durationMonths)}
+              onClick={() =>
+                applyValueAndDuration(chitValue + 50000, durationMonths === 25 ? 20 : durationMonths)
+              }
               title="Add ₹50,000 to chit amount"
             >
               + ₹50k
@@ -194,9 +193,9 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
           <button
             type="button"
             className={`segmented-btn ${durationMonths === 25 ? 'active' : ''}`}
-            onClick={() => applyValueAndDuration(chitValue, 25)}
+            onClick={() => applyValueAndDuration(300000, 25)}
           >
-            25 Months (Fixed)
+            ₹3L Fixed (25 Mos)
           </button>
         </div>
       </div>

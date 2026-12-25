@@ -2002,7 +2002,7 @@ export const App: React.FC = () => {
                   Add New Chit
                 </p>
                 <p className="row-meta">
-                  ₹1L, ₹2L, ₹5L, ₹10L, Fixed (25 mos) or Custom chit
+                  ₹1L–₹15L Standard (20 mos) or ₹3L Fixed (25 mos)
                 </p>
               </div>
             </div>

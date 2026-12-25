@@ -149,17 +149,23 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     }
   };
 
+  const FIXED_CHIT_VALUE = 300000;
+  const FIXED_DURATION_MONTHS = 25;
   const FIXED_25_DEFAULT_MONTHLY = 15750;
 
   const recalcFromValue = (val: number, dur: number, mode: 'standard' | 'fixed') => {
+    if (mode === 'fixed') {
+      setChitValueStr(String(FIXED_CHIT_VALUE));
+      setDurationStr(String(FIXED_DURATION_MONTHS));
+      setBaseStr(String(FIXED_25_DEFAULT_MONTHLY));
+      setExtraStr('0');
+      setM1PayoutStr(String(Math.round(FIXED_CHIT_VALUE * 0.95)));
+      setIncrementStr(String(Math.round(FIXED_CHIT_VALUE * 0.01)));
+      return;
+    }
     if (val <= 0 || dur < 2) return;
-    const base =
-      mode === 'fixed' && dur === 25
-        ? val === 300000
-          ? FIXED_25_DEFAULT_MONTHLY
-          : Math.round(val * 0.0525)
-        : Math.round(val / dur);
-    const extra = mode === 'fixed' ? 0 : Math.round(val * 0.01);
+    const base = Math.round(val / dur);
+    const extra = Math.round(val * 0.01);
     setBaseStr(String(base));
     setExtraStr(String(extra));
     setM1PayoutStr(String(Math.round(val * 0.95)));
@@ -169,63 +175,61 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   const handleSelectChitType = (mode: 'standard' | 'fixed') => {
     setChitType(mode);
     if (mode === 'fixed') {
-      const nextMonths = durationMonths === 20 ? 25 : durationMonths;
-      setDurationStr(String(nextMonths));
+      setPresetKey('custom');
+      setChitValueStr(String(FIXED_CHIT_VALUE));
+      setDurationStr(String(FIXED_DURATION_MONTHS));
       if (/^\d{4}-\d{2}$/.test(startMonth)) {
-        setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, nextMonths)));
+        setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, FIXED_DURATION_MONTHS)));
       }
+      setBaseStr(String(FIXED_25_DEFAULT_MONTHLY));
       setExtraStr('0');
-      if (nextMonths === 25) {
-        const nextVal = presetKey === '1L' && chitValue === 100000 ? 300000 : chitValue;
-        if (nextVal !== chitValue) {
-          setPresetKey('custom');
-          setChitValueStr(String(nextVal));
-          setM1PayoutStr(String(Math.round(nextVal * 0.95)));
-          setIncrementStr(String(Math.round(nextVal * 0.01)));
-        }
-        setBaseStr(
-          String(nextVal === 300000 ? FIXED_25_DEFAULT_MONTHLY : Math.round(nextVal * 0.0525))
-        );
-      } else if (chitValue > 0) {
-        setBaseStr(String(Math.round(chitValue / nextMonths)));
-      }
+      setM1PayoutStr(String(Math.round(FIXED_CHIT_VALUE * 0.95)));
+      setIncrementStr(String(Math.round(FIXED_CHIT_VALUE * 0.01)));
     } else {
       setDurationStr('20');
       if (/^\d{4}-\d{2}$/.test(startMonth)) {
         setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, 20)));
       }
-      if (chitValue > 0) {
-        setBaseStr(String(Math.round(chitValue / 20)));
-        setExtraStr(String(Math.round(chitValue * 0.01)));
-      }
+      const nextVal = chitValue > 0 ? chitValue : 100000;
+      const presetMatch = PRESET_PLANS.find((p) => p.chitValue === nextVal);
+      setPresetKey(presetMatch ? presetMatch.key : 'custom');
+      setBaseStr(String(Math.round(nextVal / 20)));
+      setExtraStr(String(Math.round(nextVal * 0.01)));
+      setM1PayoutStr(String(Math.round(nextVal * 0.95)));
+      setIncrementStr(String(Math.round(nextVal * 0.01)));
     }
   };
 
   const selectPreset = (key: '1L' | '2L' | '5L' | '10L' | 'custom') => {
+    setChitType('standard');
     setPresetKey(key);
     if (key === 'custom') return;
     const p = PRESET_PLANS.find((item) => item.key === key);
     if (!p) return;
     setChitValueStr(String(p.chitValue));
-    if (chitType === 'fixed') {
-      recalcFromValue(p.chitValue, durationMonths, 'fixed');
-    } else {
-      setDurationStr(String(p.durationMonths));
-      if (/^\d{4}-\d{2}$/.test(startMonth)) {
-        setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, p.durationMonths)));
-      }
-      setBaseStr(String(p.baseInstallment));
-      setExtraStr(String(p.postLiftExtra));
-      setM1PayoutStr(String(p.month1Payout));
-      setIncrementStr(String(p.monthlyIncrement));
+    setDurationStr(String(p.durationMonths));
+    if (/^\d{4}-\d{2}$/.test(startMonth)) {
+      setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, p.durationMonths)));
     }
+    setBaseStr(String(p.baseInstallment));
+    setExtraStr(String(p.postLiftExtra));
+    setM1PayoutStr(String(p.month1Payout));
+    setIncrementStr(String(p.monthlyIncrement));
   };
 
   const handleExactValuePick = (val: number) => {
+    setChitType('standard');
     const presetMatch = PRESET_PLANS.find((p) => p.chitValue === val);
     setPresetKey(presetMatch ? presetMatch.key : 'custom');
     setChitValueStr(String(val));
-    recalcFromValue(val, durationMonths, chitType);
+    const nextDur = durationMonths === FIXED_DURATION_MONTHS ? 20 : durationMonths;
+    if (nextDur !== durationMonths) {
+      setDurationStr(String(nextDur));
+      if (/^\d{4}-\d{2}$/.test(startMonth)) {
+        setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, nextDur)));
+      }
+    }
+    recalcFromValue(val, nextDur, 'standard');
   };
 
   const handleChitValueInput = (raw: string) => {
@@ -235,7 +239,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     const presetMatch = PRESET_PLANS.find((p) => p.chitValue === val);
     setPresetKey(presetMatch ? presetMatch.key : 'custom');
     if (val >= 1000) {
-      recalcFromValue(val, durationMonths, chitType);
+      recalcFromValue(val, durationMonths, 'standard');
     }
   };
 
@@ -247,26 +251,14 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     } else if (currentMonth > safe) {
       setCurrentMonthStr(String(safe));
     }
-    if (safe === 25) {
-      setChitType('fixed');
-      setExtraStr('0');
-      setBaseStr(
-        String(
-          chitValue === 300000 || chitValue === 0
-            ? FIXED_25_DEFAULT_MONTHLY
-            : Math.round(chitValue * 0.0525)
-        )
-      );
-    } else {
-      setChitType('standard');
-      if (chitValue > 0) {
-        setBaseStr(String(Math.round(chitValue / safe)));
-        setExtraStr(String(Math.round(chitValue * 0.01)));
-      }
+    setChitType('standard');
+    if (chitValue > 0) {
+      setBaseStr(String(Math.round(chitValue / safe)));
+      setExtraStr(String(Math.round(chitValue * 0.01)));
     }
   };
 
-  const isFixedMonthly = durationMonths === 25;
+  const isFixedMonthly = chitType === 'fixed';
 
   const lastPayout = useMemo(
     () => getMonthPayout({ month1Payout, monthlyIncrement }, durationMonths),
@@ -464,16 +456,17 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     e.preventDefault();
     if (chitValue <= 0 || durationMonths < 2) return;
 
+    const finalChitValue = isFixedMonthly ? FIXED_CHIT_VALUE : Math.round(chitValue);
+    const finalDuration = isFixedMonthly ? FIXED_DURATION_MONTHS : durationMonths;
     const now = new Date().toISOString();
-    const safeCur = Math.max(1, Math.min(durationMonths, currentMonth));
+    const safeCur = Math.max(1, Math.min(finalDuration, currentMonth));
     const safeDueDay = Math.max(1, Math.min(28, dueDay));
     const safeBase = Math.round(baseInstallment);
-    const safeExtra =
-      durationMonths === 25
-        ? 0
-        : durationMonths === 20 && postLiftExtra === 0
-        ? Math.round(chitValue * 0.01)
-        : Math.round(postLiftExtra);
+    const safeExtra = isFixedMonthly
+      ? 0
+      : finalDuration === 20 && postLiftExtra === 0
+      ? Math.round(finalChitValue * 0.01)
+      : Math.round(postLiftExtra);
 
     const buildChitsForMember = (memberId: string, qty: number): PersonChit[] => {
       const list: PersonChit[] = [];
@@ -506,9 +499,9 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
           id: generateId('chit'),
           memberId,
           label: autoLabel,
-          presetKey: durationMonths === 25 ? 'custom' : presetKey,
-          chitValue: Math.round(chitValue),
-          durationMonths,
+          presetKey: isFixedMonthly ? 'custom' : presetKey,
+          chitValue: finalChitValue,
+          durationMonths: finalDuration,
           baseInstallment: safeBase,
           postLiftExtra: safeExtra,
           month1Payout: Math.round(month1Payout),
@@ -1183,7 +1176,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
           </div>
         )}
 
-        {/* Chit Type Switcher: Standard vs Fixed Chit */}
+        {/* Chit Type Switcher: Standard vs Fixed Chit (₹3 Lakhs Only) */}
         <div className="field-group">
           <span className="field-label">Chit Type</span>
           <div className="segmented">
@@ -1199,172 +1192,39 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
               className={`segmented-btn ${chitType === 'fixed' ? 'active' : ''}`}
               onClick={() => handleSelectChitType('fixed')}
             >
-              Fixed Chit (Same Amt)
+              Fixed Chit (₹3L)
             </button>
           </div>
         </div>
 
-        {/* Preset Amount Selector */}
-        <div className="field-group">
-          <span className="field-label">Chit Amount</span>
-          <div className="preset-grid">
-            {PRESET_PLANS.map((p) => {
-              const tileMonthly =
-                chitType === 'fixed'
-                  ? durationMonths === 25
-                    ? FIXED_25_DEFAULT_MONTHLY
-                    : Math.round(p.chitValue / durationMonths)
-                  : p.baseInstallment;
-              return (
-                <button
-                  key={p.key}
-                  type="button"
-                  className={`preset-tile ${presetKey === p.key ? 'active' : ''}`}
-                  onClick={() => selectPreset(p.key)}
-                >
-                  <p className="preset-tile-title num">{p.label}</p>
-                  <p className="preset-tile-sub num">
-                    {chitType === 'fixed'
-                      ? `${formatINR(tileMonthly)}/mo fixed • ${durationMonths} mos`
-                      : `${formatINR(p.baseInstallment)}/mo • +${formatINR(p.postLiftExtra)} after lift`}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            className={`preset-tile ${presetKey === 'custom' ? 'active' : ''}`}
-            style={{ width: '100%' }}
-            onClick={() => selectPreset('custom')}
-          >
-            <p className="preset-tile-title">Custom Amount / Duration</p>
-            <p className="preset-tile-sub">
-              {chitType === 'fixed'
-                ? 'Set any chit value, months & fixed monthly amount'
-                : 'Set any chit value, months, monthly base & post-lift extra'}
-            </p>
-          </button>
-        </div>
-
-        {/* Always-Editable Chit Terms (Pre-filled by preset/dropdown, 100% editable!) */}
-        <div className="card list-stack" style={{ gap: 10 }}>
-          {/* Quick 1L - 15L Dropdown + "+ ₹50k" Button */}
-          {(() => {
-            const lakhOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
-            const matchedLakh = lakhOptions.find((l) => l * 100000 === chitValue);
-            return (
-              <div className="field-group">
-                <label className="field-label" htmlFor="ac-lakh-select">
-                  Quick Chit Value (1–15 Lakhs)
-                </label>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <select
-                    id="ac-lakh-select"
-                    className="field-select num"
-                    style={{ flex: 1 }}
-                    value={matchedLakh ? String(matchedLakh * 100000) : 'custom'}
-                    onChange={(e) => {
-                      if (e.target.value === 'custom') return;
-                      handleExactValuePick(Number(e.target.value));
-                    }}
-                  >
-                    {lakhOptions.map((l) => (
-                      <option key={l} value={String(l * 100000)}>
-                        ₹{l} Lakh{l > 1 ? 's' : ''} ({formatINR(l * 100000)})
-                      </option>
-                    ))}
-                    <option value="custom">
-                      {matchedLakh ? 'Custom Value' : `Custom (${formatINR(chitValue)})`}
-                    </option>
-                  </select>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{ minHeight: 42, padding: '0 12px', whiteSpace: 'nowrap', fontWeight: 700 }}
-                    onClick={() => handleExactValuePick(chitValue + 50000)}
-                  >
-                    + ₹50k
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
-
-          <div className="field-row-2">
-            <div className="field-group">
-              <label className="field-label" htmlFor="ac-val">Chit Value (₹)</label>
-              <input
-                id="ac-val"
-                type="text"
-                inputMode="numeric"
-                className="field-input num"
-                value={chitValueStr}
-                onChange={(e) => handleChitValueInput(e.target.value)}
-                placeholder="e.g. 1500000"
-                required
-              />
-            </div>
-            <div className="field-group">
-              <label className="field-label" htmlFor="ac-dur">Total Months</label>
-              <input
-                id="ac-dur"
-                type="text"
-                inputMode="numeric"
-                className="field-input num"
-                value={durationStr}
-                onChange={(e) => {
-                  const raw = e.target.value.replace(/[^0-9]/g, '');
-                  setDurationStr(raw);
-                  const m = Number(raw);
-                  if (m >= 2 && m <= 60) {
-                    handleDurationChange(m);
-                  }
-                }}
-                required
-              />
-            </div>
-          </div>
-
-          {/* Quick 20 (Regular) / 25 (Fixed) Month Switcher */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', gap: 5 }}>
-              {[20, 25].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`btn btn-sm ${durationMonths === m ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
-                  onClick={() => handleDurationChange(m)}
-                >
-                  {m === 25 ? '25 Mos (Fixed)' : '20 Mos (Regular)'}
-                </button>
-              ))}
-            </div>
-            <label
+        {chitType === 'fixed' ? (
+          /* Fixed Chit is exclusively ₹3 Lakhs (25 Months) */
+          <div className="card list-stack" style={{ gap: 10 }}>
+            <div
               style={{
-                display: 'inline-flex',
+                display: 'flex',
                 alignItems: 'center',
-                gap: 6,
-                fontSize: 12.2,
-                fontWeight: 600,
-                color: 'var(--brand-primary-text)',
-                cursor: 'pointer',
+                justifyContent: 'space-between',
+                gap: 8,
+                padding: '10px 12px',
+                borderRadius: 11,
+                background: 'var(--brand-gold-soft)',
+                border: '1px solid rgba(184, 134, 45, 0.25)',
               }}
             >
-              <input
-                type="checkbox"
-                checked={isFixedMonthly}
-                onChange={(e) => {
-                  handleSelectChitType(e.target.checked ? 'fixed' : 'standard');
-                }}
-                style={{ width: 16, height: 16, accentColor: 'var(--brand-primary)' }}
-              />
-              Fixed (25 Mos)
-            </label>
-          </div>
+              <div>
+                <p className="row-title num" style={{ fontSize: 15.5, color: 'var(--brand-gold-ink)' }}>
+                  ₹3 Lakhs Fixed Chit
+                </p>
+                <p className="helper-text" style={{ color: 'var(--brand-gold-ink)', marginTop: 2 }}>
+                  Only ₹3,00,000 is offered as a Fixed chit (25 months, same monthly even after lift).
+                </p>
+              </div>
+              <span className="badge badge-gold num" style={{ flexShrink: 0 }}>
+                25 Mos
+              </span>
+            </div>
 
-          {chitType === 'fixed' ? (
             <div className="field-group">
               <label className="field-label" htmlFor="ac-base">
                 Fixed Monthly Amount (₹) — Stays same even after lift
@@ -1379,13 +1239,189 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                 required
               />
             </div>
-          ) : (
-            <>
+
+            <button
+              type="button"
+              onClick={() => setShowPayoutSettings((v) => !v)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                width: '100%',
+                padding: '8px 10px',
+                borderRadius: 10,
+                border: '1px solid var(--border-subtle)',
+                background: 'var(--bg-subtle)',
+                color: 'var(--ink-secondary)',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <span className="num" style={{ minWidth: 0 }}>
+                Payout Chart: <strong>{formatINR(month1Payout)}</strong> (M1) •{' '}
+                <strong>+{formatINR(monthlyIncrement)}</strong>/mo
+              </span>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                  color: 'var(--brand-primary-text)',
+                  flexShrink: 0,
+                }}
+              >
+                {showPayoutSettings ? 'Hide' : 'Edit'}
+                {showPayoutSettings ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </span>
+            </button>
+
+            {showPayoutSettings && (
               <div className="field-row-2">
                 <div className="field-group">
-                  <label className="field-label" htmlFor="ac-base">
-                    {isFixedMonthly ? 'Fixed Monthly (₹)' : 'Base / Month (₹)'}
-                  </label>
+                  <label className="field-label" htmlFor="ac-m1">Month 1 Payout (₹)</label>
+                  <input
+                    id="ac-m1"
+                    type="text"
+                    inputMode="numeric"
+                    className="field-input num"
+                    value={m1PayoutStr}
+                    onChange={(e) => setM1PayoutStr(e.target.value.replace(/[^0-9,]/g, ''))}
+                    required
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="ac-step">Payout Step / Mo (₹)</label>
+                  <input
+                    id="ac-step"
+                    type="text"
+                    inputMode="numeric"
+                    className="field-input num"
+                    value={incrementStr}
+                    onChange={(e) => setIncrementStr(e.target.value.replace(/[^0-9,]/g, ''))}
+                    required
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Preset Amount Selector (Standard Chits) */}
+            <div className="field-group">
+              <span className="field-label">Chit Amount</span>
+              <div className="preset-grid">
+                {PRESET_PLANS.map((p) => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    className={`preset-tile ${presetKey === p.key ? 'active' : ''}`}
+                    onClick={() => selectPreset(p.key)}
+                  >
+                    <p className="preset-tile-title num">{p.label}</p>
+                    <p className="preset-tile-sub num">
+                      {formatINR(p.baseInstallment)}/mo • +{formatINR(p.postLiftExtra)} after lift
+                    </p>
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={`preset-tile ${presetKey === 'custom' ? 'active' : ''}`}
+                style={{ width: '100%' }}
+                onClick={() => selectPreset('custom')}
+              >
+                <p className="preset-tile-title">Custom Amount / Duration</p>
+                <p className="preset-tile-sub">
+                  Set any chit value, months, monthly base &amp; post-lift extra
+                </p>
+              </button>
+            </div>
+
+            {/* Always-Editable Chit Terms (Pre-filled by preset/dropdown, 100% editable!) */}
+            <div className="card list-stack" style={{ gap: 10 }}>
+              {/* Quick 1L - 15L Dropdown + "+ ₹50k" Button */}
+              {(() => {
+                const lakhOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+                const matchedLakh = lakhOptions.find((l) => l * 100000 === chitValue);
+                return (
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="ac-lakh-select">
+                      Quick Chit Value (1–15 Lakhs)
+                    </label>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <select
+                        id="ac-lakh-select"
+                        className="field-select num"
+                        style={{ flex: 1 }}
+                        value={matchedLakh ? String(matchedLakh * 100000) : 'custom'}
+                        onChange={(e) => {
+                          if (e.target.value === 'custom') return;
+                          handleExactValuePick(Number(e.target.value));
+                        }}
+                      >
+                        {lakhOptions.map((l) => (
+                          <option key={l} value={String(l * 100000)}>
+                            ₹{l} Lakh{l > 1 ? 's' : ''} ({formatINR(l * 100000)})
+                          </option>
+                        ))}
+                        <option value="custom">
+                          {matchedLakh ? 'Custom Value' : `Custom (${formatINR(chitValue)})`}
+                        </option>
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ minHeight: 42, padding: '0 12px', whiteSpace: 'nowrap', fontWeight: 700 }}
+                        onClick={() => handleExactValuePick(chitValue + 50000)}
+                      >
+                        + ₹50k
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="field-row-2">
+                <div className="field-group">
+                  <label className="field-label" htmlFor="ac-val">Chit Value (₹)</label>
+                  <input
+                    id="ac-val"
+                    type="text"
+                    inputMode="numeric"
+                    className="field-input num"
+                    value={chitValueStr}
+                    onChange={(e) => handleChitValueInput(e.target.value)}
+                    placeholder="e.g. 1500000"
+                    required
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="ac-dur">Total Months</label>
+                  <input
+                    id="ac-dur"
+                    type="text"
+                    inputMode="numeric"
+                    className="field-input num"
+                    value={durationStr}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/[^0-9]/g, '');
+                      setDurationStr(raw);
+                      const m = Number(raw);
+                      if (m >= 2 && m <= 60) {
+                        handleDurationChange(m);
+                      }
+                    }}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="field-row-2">
+                <div className="field-group">
+                  <label className="field-label" htmlFor="ac-base">Base / Month (₹)</label>
                   <input
                     id="ac-base"
                     type="text"
@@ -1413,76 +1449,76 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
                 Before Lift: <strong>{formatINR(baseInstallment)}/mo</strong> • After Lift:{' '}
                 <strong>{formatINR(baseInstallment + postLiftExtra)}/mo</strong>
               </p>
-            </>
-          )}
 
-          <button
-            type="button"
-            onClick={() => setShowPayoutSettings((v) => !v)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              width: '100%',
-              padding: '8px 10px',
-              borderRadius: 10,
-              border: '1px solid var(--border-subtle)',
-              background: 'var(--bg-subtle)',
-              color: 'var(--ink-secondary)',
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: 'pointer',
-              textAlign: 'left',
-            }}
-          >
-            <span className="num" style={{ minWidth: 0 }}>
-              Payout Chart: <strong>{formatINR(month1Payout)}</strong> (M1) •{' '}
-              <strong>+{formatINR(monthlyIncrement)}</strong>/mo
-            </span>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 3,
-                color: 'var(--brand-primary-text)',
-                flexShrink: 0,
-              }}
-            >
-              {showPayoutSettings ? 'Hide' : 'Edit'}
-              {showPayoutSettings ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setShowPayoutSettings((v) => !v)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  width: '100%',
+                  padding: '8px 10px',
+                  borderRadius: 10,
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-subtle)',
+                  color: 'var(--ink-secondary)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                <span className="num" style={{ minWidth: 0 }}>
+                  Payout Chart: <strong>{formatINR(month1Payout)}</strong> (M1) •{' '}
+                  <strong>+{formatINR(monthlyIncrement)}</strong>/mo
+                </span>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    color: 'var(--brand-primary-text)',
+                    flexShrink: 0,
+                  }}
+                >
+                  {showPayoutSettings ? 'Hide' : 'Edit'}
+                  {showPayoutSettings ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </span>
+              </button>
 
-          {showPayoutSettings && (
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label" htmlFor="ac-m1">Month 1 Payout (₹)</label>
-                <input
-                  id="ac-m1"
-                  type="text"
-                  inputMode="numeric"
-                  className="field-input num"
-                  value={m1PayoutStr}
-                  onChange={(e) => setM1PayoutStr(e.target.value.replace(/[^0-9,]/g, ''))}
-                  required
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label" htmlFor="ac-step">Payout Step / Mo (₹)</label>
-                <input
-                  id="ac-step"
-                  type="text"
-                  inputMode="numeric"
-                  className="field-input num"
-                  value={incrementStr}
-                  onChange={(e) => setIncrementStr(e.target.value.replace(/[^0-9,]/g, ''))}
-                  required
-                />
-              </div>
+              {showPayoutSettings && (
+                <div className="field-row-2">
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="ac-m1">Month 1 Payout (₹)</label>
+                    <input
+                      id="ac-m1"
+                      type="text"
+                      inputMode="numeric"
+                      className="field-input num"
+                      value={m1PayoutStr}
+                      onChange={(e) => setM1PayoutStr(e.target.value.replace(/[^0-9,]/g, ''))}
+                      required
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="ac-step">Payout Step / Mo (₹)</label>
+                    <input
+                      id="ac-step"
+                      type="text"
+                      inputMode="numeric"
+                      className="field-input num"
+                      value={incrementStr}
+                      onChange={(e) => setIncrementStr(e.target.value.replace(/[^0-9,]/g, ''))}
+                      required
+                    />
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </>
+        )}
 
         <div className="field-row-2">
           <div className="field-group">
