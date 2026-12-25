@@ -501,21 +501,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </section>
 
-      {/* Install on iPhone Guide */}
-      <section className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: 'rgba(45, 185, 132, 0.24)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 6 }}>
-          <Smartphone size={18} color="var(--brand-primary-text)" />
-          <p className="row-title" style={{ color: 'var(--brand-primary-text)' }}>
-            Install on your iPhone Home Screen
-          </p>
-        </div>
-        <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--ink-secondary)', display: 'grid', gap: 4 }}>
-          <li>Open this page in <strong>Safari</strong> on your iPhone.</li>
-          <li>Tap the <strong>Share</strong> icon (square with arrow) at the bottom.</li>
-          <li>Scroll down and tap <strong>Add to Home Screen</strong> → <strong>Add</strong>.</li>
-        </ol>
-      </section>
-
       {/* Organizer Profile */}
       <form onSubmit={handleSaveProfile} className="card list-stack" style={{ gap: 12 }}>
         <p className="row-title">App Profile</p>
