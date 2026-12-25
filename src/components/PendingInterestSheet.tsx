@@ -20,11 +20,18 @@ interface InlinePendingInterestBoxProps {
   onShowToast?: (msg: string) => void;
 }
 
-function getMonthDiff(fromYM: string, toYM: string): number {
+function getOverdueInterestMonths(fromYM: string, tillYM: string, todayStr: string): number {
   const [fy, fm] = fromYM.split('-').map(Number);
-  const [ty, tm] = toYM.split('-').map(Number);
+  const [ty, tm] = tillYM.split('-').map(Number);
   if (!fy || !fm || !ty || !tm) return 0;
-  return Math.max(0, (ty - fy) * 12 + (tm - fm));
+  const rawDiff = (ty - fy) * 12 + (tm - fm);
+  if (rawDiff < 0) return 0;
+  const curYM = todayStr.slice(0, 7);
+  const todayDay = Number(todayStr.slice(8, 10)) || 1;
+  // 10th of each month is the due cutoff: once past the 10th (or for any selected target month),
+  // the target month itself counts as 1 month overdue (e.g. Dec = 1m, Nov = 2m, ..., Jun = 7m).
+  const pastTenth = tillYM !== curYM || todayDay > 10;
+  return pastTenth ? rawDiff + 1 : rawDiff;
 }
 
 function parseNum(raw: string): number {
@@ -42,7 +49,8 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
   onClose,
   onShowToast,
 }) => {
-  const curYM = useMemo(() => todayISO().slice(0, 7), []);
+  const todayStr = useMemo(() => todayISO(), []);
+  const curYM = todayStr.slice(0, 7);
   const [mode, setMode] = useState<'aging' | 'flat'>('aging');
   const [rateStr, setRateStr] = useState('3');
   const [flatInterestStr, setFlatInterestStr] = useState('');
@@ -60,7 +68,7 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
   const tillLabel = useMemo(() => getCalendarMonthLabel(effectiveTillYM, 1), [effectiveTillYM]);
   const shortTill = tillLabel.replace(' 20', ' ');
 
-  // Group all unpaid active chit installments by calendar month (Jun -> Dec = 6m, Jul -> Dec = 5m, ...)
+  // Group all unpaid active chit installments by calendar month with 10th-of-month due cutoff
   const calc = useMemo(() => {
     const byYM = new Map<string, number>();
     let chitPending = 0;
@@ -88,7 +96,7 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
     const rows = Array.from(byYM.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([ym, amount]) => {
-        const months = getMonthDiff(ym, effectiveTillYM);
+        const months = getOverdueInterestMonths(ym, effectiveTillYM, todayStr);
         const interest = Math.round((amount * rateNum * months) / 100);
         const label = getCalendarMonthLabel(ym, 1);
         return {
@@ -119,7 +127,7 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
       interest,
       grandTotal,
     };
-  }, [chits, loans, effectiveTillYM, rateNum, mode, flatInterestStr]);
+  }, [chits, loans, effectiveTillYM, todayStr, rateNum, mode, flatInterestStr]);
 
   const buildShareText = (): string => {
     const lines: string[] = [
@@ -132,11 +140,15 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
     if (mode === 'aging' && calc.rows.length > 0) {
       for (const r of calc.rows) {
         if (r.months > 0) {
+          const rangeText =
+            r.ym === effectiveTillYM
+              ? `${r.shortLabel} (Past 10th, ${r.months}m)`
+              : `${r.shortLabel} to ${shortTill} (${r.months}m)`;
           lines.push(
-            `- ${r.shortLabel} to ${shortTill} (${r.months}m): ${formatINR(r.amount)} x ${rateNum}% x ${r.months}m = +${formatINR(r.interest)} (Total ${formatINR(r.total)})`
+            `- ${rangeText}: ${formatINR(r.amount)} x ${rateNum}% x ${r.months}m = +${formatINR(r.interest)} (Total ${formatINR(r.total)})`
           );
         } else {
-          lines.push(`- ${r.shortLabel} (Current, 0m): ${formatINR(r.amount)} = +₹0`);
+          lines.push(`- ${r.shortLabel} (Due by 10th, 0m): ${formatINR(r.amount)} = +₹0`);
         }
       }
       if (calc.loanInterestDue > 0) {
@@ -343,13 +355,17 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
                       }}
                     >
                       <span>
-                        {r.shortLabel} → {shortTill}
+                        {r.ym === effectiveTillYM
+                          ? r.months > 0
+                            ? `${r.shortLabel} (Past 10th)`
+                            : r.shortLabel
+                          : `${r.shortLabel} → ${shortTill}`}
                       </span>
                       <span
                         className={`badge ${r.months > 0 ? 'badge-gold' : 'badge-upcoming'} num`}
                         style={{ fontSize: 10.2, padding: '1px 6px' }}
                       >
-                        {r.months > 0 ? `${r.months} mo${r.months > 1 ? 's' : ''}` : 'Current (0m)'}
+                        {r.months > 0 ? `${r.months} mo${r.months > 1 ? 's' : ''}` : 'Due by 10th (0m)'}
                       </span>
                     </p>
                     <p
@@ -368,7 +384,7 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
                           </strong>
                         </>
                       ) : (
-                        `${formatINR(r.amount)} • No interest for current month`
+                        `${formatINR(r.amount)} • Within 1st–10th payment window`
                       )}
                     </p>
                   </div>
@@ -461,7 +477,7 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
         </div>
         <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
           {mode === 'aging' && calc.rows.length > 0
-            ? `Installment-wise Simple Interest: each unpaid month earns ${rateNum}%/mo up to ${tillLabel} (${calc.rows[0].shortLabel} = ${calc.rows[0].months}m, each next month 1m less).`
+            ? `Installment-wise Simple Interest (10th due cutoff): each unpaid month earns ${rateNum}%/mo up to ${tillLabel} (${calc.rows[0].shortLabel} = ${calc.rows[0].months}m, each next month 1m less).`
             : `${formatINR(calc.totalPending)} pending + ${formatINR(calc.interest)} interest = ${formatINR(calc.grandTotal)}.`}
         </p>
       </div>

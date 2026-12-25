@@ -591,19 +591,26 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       {(() => {
         const parsedInt = Number(heroIntValue.replace(/,/g, '').trim());
         const heroIntNum = Number.isFinite(parsedInt) && parsedInt > 0 ? parsedInt : 0;
-        const curYM = todayISO().slice(0, 7);
+        const todayStr = todayISO();
+        const curYM = todayStr.slice(0, 7);
+        const todayDay = Number(todayStr.slice(8, 10)) || 1;
         const tillYM = heroTillMonth || curYM;
         const tillLabel = getCalendarMonthLabel(tillYM, 1);
         const shortTill = tillLabel.replace(' 20', ' ');
 
-        const getMonthDiff = (fromYM: string, toYM: string): number => {
+        const getOverdueInterestMonths = (fromYM: string, toYM: string): number => {
           const [fy, fm] = fromYM.split('-').map(Number);
           const [ty, tm] = toYM.split('-').map(Number);
           if (!fy || !fm || !ty || !tm) return 0;
-          return Math.max(0, (ty - fy) * 12 + (tm - fm));
+          const rawDiff = (ty - fy) * 12 + (tm - fm);
+          if (rawDiff < 0) return 0;
+          // 10th of each month is the due cutoff: once past the 10th (or for any selected target month),
+          // the target month itself counts as 1 month overdue (e.g. Dec = 1m, Nov = 2m, ..., Jun = 7m).
+          const pastTenth = toYM !== curYM || todayDay > 10;
+          return pastTenth ? rawDiff + 1 : rawDiff;
         };
 
-        // Group unpaid active chit installments by calendar month (Jun -> Dec = 6m, Jul -> Dec = 5m, ...)
+        // Group unpaid active chit installments by calendar month with 10th-of-month due cutoff
         const unpaidByYM = new Map<string, number>();
         for (const c of chits) {
           if (c.status !== 'active') continue;
@@ -619,7 +626,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
         const agingRows = Array.from(unpaidByYM.entries())
           .sort((a, b) => a[0].localeCompare(b[0]))
           .map(([ym, amount]) => {
-            const months = getMonthDiff(ym, tillYM);
+            const months = getOverdueInterestMonths(ym, tillYM);
             const interest =
               heroIntType === 'pct' && heroIntNum > 0
                 ? Math.round((amount * heroIntNum * months) / 100)
@@ -662,11 +669,15 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           if (heroIntType === 'pct' && agingRows.length > 0) {
             for (const r of agingRows) {
               if (r.months > 0) {
+                const rangeText =
+                  r.ym === tillYM
+                    ? `${r.shortLabel} (Past 10th, ${r.months}m)`
+                    : `${r.shortLabel} to ${shortTill} (${r.months}m)`;
                 lines.push(
-                  `- ${r.shortLabel} to ${shortTill} (${r.months}m): ${formatINR(r.amount)} x ${heroIntNum}% = +${formatINR(r.interest)}`
+                  `- ${rangeText}: ${formatINR(r.amount)} x ${heroIntNum}% x ${r.months}m = +${formatINR(r.interest)} (Total ${formatINR(r.amount + r.interest)})`
                 );
               } else {
-                lines.push(`- ${r.shortLabel} (Current, 0m): ${formatINR(r.amount)} = +₹0`);
+                lines.push(`- ${r.shortLabel} (Due by 10th, 0m): ${formatINR(r.amount)} = +₹0`);
               }
             }
             if (totals.loanIntDue > 0) {
@@ -1058,14 +1069,21 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           <div style={{ minWidth: 0 }}>
                             <div>
                               {r.months > 0 ? (
-                                <>
-                                  <strong>{r.shortLabel}</strong> → {shortTill}{' '}
-                                  <span style={{ color: '#f5dfa2' }}>({r.months}m)</span>
-                                </>
+                                r.ym === tillYM ? (
+                                  <>
+                                    <strong>{r.shortLabel}</strong> (Past 10th){' '}
+                                    <span style={{ color: '#f5dfa2' }}>({r.months}m)</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <strong>{r.shortLabel}</strong> → {shortTill}{' '}
+                                    <span style={{ color: '#f5dfa2' }}>({r.months}m)</span>
+                                  </>
+                                )
                               ) : (
                                 <>
                                   <strong>{r.shortLabel}</strong>{' '}
-                                  <span style={{ color: 'rgba(255,255,255,0.6)' }}>(Current, 0m)</span>
+                                  <span style={{ color: 'rgba(255,255,255,0.6)' }}>(Due by 10th, 0m)</span>
                                 </>
                               )}
                             </div>
@@ -1076,7 +1094,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                                   <strong style={{ color: '#f5dfa2' }}>+{formatINR(r.interest)}</strong>
                                 </>
                               ) : (
-                                `${formatINR(r.amount)} • No interest`
+                                `${formatINR(r.amount)} • Within 1st–10th payment window`
                               )}
                             </div>
                           </div>
