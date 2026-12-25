@@ -1,19 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calculator, Copy, MessageCircle, X } from 'lucide-react';
-import type { InterestRateUnit, Member, MoneyLoan, PersonChit } from '../types';
+import type { Member, MoneyLoan, PersonChit } from '../types';
 import {
   formatINR,
   getCalendarMonthLabel,
-  getChitDisplayName,
+  getCalendarYearMonth,
   getChitMonthState,
   todayISO,
 } from '../utils/chitMath';
-import {
-  calculateDuration,
-  calculateInterest,
-  formatShortDate,
-  getLoanLiveSummary,
-} from '../utils/interestMath';
+import { getLoanLiveSummary } from '../utils/interestMath';
 import { openWhatsApp } from '../utils/whatsapp';
 
 interface PendingInterestBoxProps {
@@ -25,14 +20,11 @@ interface PendingInterestBoxProps {
   onShowToast?: (msg: string) => void;
 }
 
-interface OverdueInstallment {
-  id: string;
-  title: string;
-  monthLabel: string;
-  dueDateISO: string;
-  remaining: number;
-  monthsOverdue: number;
-  daysOverdue: number;
+function getMonthDiff(fromYM: string, toYM: string): number {
+  const [fy, fm] = fromYM.split('-').map(Number);
+  const [ty, tm] = toYM.split('-').map(Number);
+  if (!fy || !fm || !ty || !tm) return 0;
+  return Math.max(0, (ty - fy) * 12 + (tm - fm));
 }
 
 function parseNum(raw: string): number {
@@ -50,192 +42,108 @@ export const InlinePendingInterestBox: React.FC<PendingInterestBoxProps> = ({
   onClose,
   onShowToast,
 }) => {
-  const today = useMemo(() => todayISO(), []);
+  const curYM = useMemo(() => todayISO().slice(0, 7), []);
+  const [mode, setMode] = useState<'aging' | 'flat'>('aging');
+  const [rateStr, setRateStr] = useState('3');
+  const [flatInterestStr, setFlatInterestStr] = useState('');
+  const [tillYM, setTillYM] = useState(curYM);
 
-  // Gather every overdue/unpaid chit month + loan interest due for this person
-  const overdueData = useMemo(() => {
-    const items: OverdueInstallment[] = [];
-    let chitPendingTotal = 0;
-    let loanInterestDue = 0;
+  useEffect(() => {
+    setTillYM(curYM);
+    setRateStr('3');
+    setFlatInterestStr('');
+    setMode('aging');
+  }, [member.id, curYM]);
+
+  const rateNum = parseNum(rateStr);
+  const tillLabel = useMemo(() => getCalendarMonthLabel(tillYM || curYM, 1), [tillYM, curYM]);
+
+  // Group all unpaid active chit installments by calendar month (Jun -> Dec = 6m, Jul -> Dec = 5m, ...)
+  const calc = useMemo(() => {
+    const byYM = new Map<string, number>();
+    let chitPending = 0;
 
     for (const c of chits) {
       if (c.status !== 'active') continue;
-      const chitName = getChitDisplayName(c);
       for (let m = 1; m <= c.currentMonth; m++) {
         const st = getChitMonthState(c, m);
         if (st.remaining > 0) {
-          chitPendingTotal += st.remaining;
-          const dur = calculateDuration(st.dueDateISO, today);
-          items.push({
-            id: `${c.id}_m${m}`,
-            title: `${chitName} • M${m}`,
-            monthLabel: getCalendarMonthLabel(c.startMonth, m),
-            dueDateISO: st.dueDateISO,
-            remaining: st.remaining,
-            monthsOverdue: dur.months,
-            daysOverdue: dur.days,
-          });
+          const ym = getCalendarYearMonth(c.startMonth, m);
+          byYM.set(ym, (byYM.get(ym) ?? 0) + st.remaining);
+          chitPending += st.remaining;
         }
       }
     }
 
+    let loanInterestDue = 0;
     for (const l of loans) {
       if (l.status !== 'active') continue;
       const sum = getLoanLiveSummary(l);
-      if (sum.interestBalanceDue > 0) {
-        loanInterestDue += sum.interestBalanceDue;
-      }
+      if (sum.interestBalanceDue > 0) loanInterestDue += sum.interestBalanceDue;
     }
 
-    items.sort((a, b) => a.dueDateISO.localeCompare(b.dueDateISO));
-    const oldest = items[0] ?? null;
-    const totalPending = chitPendingTotal + loanInterestDue;
+    const totalPending = chitPending + loanInterestDue;
+    const rows = Array.from(byYM.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([ym, amount]) => {
+        const months = getMonthDiff(ym, tillYM || curYM);
+        const interest = Math.round((amount * rateNum * months) / 100);
+        return {
+          ym,
+          label: getCalendarMonthLabel(ym, 1),
+          amount,
+          months,
+          interest,
+          total: amount + interest,
+        };
+      });
+
+    const agingInterest = rows.reduce((sum, r) => sum + r.interest, 0);
+    const interest = mode === 'flat' ? Math.round(parseNum(flatInterestStr)) : agingInterest;
+    const grandTotal = totalPending + interest;
 
     return {
-      items,
-      chitPendingTotal,
+      rows,
+      chitPending,
       loanInterestDue,
       totalPending,
-      oldestDueISO: oldest?.dueDateISO ?? today,
-      defaultMonths: oldest
-        ? Math.max(1, oldest.monthsOverdue + (oldest.daysOverdue >= 15 ? 1 : 0))
-        : 1,
+      interest,
+      grandTotal,
     };
-  }, [chits, loans, today]);
-
-  const [calcMode, setCalcMode] = useState<'total' | 'itemized'>('total');
-  const [amountStr, setAmountStr] = useState(() =>
-    overdueData.totalPending > 0 ? String(overdueData.totalPending) : ''
-  );
-  const [rateStr, setRateStr] = useState('2');
-  const [rateUnit, setRateUnit] = useState<InterestRateUnit>('monthly');
-  const [durationType, setDurationType] = useState<'months' | 'dates'>('months');
-  const [monthsStr, setMonthsStr] = useState(() => String(overdueData.defaultMonths));
-  const [extraDaysStr, setExtraDaysStr] = useState('0');
-  const [fromDate, setFromDate] = useState(() => overdueData.oldestDueISO);
-  const [toDate, setToDate] = useState(today);
-
-  useEffect(() => {
-    setAmountStr(overdueData.totalPending > 0 ? String(overdueData.totalPending) : '');
-    setMonthsStr(String(overdueData.defaultMonths));
-    setExtraDaysStr('0');
-    setFromDate(overdueData.oldestDueISO);
-    setToDate(today);
-    setCalcMode('total');
-  }, [member.id, overdueData.totalPending, overdueData.defaultMonths, overdueData.oldestDueISO, today]);
-
-  const rateNum = parseNum(rateStr);
-  const monthlyRatePct = rateUnit === 'monthly' ? rateNum : rateNum / 12;
-
-  const totalCalc = useMemo(() => {
-    const principal = Math.round(parseNum(amountStr));
-    const dur =
-      durationType === 'dates'
-        ? calculateDuration(fromDate, toDate)
-        : {
-            months: Math.max(0, Math.floor(Number(monthsStr) || 0)),
-            days: Math.max(0, Math.floor(Number(extraDaysStr) || 0)),
-          };
-    const res = calculateInterest({
-      principal,
-      ratePercent: rateNum,
-      rateUnit,
-      calcType: 'simple',
-      months: dur.months,
-      days: dur.days,
-    });
-    const interestAmt = res.totalInterest;
-    const grandTotal = principal + interestAmt;
-    const perMonth = Math.round((principal * monthlyRatePct) / 100);
-    const perDay = Math.round(perMonth / 30);
-
-    const durLabel =
-      dur.months > 0 && dur.days > 0
-        ? `${dur.months} mo${dur.months > 1 ? 's' : ''} ${dur.days}d`
-        : dur.months > 0
-        ? `${dur.months} month${dur.months > 1 ? 's' : ''}`
-        : `${dur.days} day${dur.days !== 1 ? 's' : ''}`;
-
-    return { principal, interestAmt, grandTotal, perMonth, perDay, durLabel };
-  }, [amountStr, durationType, fromDate, toDate, monthsStr, extraDaysStr, rateNum, rateUnit, monthlyRatePct]);
-
-  const itemizedCalc = useMemo(() => {
-    const rows = overdueData.items.map((item) => {
-      const effMonths = item.monthsOverdue;
-      const effDays = item.daysOverdue;
-      const res = calculateInterest({
-        principal: item.remaining,
-        ratePercent: rateNum,
-        rateUnit,
-        calcType: 'simple',
-        months: effMonths,
-        days: effDays,
-      });
-      const interest = res.totalInterest;
-      const durText =
-        effMonths > 0 && effDays > 0
-          ? `${effMonths}m ${effDays}d`
-          : effMonths > 0
-          ? `${effMonths} mo${effMonths > 1 ? 's' : ''}`
-          : effDays > 0
-          ? `${effDays}d`
-          : 'Current';
-      return {
-        ...item,
-        interest,
-        totalWithInterest: item.remaining + interest,
-        durText,
-      };
-    });
-
-    const principal = rows.reduce((acc, r) => acc + r.remaining, 0) + overdueData.loanInterestDue;
-    const interestAmt = rows.reduce((acc, r) => acc + r.interest, 0);
-    const grandTotal = principal + interestAmt;
-    const perMonth = Math.round((principal * monthlyRatePct) / 100);
-    const perDay = Math.round(perMonth / 30);
-
-    return { rows, principal, interestAmt, grandTotal, perMonth, perDay };
-  }, [overdueData.items, overdueData.loanInterestDue, rateNum, rateUnit, monthlyRatePct]);
-
-  const activePrincipal = calcMode === 'itemized' ? itemizedCalc.principal : totalCalc.principal;
-  const activeInterest = calcMode === 'itemized' ? itemizedCalc.interestAmt : totalCalc.interestAmt;
-  const activeGrandTotal = calcMode === 'itemized' ? itemizedCalc.grandTotal : totalCalc.grandTotal;
-  const activePerMonth = calcMode === 'itemized' ? itemizedCalc.perMonth : totalCalc.perMonth;
-  const activePerDay = calcMode === 'itemized' ? itemizedCalc.perDay : totalCalc.perDay;
-  const rateLabel = `${rateNum}%/${rateUnit === 'monthly' ? 'mo' : 'yr'}`;
+  }, [chits, loans, tillYM, curYM, rateNum, mode, flatInterestStr]);
 
   const buildShareText = (): string => {
     const lines: string[] = [
       `Namaste ${member.name} garu,`,
       '',
-      'PENDING AMOUNT & INTEREST CALCULATION',
+      'PENDING AMOUNT & INTEREST BREAKDOWN',
       '------------------------------------',
     ];
 
-    if (calcMode === 'itemized' && itemizedCalc.rows.length > 0) {
-      for (const r of itemizedCalc.rows) {
-        lines.push(
-          `- ${r.monthLabel} (${r.title}): ${formatINR(r.remaining)} + ${formatINR(r.interest)} int (${r.durText}) = ${formatINR(r.totalWithInterest)}`
-        );
+    if (mode === 'aging' && calc.rows.length > 0) {
+      const shortTill = tillLabel.replace(' 20', ' ');
+      for (const r of calc.rows) {
+        const shortMo = r.label.replace(' 20', ' ');
+        if (r.months > 0) {
+          lines.push(
+            `- ${shortMo} to ${shortTill} (${r.months}m): ${formatINR(r.amount)} x ${rateNum}% = +${formatINR(r.interest)}`
+          );
+        } else {
+          lines.push(`- ${shortMo} (Current, 0m): ${formatINR(r.amount)} = +₹0`);
+        }
       }
-      if (overdueData.loanInterestDue > 0) {
-        lines.push(`- Loan Interest Due: ${formatINR(overdueData.loanInterestDue)}`);
+      if (calc.loanInterestDue > 0) {
+        lines.push(`- Loan Interest Due: ${formatINR(calc.loanInterestDue)}`);
       }
       lines.push('------------------------------------');
-      lines.push(`Pending Amount  : ${formatINR(activePrincipal)}`);
-      lines.push(`Interest (${rateLabel}): +${formatINR(activeInterest)}`);
-      lines.push(`TOTAL PAYABLE   : *${formatINR(activeGrandTotal)}*`);
+      lines.push(`Pending Amount    : ${formatINR(calc.totalPending)}`);
+      lines.push(`Interest (${rateNum}%/mo) : +${formatINR(calc.interest)}`);
+      lines.push(`TOTAL PAYABLE     : *${formatINR(calc.grandTotal)}*`);
     } else {
-      lines.push(`Pending Amount  : ${formatINR(activePrincipal)}`);
-      lines.push(`Interest Rate   : ${rateLabel}`);
-      lines.push(
-        durationType === 'dates'
-          ? `Period          : ${formatShortDate(fromDate)} to ${formatShortDate(toDate)} (${totalCalc.durLabel})`
-          : `Period          : ${totalCalc.durLabel}`
-      );
-      lines.push(`Interest Added  : +${formatINR(activeInterest)}`);
+      lines.push(`Pending Amount : ${formatINR(calc.totalPending)}`);
+      lines.push(`Interest Added : +${formatINR(calc.interest)}`);
       lines.push('------------------------------------');
-      lines.push(`TOTAL PAYABLE   : *${formatINR(activeGrandTotal)}*`);
+      lines.push(`TOTAL PAYABLE  : *${formatINR(calc.grandTotal)}*`);
     }
 
     lines.push('');
@@ -253,6 +161,8 @@ export const InlinePendingInterestBox: React.FC<PendingInterestBoxProps> = ({
     }
   };
 
+  const shortTill = tillLabel.replace(' 20', ' ');
+
   return (
     <div
       className="list-stack"
@@ -262,7 +172,7 @@ export const InlinePendingInterestBox: React.FC<PendingInterestBoxProps> = ({
         borderRadius: 14,
         background: 'var(--brand-gold-soft)',
         border: '1px solid rgba(184, 134, 45, 0.38)',
-        gap: 9,
+        gap: 8,
       }}
     >
       {/* Inline Header */}
@@ -272,18 +182,18 @@ export const InlinePendingInterestBox: React.FC<PendingInterestBoxProps> = ({
             display: 'inline-flex',
             alignItems: 'center',
             gap: 5,
-            fontSize: 12.5,
+            fontSize: 12.2,
             fontWeight: 800,
             color: 'var(--brand-gold-ink-strong)',
           }}
         >
-          <Calculator size={14} />
-          Interest on Pending ({member.name})
+          <Calculator size={13} />
+          Per-Month Aging Interest ({member.name})
         </span>
         <button
           type="button"
           className="icon-btn"
-          style={{ width: 26, height: 26, background: 'var(--bg-surface)' }}
+          style={{ width: 25, height: 25, background: 'var(--bg-surface)' }}
           aria-label="Close interest calculator"
           onClick={onClose}
         >
@@ -291,347 +201,209 @@ export const InlinePendingInterestBox: React.FC<PendingInterestBoxProps> = ({
         </button>
       </div>
 
-      {/* Mode Switcher when multiple unpaid installments exist */}
-      {overdueData.items.length > 1 && (
-        <div className="segmented" style={{ background: 'rgba(255,255,255,0.55)' }}>
+      {/* Controls: Rate % / Flat ₹ + Till Month */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <div
+          style={{
+            display: 'inline-flex',
+            borderRadius: 8,
+            overflow: 'hidden',
+            border: '1px solid rgba(184, 134, 45, 0.35)',
+            background: 'var(--bg-surface)',
+          }}
+        >
           <button
             type="button"
-            className={`segmented-btn ${calcMode === 'total' ? 'active' : ''}`}
-            style={{ fontSize: 11.5, padding: '5px 8px' }}
-            onClick={() => setCalcMode('total')}
+            style={{
+              padding: '4px 8px',
+              fontSize: 11,
+              fontWeight: 700,
+              background: mode === 'aging' ? 'var(--brand-primary)' : 'transparent',
+              color: mode === 'aging' ? '#ffffff' : 'var(--ink-secondary)',
+            }}
+            onClick={() => setMode('aging')}
           >
-            On Total Pending
+            %/mo
           </button>
           <button
             type="button"
-            className={`segmented-btn ${calcMode === 'itemized' ? 'active' : ''}`}
-            style={{ fontSize: 11.5, padding: '5px 8px' }}
-            onClick={() => setCalcMode('itemized')}
+            style={{
+              padding: '4px 8px',
+              fontSize: 11,
+              fontWeight: 700,
+              background: mode === 'flat' ? 'var(--brand-primary)' : 'transparent',
+              color: mode === 'flat' ? '#ffffff' : 'var(--ink-secondary)',
+            }}
+            onClick={() => setMode('flat')}
           >
-            Month-by-Month ({overdueData.items.length})
+            ₹ Flat
           </button>
         </div>
-      )}
 
-      {/* Inputs: Total Pending Mode */}
-      {calcMode === 'total' ? (
-        <div className="list-stack" style={{ gap: 8 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
-            <div>
-              <label
-                style={{ display: 'block', fontSize: 10.8, fontWeight: 700, color: 'var(--brand-gold-ink)', marginBottom: 3 }}
-              >
-                Pending (₹)
-              </label>
-              <input
-                type="text"
-                inputMode="decimal"
-                className="field-input num"
-                style={{ minHeight: 34, padding: '5px 9px', fontSize: 13.5, background: 'var(--bg-surface)' }}
-                value={amountStr}
-                onChange={(e) => setAmountStr(e.target.value.replace(/[^0-9.,]/g, ''))}
-                placeholder="Pending ₹"
-              />
-            </div>
-            <div>
-              <label
-                style={{ display: 'block', fontSize: 10.8, fontWeight: 700, color: 'var(--brand-gold-ink)', marginBottom: 3 }}
-              >
-                Rate (%)
-              </label>
-              <div style={{ display: 'flex', gap: 4 }}>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  className="field-input num"
-                  style={{ flex: 1, minWidth: 0, minHeight: 34, padding: '5px 8px', fontSize: 13.5, background: 'var(--bg-surface)' }}
-                  value={rateStr}
-                  onChange={(e) => setRateStr(e.target.value.replace(/[^0-9.]/g, ''))}
-                />
-                <select
-                  className="field-select"
-                  style={{ width: 64, minHeight: 34, padding: '0 4px', fontSize: 11.5, background: 'var(--bg-surface)' }}
-                  value={rateUnit}
-                  onChange={(e) => setRateUnit(e.target.value as InterestRateUnit)}
-                  aria-label="Rate unit"
-                >
-                  <option value="monthly">/Mo</option>
-                  <option value="yearly">/Yr</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Rate Chips */}
-          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
-            {['1', '1.5', '2', '2.5', '3'].map((r) => (
-              <button
-                key={r}
-                type="button"
-                className={`btn btn-sm num ${rateUnit === 'monthly' && rateStr === r ? 'btn-primary' : 'btn-outline'}`}
-                style={{
-                  minHeight: 25,
-                  padding: '0 7px',
-                  fontSize: 11,
-                  background: rateUnit === 'monthly' && rateStr === r ? undefined : 'var(--bg-surface)',
-                }}
-                onClick={() => {
-                  setRateUnit('monthly');
-                  setRateStr(r);
-                }}
-              >
-                {r}%/mo
-              </button>
-            ))}
-          </div>
-
-          {/* Duration: Months vs Dates */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 10.8, fontWeight: 700, color: 'var(--brand-gold-ink)' }}>
-              Delay Period
-            </span>
-            <div style={{ display: 'flex', gap: 4 }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${durationType === 'months' ? 'btn-primary' : 'btn-outline'}`}
-                style={{
-                  minHeight: 23,
-                  padding: '0 7px',
-                  fontSize: 10.8,
-                  background: durationType === 'months' ? undefined : 'var(--bg-surface)',
-                }}
-                onClick={() => setDurationType('months')}
-              >
-                Months
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${durationType === 'dates' ? 'btn-primary' : 'btn-outline'}`}
-                style={{
-                  minHeight: 23,
-                  padding: '0 7px',
-                  fontSize: 10.8,
-                  background: durationType === 'dates' ? undefined : 'var(--bg-surface)',
-                }}
-                onClick={() => setDurationType('dates')}
-              >
-                Dates
-              </button>
-            </div>
-          </div>
-
-          {durationType === 'months' ? (
-            <>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: 'var(--brand-gold-ink)', marginBottom: 2 }}>
-                    Months
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    className="field-input num"
-                    style={{ minHeight: 32, padding: '4px 9px', fontSize: 13, background: 'var(--bg-surface)' }}
-                    value={monthsStr}
-                    onChange={(e) => setMonthsStr(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: 'var(--brand-gold-ink)', marginBottom: 2 }}>
-                    Extra Days
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    className="field-input num"
-                    style={{ minHeight: 32, padding: '4px 9px', fontSize: 13, background: 'var(--bg-surface)' }}
-                    value={extraDaysStr}
-                    onChange={(e) => setExtraDaysStr(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
-                  />
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                {[1, 2, 3, 4, 6, 12].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={`btn btn-sm num ${monthsStr === String(m) && extraDaysStr === '0' ? 'btn-primary' : 'btn-outline'}`}
-                    style={{
-                      minHeight: 24,
-                      padding: '0 8px',
-                      fontSize: 11,
-                      background: monthsStr === String(m) && extraDaysStr === '0' ? undefined : 'var(--bg-surface)',
-                    }}
-                    onClick={() => {
-                      setMonthsStr(String(m));
-                      setExtraDaysStr('0');
-                    }}
-                  >
-                    {m}m
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: 'var(--brand-gold-ink)', marginBottom: 2 }}>
-                  From
-                </label>
-                <input
-                  type="date"
-                  className="field-input"
-                  style={{ minHeight: 32, padding: '4px 7px', fontSize: 12.2, background: 'var(--bg-surface)' }}
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                />
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: 'var(--brand-gold-ink)', marginBottom: 2 }}>
-                  Till
-                </label>
-                <input
-                  type="date"
-                  className="field-input"
-                  style={{ minHeight: 32, padding: '4px 7px', fontSize: 12.2, background: 'var(--bg-surface)' }}
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      ) : (
-        /* Month-by-Month Itemized Breakdown */
-        <div className="list-stack" style={{ gap: 7 }}>
-          <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--brand-gold-ink)' }}>Rate:</span>
+        {mode === 'aging' ? (
+          <>
             <input
               type="text"
               inputMode="decimal"
               className="field-input num"
-              style={{ width: 54, minHeight: 28, padding: '3px 7px', fontSize: 12.5, background: 'var(--bg-surface)' }}
+              style={{
+                width: 58,
+                minHeight: 30,
+                padding: '4px 8px',
+                fontSize: 13,
+                background: 'var(--bg-surface)',
+              }}
               value={rateStr}
               onChange={(e) => setRateStr(e.target.value.replace(/[^0-9.]/g, ''))}
+              placeholder="3"
+              aria-label="Monthly interest percent"
             />
-            <select
-              className="field-select"
-              style={{ width: 64, minHeight: 28, padding: '0 4px', fontSize: 11.5, background: 'var(--bg-surface)' }}
-              value={rateUnit}
-              onChange={(e) => setRateUnit(e.target.value as InterestRateUnit)}
-            >
-              <option value="monthly">%/mo</option>
-              <option value="yearly">%/yr</option>
-            </select>
-            {['1.5', '2', '3'].map((r) => (
-              <button
-                key={r}
-                type="button"
-                className={`btn btn-sm num ${rateUnit === 'monthly' && rateStr === r ? 'btn-primary' : 'btn-outline'}`}
-                style={{
-                  minHeight: 25,
-                  padding: '0 7px',
-                  fontSize: 11,
-                  background: rateUnit === 'monthly' && rateStr === r ? undefined : 'var(--bg-surface)',
-                }}
-                onClick={() => {
-                  setRateUnit('monthly');
-                  setRateStr(r);
-                }}
-              >
-                {r}%
-              </button>
-            ))}
-          </div>
-
-          <div
-            className="list-stack"
+            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--brand-gold-ink)' }}>Till</span>
+            <input
+              type="month"
+              className="field-input"
+              style={{
+                flex: 1,
+                minWidth: 120,
+                minHeight: 30,
+                padding: '3px 7px',
+                fontSize: 12,
+                background: 'var(--bg-surface)',
+              }}
+              value={tillYM}
+              onChange={(e) => setTillYM(e.target.value || curYM)}
+              aria-label="Calculate interest till month"
+            />
+          </>
+        ) : (
+          <input
+            type="text"
+            inputMode="decimal"
+            className="field-input num"
             style={{
-              gap: 4,
+              flex: 1,
+              minHeight: 30,
+              padding: '4px 9px',
+              fontSize: 13,
               background: 'var(--bg-surface)',
-              borderRadius: 10,
-              padding: '7px 9px',
             }}
-          >
-            {itemizedCalc.rows.map((r) => (
-              <div
-                key={r.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 11.8,
-                }}
-              >
-                <span style={{ color: 'var(--ink-secondary)', minWidth: 0 }}>
-                  <strong>{r.monthLabel}</strong> ({r.durText}): {formatINR(r.remaining)} +{' '}
-                  <span style={{ color: 'var(--brand-gold-ink-strong)', fontWeight: 700 }}>
-                    {formatINR(r.interest)}
-                  </span>
-                </span>
-                <strong className="num" style={{ flexShrink: 0 }}>
-                  {formatINR(r.totalWithInterest)}
-                </strong>
-              </div>
-            ))}
-            {overdueData.loanInterestDue > 0 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.8 }}>
-                <span style={{ color: 'var(--ink-secondary)' }}>Loan Interest Due</span>
-                <strong className="num">{formatINR(overdueData.loanInterestDue)}</strong>
-              </div>
-            )}
-          </div>
+            value={flatInterestStr}
+            onChange={(e) => setFlatInterestStr(e.target.value.replace(/[^0-9.,]/g, ''))}
+            placeholder="Enter interest ₹"
+          />
+        )}
+      </div>
+
+      {/* Quick % chips */}
+      {mode === 'aging' && (
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          {['1', '1.5', '2', '2.5', '3'].map((r) => (
+            <button
+              key={r}
+              type="button"
+              className={`btn btn-sm num ${rateStr === r ? 'btn-primary' : 'btn-outline'}`}
+              style={{
+                minHeight: 24,
+                padding: '0 7px',
+                fontSize: 11,
+                background: rateStr === r ? undefined : 'var(--bg-surface)',
+              }}
+              onClick={() => setRateStr(r)}
+            >
+              {r}%/mo
+            </button>
+          ))}
         </div>
       )}
 
-      {/* Live Result Box Right Inside the Card */}
+      {/* Month-by-Month Aging Breakdown */}
+      {mode === 'aging' && calc.rows.length > 0 && (
+        <div
+          className="list-stack"
+          style={{
+            gap: 4,
+            background: 'var(--bg-surface)',
+            borderRadius: 10,
+            padding: '7px 9px',
+          }}
+        >
+          {calc.rows.map((r) => (
+            <div
+              key={r.ym}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 11.5,
+              }}
+            >
+              <span className="num" style={{ color: 'var(--ink-secondary)', minWidth: 0 }}>
+                <strong>
+                  {r.label.replace(' 20', ' ')} → {shortTill}
+                </strong>{' '}
+                ({r.months}m): {formatINR(r.amount)}
+              </span>
+              <strong
+                className="num"
+                style={{
+                  flexShrink: 0,
+                  color: r.interest > 0 ? 'var(--brand-gold-ink-strong)' : 'var(--ink-muted)',
+                }}
+              >
+                +{formatINR(r.interest)}
+              </strong>
+            </div>
+          ))}
+          {calc.loanInterestDue > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
+              <span style={{ color: 'var(--ink-secondary)' }}>Loan Interest Due</span>
+              <strong className="num">{formatINR(calc.loanInterestDue)}</strong>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Live Result Box */}
       <div
         className="list-stack"
         style={{
           background: 'var(--bg-surface)',
           borderRadius: 11,
-          padding: '10px 11px',
-          gap: 5,
+          padding: '9px 11px',
+          gap: 4,
           border: '1px solid rgba(184, 134, 45, 0.25)',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.2 }}>
           <span style={{ color: 'var(--ink-secondary)' }}>Pending Amount</span>
-          <strong className="num">{formatINR(activePrincipal)}</strong>
+          <strong className="num">{formatINR(calc.totalPending)}</strong>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.2 }}>
           <span style={{ color: 'var(--ink-secondary)' }}>
-            + Interest ({rateLabel}
-            {calcMode === 'total' ? ` × ${totalCalc.durLabel}` : ''})
+            + Interest ({mode === 'aging' ? `${rateNum}%/mo till ${shortTill}` : 'Flat'})
           </span>
           <strong className="num" style={{ color: 'var(--brand-gold-ink-strong)' }}>
-            +{formatINR(activeInterest)}
+            +{formatINR(calc.interest)}
           </strong>
         </div>
         <div style={{ height: 1, background: 'var(--border-subtle)', margin: '2px 0' }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <span style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--ink-primary)' }}>
-            Total After Interest
+          <span style={{ fontSize: 13.2, fontWeight: 800, color: 'var(--ink-primary)' }}>
+            Total With Interest
           </span>
           <span
             className="num"
             style={{
               fontFamily: 'var(--font-display)',
-              fontSize: 18.5,
+              fontSize: 18,
               fontWeight: 800,
               color: 'var(--brand-gold-ink-strong)',
             }}
           >
-            {formatINR(activeGrandTotal)}
+            {formatINR(calc.grandTotal)}
           </span>
         </div>
-        <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
-          {calcMode === 'total'
-            ? `${formatINR(activePrincipal)} × ${rateLabel} (${totalCalc.durLabel}) = +${formatINR(activeInterest)} → ${formatINR(activeGrandTotal)}`
-            : `Calculated per overdue month at ${rateLabel}`}
-          {activePerMonth > 0 ? ` • +${formatINR(activePerMonth)}/mo (₹${activePerDay}/day)` : ''}
-        </p>
       </div>
 
       {/* Share / Copy Buttons */}
@@ -639,21 +411,21 @@ export const InlinePendingInterestBox: React.FC<PendingInterestBoxProps> = ({
         <button
           type="button"
           className="btn btn-whatsapp btn-sm"
-          style={{ minHeight: 33 }}
-          disabled={activePrincipal <= 0}
+          style={{ minHeight: 32 }}
+          disabled={calc.totalPending <= 0}
           onClick={() => openWhatsApp(member.phone, buildShareText())}
         >
-          <MessageCircle size={14} />
+          <MessageCircle size={13} />
           Send WhatsApp
         </button>
         <button
           type="button"
           className="btn btn-outline btn-sm"
-          style={{ minHeight: 33, background: 'var(--bg-surface)' }}
-          disabled={activePrincipal <= 0}
+          style={{ minHeight: 32, background: 'var(--bg-surface)' }}
+          disabled={calc.totalPending <= 0}
           onClick={() => void handleCopy()}
         >
-          <Copy size={14} />
+          <Copy size={13} />
           Copy Breakdown
         </button>
       </div>

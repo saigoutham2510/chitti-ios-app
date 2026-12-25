@@ -40,7 +40,7 @@ import {
   getRealtimeCurrentMonth,
   todayISO,
 } from '../utils/chitMath';
-import { calculateDuration, getLoanLiveSummary } from '../utils/interestMath';
+import { getLoanLiveSummary } from '../utils/interestMath';
 import {
   composeCombinedMemberReminderMessage,
   composeLiftMessage,
@@ -125,22 +125,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   const [showPendingInterest, setShowPendingInterest] = useState(false);
   const [heroIntValue, setHeroIntValue] = useState('');
   const [heroIntType, setHeroIntType] = useState<'pct' | 'flat'>('pct');
-  const [heroIntMonths, setHeroIntMonths] = useState<string>(() => {
-    const today = todayISO();
-    let oldestDue: string | null = null;
-    for (const c of chits) {
-      if (c.status !== 'active') continue;
-      for (let m = 1; m <= c.currentMonth; m++) {
-        const st = getChitMonthState(c, m);
-        if (st.remaining > 0 && (!oldestDue || st.dueDateISO < oldestDue)) {
-          oldestDue = st.dueDateISO;
-        }
-      }
-    }
-    if (!oldestDue) return '1';
-    const dur = calculateDuration(oldestDue, today);
-    return String(Math.max(1, dur.months + (dur.days >= 15 ? 1 : 0)));
-  });
+  const [heroTillMonth, setHeroTillMonth] = useState<string>(() => todayISO().slice(0, 7));
   const [editName, setEditName] = useState(member.name);
   const [editPhone, setEditPhone] = useState(member.phone);
   const [editRef, setEditRef] = useState(member.referredBy ?? '');
@@ -606,34 +591,97 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       {(() => {
         const parsedInt = Number(heroIntValue.replace(/,/g, '').trim());
         const heroIntNum = Number.isFinite(parsedInt) && parsedInt > 0 ? parsedInt : 0;
-        const heroMosNum = Math.max(1, Number(heroIntMonths.replace(/[^0-9.]/g, '').trim()) || 1);
+        const curYM = todayISO().slice(0, 7);
+        const tillYM = heroTillMonth || curYM;
+        const tillLabel = getCalendarMonthLabel(tillYM, 1);
+        const shortTill = tillLabel.replace(' 20', ' ');
+
+        const getMonthDiff = (fromYM: string, toYM: string): number => {
+          const [fy, fm] = fromYM.split('-').map(Number);
+          const [ty, tm] = toYM.split('-').map(Number);
+          if (!fy || !fm || !ty || !tm) return 0;
+          return Math.max(0, (ty - fy) * 12 + (tm - fm));
+        };
+
+        // Group unpaid active chit installments by calendar month (Jun -> Dec = 6m, Jul -> Dec = 5m, ...)
+        const unpaidByYM = new Map<string, number>();
+        for (const c of chits) {
+          if (c.status !== 'active') continue;
+          for (let m = 1; m <= c.currentMonth; m++) {
+            const st = getChitMonthState(c, m);
+            if (st.remaining > 0) {
+              const ym = getCalendarYearMonth(c.startMonth, m);
+              unpaidByYM.set(ym, (unpaidByYM.get(ym) ?? 0) + st.remaining);
+            }
+          }
+        }
+
+        const agingRows = Array.from(unpaidByYM.entries())
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([ym, amount]) => {
+            const months = getMonthDiff(ym, tillYM);
+            const interest =
+              heroIntType === 'pct' && heroIntNum > 0
+                ? Math.round((amount * heroIntNum * months) / 100)
+                : 0;
+            const label = getCalendarMonthLabel(ym, 1);
+            return {
+              ym,
+              label,
+              shortLabel: label.replace(' 20', ' '),
+              amount,
+              months,
+              interest,
+            };
+          });
+
+        const agingInterest = agingRows.reduce((sum, r) => sum + r.interest, 0);
         const computedInterest =
           totals.combinedPendingDue > 0 && heroIntNum > 0
             ? heroIntType === 'pct'
-              ? Math.round((totals.combinedPendingDue * heroIntNum * heroMosNum) / 100)
+              ? agingRows.length > 0
+                ? agingInterest
+                : Math.round((totals.combinedPendingDue * heroIntNum) / 100)
               : Math.round(heroIntNum)
             : 0;
         const totalWithInterest = totals.combinedPendingDue + computedInterest;
         const interestFormulaText =
           heroIntType === 'pct'
-            ? `${heroIntNum}%/mo × ${heroMosNum} mo${heroMosNum !== 1 ? 's' : ''}`
+            ? agingRows.length > 0
+              ? `${heroIntNum}%/mo aging till ${shortTill}`
+              : `${heroIntNum}%/mo`
             : 'flat interest';
 
-        const buildHeroInterestMsg = () =>
-          [
+        const buildHeroInterestMsg = () => {
+          const lines: string[] = [
             `Namaste ${member.name} garu,`,
             '',
             'PENDING AMOUNT WITH INTEREST',
             '----------------------------',
-            `Pending Amount : ${formatINR(totals.combinedPendingDue)}`,
-            `Interest       : +${formatINR(computedInterest)} (${interestFormulaText})`,
-            `TOTAL PAYABLE  : *${formatINR(totalWithInterest)}*`,
-            '',
-            'Please clear at the earliest. Thank you!',
-            organizerName ? `- ${organizerName}` : '',
-          ]
-            .filter(Boolean)
-            .join('\n');
+          ];
+          if (heroIntType === 'pct' && agingRows.length > 0) {
+            for (const r of agingRows) {
+              if (r.months > 0) {
+                lines.push(
+                  `- ${r.shortLabel} to ${shortTill} (${r.months}m): ${formatINR(r.amount)} x ${heroIntNum}% = +${formatINR(r.interest)}`
+                );
+              } else {
+                lines.push(`- ${r.shortLabel} (Current, 0m): ${formatINR(r.amount)} = +₹0`);
+              }
+            }
+            if (totals.loanIntDue > 0) {
+              lines.push(`- Loan Interest Due: ${formatINR(totals.loanIntDue)}`);
+            }
+            lines.push('----------------------------');
+          }
+          lines.push(`Pending Amount : ${formatINR(totals.combinedPendingDue)}`);
+          lines.push(`Interest       : +${formatINR(computedInterest)} (${interestFormulaText})`);
+          lines.push(`TOTAL PAYABLE  : *${formatINR(totalWithInterest)}*`);
+          lines.push('');
+          lines.push('Please clear at the earliest. Thank you!');
+          if (organizerName) lines.push(`- ${organizerName}`);
+          return lines.join('\n');
+        };
 
         return (
           <section className="hero-card" style={{ padding: 18 }}>
@@ -657,7 +705,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 )}
 
                 {/* Live Total With Interest directly under the actual pending value */}
-                {showPendingInterest && totals.combinedPendingDue > 0 && computedInterest > 0 && (
+                {showPendingInterest && totals.combinedPendingDue > 0 && heroIntNum > 0 && (
                   <div
                     style={{
                       marginTop: 8,
@@ -775,7 +823,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   border: '1px solid rgba(255, 255, 255, 0.16)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 7,
+                  gap: 8,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -788,10 +836,10 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     className="num"
                     value={heroIntValue}
                     onChange={(e) => setHeroIntValue(e.target.value.replace(/[^0-9.,]/g, ''))}
-                    placeholder={heroIntType === 'pct' ? 'e.g. 2' : '₹ amount'}
+                    placeholder={heroIntType === 'pct' ? 'e.g. 3' : '₹ amount'}
                     aria-label="Enter interest value"
                     style={{
-                      width: heroIntType === 'pct' ? 68 : 96,
+                      width: heroIntType === 'pct' ? 62 : 96,
                       minHeight: 30,
                       padding: '4px 8px',
                       borderRadius: 8,
@@ -841,29 +889,26 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
 
                   {heroIntType === 'pct' && (
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.75)' }}>×</span>
+                      <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.75)' }}>Till</span>
                       <input
-                        type="text"
-                        inputMode="decimal"
+                        type="month"
                         className="num"
-                        value={heroIntMonths}
-                        onChange={(e) => setHeroIntMonths(e.target.value.replace(/[^0-9.]/g, '').slice(0, 4))}
-                        aria-label="Delay months"
+                        value={tillYM}
+                        onChange={(e) => setHeroTillMonth(e.target.value || curYM)}
+                        aria-label="Calculate interest till month"
                         style={{
-                          width: 44,
-                          minHeight: 30,
-                          padding: '4px 6px',
+                          minHeight: 28,
+                          padding: '2px 6px',
                           borderRadius: 8,
                           border: '1px solid rgba(255, 255, 255, 0.25)',
                           background: 'rgba(255, 255, 255, 0.12)',
                           color: '#ffffff',
-                          fontSize: 13,
+                          fontSize: 11.5,
                           fontWeight: 700,
-                          textAlign: 'center',
                           outline: 'none',
+                          colorScheme: 'dark',
                         }}
                       />
-                      <span style={{ fontSize: 11.2, color: 'rgba(255,255,255,0.75)' }}>mo</span>
                     </div>
                   )}
 
@@ -889,7 +934,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 {/* Quick % chips + Send WhatsApp when calculated */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                    {['1', '1.5', '2', '3'].map((r) => (
+                    {['1', '1.5', '2', '2.5', '3'].map((r) => (
                       <button
                         key={r}
                         type="button"
@@ -918,7 +963,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     ))}
                   </div>
 
-                  {computedInterest > 0 && (
+                  {heroIntNum > 0 && (
                     <div style={{ display: 'flex', gap: 5 }}>
                       <button
                         type="button"
@@ -965,6 +1010,81 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     </div>
                   )}
                 </div>
+
+                {/* Month-by-Month Aging Breakdown */}
+                {heroIntType === 'pct' && agingRows.length > 0 && (
+                  <div
+                    style={{
+                      padding: '7px 9px',
+                      borderRadius: 9,
+                      background: 'rgba(255,255,255,0.07)',
+                      border: '1px solid rgba(255,255,255,0.12)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        color: 'rgba(255,255,255,0.72)',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.03em',
+                      }}
+                    >
+                      <span>Month-by-Month Aging</span>
+                      <span>Till {shortTill}</span>
+                    </div>
+                    {heroIntNum > 0 ? (
+                      agingRows.map((r) => (
+                        <div
+                          key={r.ym}
+                          className="num"
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 6,
+                            fontSize: 11.2,
+                            color: 'rgba(255,255,255,0.9)',
+                            paddingTop: 3,
+                            borderTop: '1px dashed rgba(255,255,255,0.1)',
+                          }}
+                        >
+                          <span style={{ whiteSpace: 'nowrap' }}>
+                            {r.months > 0 ? (
+                              <>
+                                <strong>{r.shortLabel}</strong> → {shortTill}{' '}
+                                <span style={{ color: '#f5dfa2' }}>({r.months}m)</span>
+                              </>
+                            ) : (
+                              <>
+                                <strong>{r.shortLabel}</strong>{' '}
+                                <span style={{ color: 'rgba(255,255,255,0.6)' }}>(0m)</span>
+                              </>
+                            )}
+                          </span>
+                          <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            {formatINR(r.amount)} →{' '}
+                            <strong style={{ color: r.interest > 0 ? '#f5dfa2' : 'rgba(255,255,255,0.65)' }}>
+                              +{formatINR(r.interest)}
+                            </strong>
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <p style={{ margin: 0, fontSize: 11, color: 'rgba(255,255,255,0.72)' }}>
+                        Enter % above to calculate installment-wise interest across {agingRows.length} pending month
+                        {agingRows.length !== 1 ? 's' : ''} ({agingRows[0].shortLabel} → {shortTill}
+                        {agingRows[0].months > 0 ? ` = ${agingRows[0].months}m` : ''}, each next month 1m less).
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
