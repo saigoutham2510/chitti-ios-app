@@ -877,7 +877,9 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                         row.activeChits.map((c) => {
                           const payoutMo = c.payoutDisbursed ? getChitPayoutMonthLabel(c) : null;
                           const durTag =
-                            c.durationMonths === 25 ? '25m Fixed' : `${c.durationMonths}m`;
+                            c.durationMonths === 25 && c.chitValue === 300000
+                              ? '25m Fixed'
+                              : `${c.durationMonths === 25 ? 20 : c.durationMonths}m`;
                           return (
                             <span
                               key={c.id}
@@ -962,7 +964,9 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                         <span>{mem?.name ?? 'Unknown'}</span>
                         <span className="badge badge-brand num">
                           {formatCompactINR(c.chitValue)} •{' '}
-                          {c.durationMonths === 25 ? '25m Fixed' : `${c.durationMonths}m`}
+                          {c.durationMonths === 25 && c.chitValue === 300000
+                            ? '25m Fixed'
+                            : `${c.durationMonths === 25 ? 20 : c.durationMonths}m`}
                         </span>
                       </p>
                       <p className="row-meta num">

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { Member, PersonChit } from '../types';
 import { formatCompactINR, formatINR, getMonthPayout, simulateLift } from '../utils/chitMath';
+import { isFixedThreeLakhChit, normalizeChitRecord } from '../utils/storage';
 import { composeChitPlanExplanationMessage, openWhatsApp } from '../utils/whatsapp';
 import { shareOrDownloadChitPlanImage } from '../utils/planCardImage';
 import stepSavingImg from '../assets/charts/step-saving.webp';
@@ -230,7 +231,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
 
   // Live long-run organizer profit — Regular (20m, ₹1L units) & Fixed (₹3L, 25m) calculated separately
   const portfolioProfit = useMemo(() => {
-    const active = chits.filter((c) => c.status === 'active');
+    const active = chits.filter((c) => c.status === 'active').map(normalizeChitRecord);
     const memberNameById = new Map(members.map((m) => [m.id, m.name]));
 
     const buildPool = (poolChits: PersonChit[], isFixedPool: boolean) => {
@@ -385,11 +386,11 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     };
 
     const regular = buildPool(
-      active.filter((c) => c.durationMonths !== 25),
+      active.filter((c) => !isFixedThreeLakhChit(c)),
       false
     );
     const fixed = buildPool(
-      active.filter((c) => c.durationMonths === 25),
+      active.filter((c) => isFixedThreeLakhChit(c)),
       true
     );
 
@@ -523,7 +524,8 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                 value={String(chitValue)}
                 onChange={(e) => {
                   const v = parseCleanInt(e.target.value);
-                  applyValueAndDuration(v, durationMonths);
+                  const nextDur = durationMonths === 25 && v !== 300000 ? 20 : durationMonths;
+                  applyValueAndDuration(v, nextDur);
                 }}
               />
             </div>

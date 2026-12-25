@@ -498,13 +498,23 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     e.preventDefault();
     if (chitValue <= 0 || durationMonths < 2) return;
 
-    const finalChitValue = isFixedMonthly ? FIXED_CHIT_VALUE : Math.round(chitValue);
-    const finalDuration = isFixedMonthly ? FIXED_DURATION_MONTHS : durationMonths;
+    const isValidFixed =
+      isFixedMonthly ||
+      (durationMonths === FIXED_DURATION_MONTHS && Math.round(chitValue) === FIXED_CHIT_VALUE);
+    const finalChitValue = isValidFixed ? FIXED_CHIT_VALUE : Math.round(chitValue);
+    const finalDuration = isValidFixed
+      ? FIXED_DURATION_MONTHS
+      : durationMonths === FIXED_DURATION_MONTHS
+      ? 20
+      : durationMonths;
     const now = new Date().toISOString();
     const safeCur = Math.max(1, Math.min(finalDuration, currentMonth));
     const safeDueDay = Math.max(1, Math.min(28, dueDay));
-    const safeBase = Math.round(baseInstallment);
-    const safeExtra = isFixedMonthly
+    const safeBase =
+      !isValidFixed && durationMonths === FIXED_DURATION_MONTHS
+        ? Math.round(finalChitValue / 20)
+        : Math.round(baseInstallment);
+    const safeExtra = isValidFixed
       ? 0
       : finalDuration === 20 && postLiftExtra === 0
       ? Math.round(finalChitValue * 0.01)

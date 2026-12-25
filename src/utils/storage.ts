@@ -275,6 +275,72 @@ export function createSampleData(): AppData {
   };
 }
 
+export const FIXED_ONLY_CHIT_VALUE = 300000;
+export const FIXED_ONLY_DURATION = 25;
+
+/** Fixed (25 months) is ONLY valid for ₹3,00,000 chits */
+export function isFixedThreeLakhChit(chit: { chitValue: number; durationMonths: number }): boolean {
+  return (
+    Math.round(Number(chit.durationMonths) || 0) === FIXED_ONLY_DURATION &&
+    Math.round(Number(chit.chitValue) || 0) === FIXED_ONLY_CHIT_VALUE
+  );
+}
+
+/**
+ * Enforces the domain rule: 25-month Fixed is exclusively for ₹3,00,000 chits.
+ * Any other chit saved with 25 months is automatically converted to 20-month Regular
+ * with standard base (chitValue / 20) and post-lift extra (1% of chitValue).
+ */
+export function normalizeChitRecord(c: PersonChit): PersonChit {
+  const rawVal = Math.max(0, Math.round(Number(c.chitValue) || 0));
+  const rawDur = Math.max(2, Math.min(60, Math.round(Number(c.durationMonths) || 20)));
+  const wasInvalidFixed = rawDur === FIXED_ONLY_DURATION && rawVal !== FIXED_ONLY_CHIT_VALUE;
+  const dur = wasInvalidFixed ? 20 : rawDur;
+  const cur = Math.max(1, Math.min(dur, c.currentMonth || 1));
+  const lift = c.liftMonth != null ? Math.min(dur, c.liftMonth) : null;
+
+  const cleanPayments: Record<number, PaymentEntry[]> = {};
+  if (c.payments && typeof c.payments === 'object') {
+    for (const [k, v] of Object.entries(c.payments)) {
+      const mNum = Number(k);
+      if (mNum >= 1 && mNum <= dur && Array.isArray(v)) {
+        cleanPayments[mNum] = v;
+      }
+    }
+  }
+
+  const baseInstallment = wasInvalidFixed
+    ? rawVal > 0
+      ? Math.round(rawVal / 20)
+      : Math.max(0, Math.round(Number(c.baseInstallment) || 0))
+    : Math.max(0, Math.round(Number(c.baseInstallment) || 0));
+
+  const normalizedExtra =
+    dur === FIXED_ONLY_DURATION && rawVal === FIXED_ONLY_CHIT_VALUE
+      ? 0
+      : wasInvalidFixed || (dur === 20 && (!c.postLiftExtra || c.postLiftExtra <= 0))
+      ? Math.round(rawVal * 0.01)
+      : Math.max(0, Math.round(Number(c.postLiftExtra) || 0));
+
+  const month1Payout =
+    c.month1Payout > 0 ? Math.round(c.month1Payout) : Math.round(rawVal * 0.95);
+  const monthlyIncrement =
+    c.monthlyIncrement > 0 ? Math.round(c.monthlyIncrement) : Math.round(rawVal * 0.01);
+
+  return {
+    ...c,
+    chitValue: rawVal,
+    durationMonths: dur,
+    currentMonth: cur,
+    liftMonth: lift,
+    baseInstallment,
+    postLiftExtra: normalizedExtra,
+    month1Payout,
+    monthlyIncrement,
+    payments: cleanPayments,
+  };
+}
+
 /** Migrate legacy v1 (batch/groups) backup to v2 (by-person chits) seamlessly */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function normalizeToV2(parsed: any): AppData | null {
@@ -331,36 +397,11 @@ export function normalizeToV2(parsed: any): AppData | null {
     lastBackupAt: parsed.settings?.lastBackupAt,
   };
 
-  // Already v2 — preserve each chit's durationMonths (e.g., 20, 25, or custom) cleanly
+  // Already v2 — enforce ₹3L-only Fixed (25m) rule and normalize any non-₹3L 25m chit to 20m Regular
   if (Array.isArray(parsed.chits)) {
-    const normalizedChits: PersonChit[] = parsed.chits.map((c: PersonChit) => {
-      const dur = Math.max(2, Math.min(60, Math.round(Number(c.durationMonths) || 20)));
-      const cur = Math.max(1, Math.min(dur, c.currentMonth || 1));
-      const lift = c.liftMonth != null ? Math.min(dur, c.liftMonth) : null;
-      const cleanPayments: Record<number, PaymentEntry[]> = {};
-      if (c.payments && typeof c.payments === 'object') {
-        for (const [k, v] of Object.entries(c.payments)) {
-          const mNum = Number(k);
-          if (mNum >= 1 && mNum <= dur && Array.isArray(v)) {
-            cleanPayments[mNum] = v;
-          }
-        }
-      }
-      const normalizedExtra =
-        dur === 25
-          ? 0
-          : dur === 20 && (!c.postLiftExtra || c.postLiftExtra <= 0)
-          ? Math.round((Number(c.chitValue) || 0) * 0.01)
-          : Math.max(0, Math.round(Number(c.postLiftExtra) || 0));
-      return {
-        ...c,
-        durationMonths: dur,
-        currentMonth: cur,
-        liftMonth: lift,
-        postLiftExtra: normalizedExtra,
-        payments: cleanPayments,
-      };
-    });
+    const normalizedChits: PersonChit[] = parsed.chits.map((c: PersonChit) =>
+      normalizeChitRecord(c)
+    );
     return {
       version: 2,
       isSampleData: Boolean(parsed.isSampleData),
@@ -389,31 +430,33 @@ export function normalizeToV2(parsed: any): AppData | null {
             payments[m] = list;
           }
         }
-        chits.push({
-          id: `${g.id}_${s.id}`,
-          memberId: s.memberId,
-          label: g.name,
-          presetKey: g.presetKey || 'custom',
-          chitValue: g.chitValue,
-          durationMonths: dur,
-          baseInstallment: g.baseInstallment,
-          postLiftExtra: g.postLiftExtra,
-          month1Payout: g.month1Payout,
-          monthlyIncrement: g.monthlyIncrement,
-          customPayouts: g.customPayouts,
-          startMonth: g.startMonth,
-          dueDay: g.dueDay || 10,
-          currentMonth: Math.max(1, Math.min(dur, g.currentMonth || 1)),
-          liftMonth: s.liftMonth != null ? Math.min(dur, s.liftMonth) : null,
-          payoutDisbursed: Boolean(s.payoutDisbursed),
-          payoutDate: s.payoutDate,
-          payoutMode: s.payoutMode,
-          suretyNote: s.suretyNote,
-          status: g.status === 'completed' ? 'completed' : 'active',
-          payments,
-          notes: g.notes,
-          createdAt: g.createdAt || new Date().toISOString(),
-        });
+        chits.push(
+          normalizeChitRecord({
+            id: `${g.id}_${s.id}`,
+            memberId: s.memberId,
+            label: g.name,
+            presetKey: g.presetKey || 'custom',
+            chitValue: g.chitValue,
+            durationMonths: dur,
+            baseInstallment: g.baseInstallment,
+            postLiftExtra: g.postLiftExtra,
+            month1Payout: g.month1Payout,
+            monthlyIncrement: g.monthlyIncrement,
+            customPayouts: g.customPayouts,
+            startMonth: g.startMonth,
+            dueDay: g.dueDay || 10,
+            currentMonth: Math.max(1, Math.min(dur, g.currentMonth || 1)),
+            liftMonth: s.liftMonth != null ? Math.min(dur, s.liftMonth) : null,
+            payoutDisbursed: Boolean(s.payoutDisbursed),
+            payoutDate: s.payoutDate,
+            payoutMode: s.payoutMode,
+            suretyNote: s.suretyNote,
+            status: g.status === 'completed' ? 'completed' : 'active',
+            payments,
+            notes: g.notes,
+            createdAt: g.createdAt || new Date().toISOString(),
+          })
+        );
       }
     }
     return {
@@ -433,8 +476,21 @@ export function loadAppData(): AppData {
   try {
     const rawV2 = localStorage.getItem(STORAGE_KEY);
     if (rawV2) {
-      const normalized = normalizeToV2(JSON.parse(rawV2));
-      if (normalized) return normalized;
+      const parsed = JSON.parse(rawV2);
+      const hadInvalidFixed =
+        Array.isArray(parsed?.chits) &&
+        parsed.chits.some(
+          (c: PersonChit) =>
+            Math.round(Number(c?.durationMonths) || 0) === FIXED_ONLY_DURATION &&
+            Math.round(Number(c?.chitValue) || 0) !== FIXED_ONLY_CHIT_VALUE
+        );
+      const normalized = normalizeToV2(parsed);
+      if (normalized) {
+        if (hadInvalidFixed) {
+          saveAppData(normalized);
+        }
+        return normalized;
+      }
     }
 
     // Check legacy v1 storage (preserve any real data user entered)

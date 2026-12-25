@@ -41,7 +41,13 @@ import {
   todayISO,
 } from './utils/chitMath';
 import { formatShortDate, getLoanLiveSummary } from './utils/interestMath';
-import { createEmptyData, exportJsonBackup, loadAppData, saveAppData } from './utils/storage';
+import {
+  createEmptyData,
+  exportJsonBackup,
+  loadAppData,
+  normalizeChitRecord,
+  saveAppData,
+} from './utils/storage';
 import {
   isVaultSyncConfigured,
   loadVaultSyncConfig,
@@ -377,12 +383,13 @@ export const App: React.FC = () => {
   };
 
   const handleCreateChits = (createdChits: PersonChit[], newMembers?: Member[]) => {
+    const cleanChits = createdChits.map(normalizeChitRecord);
     const addedMembers = newMembers ?? [];
     updateData((prev) => ({
       ...prev,
       isSampleData: false,
       members: addedMembers.length > 0 ? [...prev.members, ...addedMembers] : prev.members,
-      chits: [...createdChits, ...prev.chits],
+      chits: [...cleanChits, ...prev.chits],
     }));
 
     const distinctMemberIds = Array.from(new Set(createdChits.map((c) => c.memberId)));
@@ -446,9 +453,10 @@ export const App: React.FC = () => {
   };
 
   const handleUpdateChit = (updated: PersonChit) => {
+    const clean = normalizeChitRecord(updated);
     updateData((prev) => ({
       ...prev,
-      chits: prev.chits.map((c) => (c.id === updated.id ? updated : c)),
+      chits: prev.chits.map((c) => (c.id === clean.id ? clean : c)),
     }));
   };
 

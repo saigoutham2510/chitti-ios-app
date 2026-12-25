@@ -170,7 +170,7 @@ export async function renderMemberStatementBlob({
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    const isFixed = c.durationMonths === 25 || c.postLiftExtra <= 0;
+    const isFixed = c.durationMonths === 25 && c.chitValue === 300000;
     const title = getChitDisplayName(c);
     ctx.fillStyle = '#111827';
     ctx.font = `800 16px ${fontSans}`;

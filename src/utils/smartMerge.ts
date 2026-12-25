@@ -7,6 +7,7 @@ import type {
   PaymentEntry,
   PersonChit,
 } from '../types';
+import { normalizeChitRecord } from './storage';
 
 export interface MergeSummary {
   addedPeople: number;
@@ -77,7 +78,7 @@ function mergeChit(
       ? { ...(local.customPayouts ?? {}), ...(incoming.customPayouts ?? {}) }
       : undefined;
 
-  const merged: PersonChit = {
+  const merged: PersonChit = normalizeChitRecord({
     ...local,
     ...incoming,
     // Keep progression / payout states if either phone recorded them
@@ -93,7 +94,7 @@ function mergeChit(
       local.status === 'completed' || incoming.status === 'completed' ? 'completed' : 'active',
     customPayouts,
     payments: mergedPayments,
-  };
+  });
 
   return { merged, addedPayments };
 }
@@ -249,15 +250,16 @@ export function smartMergeAppData(
 
   // 2) Chits
   const chitMap = new Map<string, PersonChit>();
-  for (const c of local.chits) chitMap.set(c.id, c);
+  for (const c of local.chits) chitMap.set(c.id, normalizeChitRecord(c));
   for (const c of incoming.chits) {
-    const existing = chitMap.get(c.id);
+    const cleanIncoming = normalizeChitRecord(c);
+    const existing = chitMap.get(cleanIncoming.id);
     if (!existing) {
-      chitMap.set(c.id, c);
+      chitMap.set(cleanIncoming.id, cleanIncoming);
       summary.addedChits += 1;
     } else {
-      const { merged, addedPayments } = mergeChit(existing, c);
-      chitMap.set(c.id, merged);
+      const { merged, addedPayments } = mergeChit(existing, cleanIncoming);
+      chitMap.set(cleanIncoming.id, merged);
       summary.addedChitPayments += addedPayments;
     }
   }

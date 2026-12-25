@@ -1553,11 +1553,13 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       <span>{getChitDisplayName(chit)}</span>
                       <span
                         className={`badge num ${
-                          chit.durationMonths === 25 ? 'badge-gold' : 'badge-brand'
+                          chit.durationMonths === 25 && chit.chitValue === 300000
+                            ? 'badge-gold'
+                            : 'badge-brand'
                         }`}
                         style={{ fontSize: 11 }}
                       >
-                        {chit.durationMonths === 25
+                        {chit.durationMonths === 25 && chit.chitValue === 300000
                           ? '25 Mos • Fixed'
                           : chit.durationMonths === 20
                           ? '20 Mos • Regular'
@@ -1575,7 +1577,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       </span>
                     </p>
                     {(() => {
-                      const isFixed = chit.durationMonths === 25 || chit.postLiftExtra <= 0;
+                      const isFixed = chit.durationMonths === 25 && chit.chitValue === 300000;
                       const preAmt = chit.baseInstallment;
                       const postAmt = chit.baseInstallment + chit.postLiftExtra;
                       const isPostActive = Boolean(

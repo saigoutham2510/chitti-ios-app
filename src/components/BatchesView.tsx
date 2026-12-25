@@ -109,7 +109,7 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
     for (const c of data.chits) {
       if (c.status !== 'active') continue;
 
-      const isFixed = c.durationMonths === 25 && (c.postLiftExtra <= 0 || c.chitValue === 300000);
+      const isFixed = c.durationMonths === 25 && c.chitValue === 300000;
       const clubKey = `${c.chitValue}|${isFixed ? 'fixed' : c.durationMonths}|${c.startMonth}`;
       let club = clubMap.get(clubKey);
 
