@@ -94,6 +94,12 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
   const [eDueDate, setEDueDate] = useState('');
   const [eSurety, setESurety] = useState('');
   const [eNotes, setENotes] = useState('');
+  const [pendingCycleAction, setPendingCycleAction] = useState<
+    | { kind: 'single'; loan: MoneyLoan; cycle: number; date: string; amount: number }
+    | { kind: 'past'; loan: MoneyLoan; cycles: Array<{ cycle: number; date: string }>; amount: number }
+    | null
+  >(null);
+  const [cycleBankStep, setCycleBankStep] = useState(false);
 
   if (loans.length === 0) return null;
 
@@ -234,13 +240,6 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
     }
     return list;
   };
-
-  const [pendingCycleAction, setPendingCycleAction] = useState<
-    | { kind: 'single'; loan: MoneyLoan; cycle: number; date: string; amount: number }
-    | { kind: 'past'; loan: MoneyLoan; cycles: Array<{ cycle: number; date: string }>; amount: number }
-    | null
-  >(null);
-  const [cycleBankStep, setCycleBankStep] = useState(false);
 
   const handleConfirmCycleMode = (mode: PaymentMode, bankAccount?: string) => {
     if (!pendingCycleAction) return;
