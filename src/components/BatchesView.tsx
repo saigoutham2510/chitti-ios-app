@@ -39,6 +39,7 @@ interface AmountStartClub {
   isFixed: boolean;
   startMonth: string;
   startLabel: string;
+  endLabel: string;
   currentMonth: number;
   amountTitle: string;
   template: BatchPrefillTemplate;
@@ -114,6 +115,7 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
 
       if (!club) {
         const startLabel = getCalendarMonthLabel(c.startMonth, 1);
+        const endLabel = getCalendarMonthLabel(c.startMonth, c.durationMonths);
         const valTag = formatCompactINR(c.chitValue);
         const amountTitle = isFixed ? `${valTag} Fixed (25m)` : `${valTag} Club`;
         club = {
@@ -123,6 +125,7 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
           isFixed,
           startMonth: c.startMonth,
           startLabel,
+          endLabel,
           currentMonth: getRealtimeCurrentMonth(c.startMonth, c.durationMonths),
           amountTitle,
           template: {
@@ -263,6 +266,7 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
         return (
           b.amountLabel.toLowerCase().includes(q) ||
           c.startLabel.toLowerCase().includes(q) ||
+          c.endLabel.toLowerCase().includes(q) ||
           c.slots.some((s) => s.member?.name.toLowerCase().includes(q))
         );
       });
@@ -479,13 +483,14 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
                   return (
                     bucket.amountLabel.toLowerCase().includes(q) ||
                     club.startLabel.toLowerCase().includes(q) ||
+                    club.endLabel.toLowerCase().includes(q) ||
                     (s.member?.name.toLowerCase().includes(q) ?? false)
                   );
                 });
 
                 return (
                   <div key={club.key} className="card list-stack" style={{ gap: 10, padding: 14 }}>
-                    {/* Club Header (Start Date + Add Person / Add Multiple) */}
+                    {/* Club Header (Start → End Date + Add Person / Add Multiple) */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                       <button
                         type="button"
@@ -497,14 +502,16 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
                         <p
                           className="row-title num"
                           style={{
-                            fontSize: 14.8,
+                            fontSize: 14.6,
                             display: 'flex',
                             alignItems: 'center',
                             gap: 6,
                             flexWrap: 'wrap',
                           }}
                         >
-                          <span>Started {club.startLabel}</span>
+                          <span>
+                            {club.startLabel} → {club.endLabel}
+                          </span>
                           <span className="badge badge-upcoming" style={{ fontSize: 10.5 }}>
                             M{club.currentMonth}/{club.durationMonths}
                           </span>
