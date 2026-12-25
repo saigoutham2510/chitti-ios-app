@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardPaste,
   Cloud,
   CloudDownload,
@@ -11,9 +13,11 @@ import {
   Eye,
   EyeOff,
   FolderSync,
+  History,
   KeyRound,
   Lock,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Smartphone,
   Unlink,
@@ -25,9 +29,12 @@ import {
   clearVaultSyncConfig,
   decodeVaultPairCode,
   encodeVaultPairCode,
+  fetchVaultHistory,
+  fetchVaultSnapshotAtCommit,
   isVaultSyncConfigured,
   saveVaultSyncConfig,
   testGithubVaultConnection,
+  type VaultBackupRevision,
   type VaultSyncConfig,
 } from '../utils/githubSync';
 import {
@@ -52,6 +59,7 @@ interface SyncSheetProps {
   onUpdateSyncConfig: (cfg: VaultSyncConfig) => void;
   onTriggerSync: (mode: 'smart' | 'push' | 'pull', overrideCfg?: VaultSyncConfig) => Promise<void>;
   onApplyMergedData: (next: AppData, toastMsg: string) => void;
+  onRestoreCloudBackup: (restored: AppData, toastMsg: string) => Promise<void>;
   onMarkBackupSaved: () => void;
   onShowToast: (msg: string) => void;
 }
@@ -66,6 +74,7 @@ export const SyncSheet: React.FC<SyncSheetProps> = ({
   onUpdateSyncConfig,
   onTriggerSync,
   onApplyMergedData,
+  onRestoreCloudBackup,
   onMarkBackupSaved,
   onShowToast,
 }) => {
@@ -86,6 +95,21 @@ export const SyncSheet: React.FC<SyncSheetProps> = ({
   const [localError, setLocalError] = useState<string | null>(null);
   const [fileBusy, setFileBusy] = useState(false);
 
+  // Recent Cloud Backups (auto-versioned GitHub commits)
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [revisions, setRevisions] = useState<VaultBackupRevision[]>([]);
+  const [previewLoadingSha, setPreviewLoadingSha] = useState<string | null>(null);
+  const [previewBackup, setPreviewBackup] = useState<{
+    commitSha: string;
+    shortSha: string;
+    dateLabel: string;
+    data: AppData;
+    device?: string;
+  } | null>(null);
+  const [restoringSha, setRestoringSha] = useState<string | null>(null);
+
   const mergeFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -100,9 +124,91 @@ export const SyncSheet: React.FC<SyncSheetProps> = ({
     setShowPairPaste(false);
     setPairCodeInput('');
     setRevealedPairCode(null);
+    setShowHistory(false);
+    setHistoryError(null);
+    setPreviewBackup(null);
+    setPreviewLoadingSha(null);
+    setRestoringSha(null);
   }, [open, syncConfig]);
 
-  const isBusy = syncStatus === 'syncing' || testing;
+  const isBusy = syncStatus === 'syncing' || testing || Boolean(restoringSha);
+
+  const loadBackupHistory = async () => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const list = await fetchVaultHistory(syncConfig, 15);
+      setRevisions(list);
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : 'Could not load cloud backups.');
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleToggleHistory = () => {
+    const nextOpen = !showHistory;
+    setShowHistory(nextOpen);
+    setPreviewBackup(null);
+    if (nextOpen && revisions.length === 0 && !historyLoading) {
+      void loadBackupHistory();
+    }
+  };
+
+  const formatRevisionDate = (iso: string): string => {
+    if (!iso) return 'Unknown time';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  };
+
+  const handlePreviewRevision = async (rev: VaultBackupRevision) => {
+    if (previewBackup?.commitSha === rev.commitSha) {
+      setPreviewBackup(null);
+      return;
+    }
+    setPreviewLoadingSha(rev.commitSha);
+    setHistoryError(null);
+    try {
+      const snap = await fetchVaultSnapshotAtCommit(syncConfig, rev.commitSha, data);
+      setPreviewBackup({
+        commitSha: rev.commitSha,
+        shortSha: rev.shortSha,
+        dateLabel: formatRevisionDate(snap.updatedAt || rev.date),
+        data: snap.data,
+        device: snap.device,
+      });
+    } catch (err) {
+      setHistoryError(
+        err instanceof Error ? err.message : 'Could not decrypt this backup snapshot.'
+      );
+    } finally {
+      setPreviewLoadingSha(null);
+    }
+  };
+
+  const handleConfirmRestoreBackup = async () => {
+    if (!previewBackup) return;
+    setRestoringSha(previewBackup.commitSha);
+    setHistoryError(null);
+    try {
+      await onRestoreCloudBackup(
+        previewBackup.data,
+        `Restored backup from ${previewBackup.dateLabel} ✓`
+      );
+      setPreviewBackup(null);
+      void loadBackupHistory();
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : 'Restore failed.');
+    } finally {
+      setRestoringSha(null);
+    }
+  };
 
   const handleApplyPairCode = () => {
     const raw = pairCodeInput.trim();
@@ -587,6 +693,253 @@ export const SyncSheet: React.FC<SyncSheetProps> = ({
                   </p>
                 </div>
               )}
+
+              {/* Recent Cloud Backups (Auto-saved GitHub Version History) */}
+              <div
+                style={{
+                  paddingTop: 8,
+                  borderTop: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={handleToggleHistory}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    width: '100%',
+                    padding: '6px 2px',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    <History size={16} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
+                    <div>
+                      <p className="row-title" style={{ fontSize: 13.5 }}>
+                        Recent Cloud Backups
+                      </p>
+                      <p className="row-meta" style={{ fontSize: 11.5 }}>
+                        Auto-saved on every sync • Restore any past version
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--brand-primary-text)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {showHistory ? 'Hide' : 'View'}
+                    {showHistory ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  </span>
+                </button>
+
+                {showHistory && (
+                  <div
+                    className="list-stack"
+                    style={{
+                      gap: 7,
+                      background: 'var(--bg-subtle)',
+                      borderRadius: 12,
+                      padding: 9,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                      }}
+                    >
+                      <span style={{ fontSize: 11.5, color: 'var(--ink-muted)', fontWeight: 600 }}>
+                        {historyLoading
+                          ? 'Loading cloud backups…'
+                          : `${revisions.length} recent encrypted snapshot${revisions.length === 1 ? '' : 's'}`}
+                      </span>
+                      <button
+                        type="button"
+                        className="section-action"
+                        style={{ fontSize: 11.5 }}
+                        disabled={historyLoading}
+                        onClick={() => void loadBackupHistory()}
+                      >
+                        <RefreshCw size={12} className={historyLoading ? 'spin-icon' : ''} />
+                        Refresh
+                      </button>
+                    </div>
+
+                    {historyError && (
+                      <p style={{ fontSize: 12, color: 'var(--status-pending)', margin: 0 }}>
+                        {historyError}
+                      </p>
+                    )}
+
+                    {!historyLoading && revisions.length === 0 && !historyError && (
+                      <p className="helper-text" style={{ margin: 0 }}>
+                        No cloud backup history yet. Tap Sync Now to create your first snapshot.
+                      </p>
+                    )}
+
+                    {revisions.length > 0 && (
+                      <div
+                        className="list-stack"
+                        style={{ gap: 6, maxHeight: 240, overflowY: 'auto' }}
+                      >
+                        {revisions.map((rev, idx) => {
+                          const isCurrent = idx === 0;
+                          const isPreviewOpen = previewBackup?.commitSha === rev.commitSha;
+                          const isLoadingThis = previewLoadingSha === rev.commitSha;
+                          const isRestoringThis = restoringSha === rev.commitSha;
+                          return (
+                            <div
+                              key={rev.commitSha}
+                              style={{
+                                background: 'var(--bg-surface)',
+                                borderRadius: 10,
+                                border: isPreviewOpen
+                                  ? '1px solid var(--brand-primary)'
+                                  : '1px solid var(--border-subtle)',
+                                padding: '8px 10px',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 7,
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 8,
+                                }}
+                              >
+                                <div style={{ minWidth: 0 }}>
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 6,
+                                      flexWrap: 'wrap',
+                                    }}
+                                  >
+                                    <span
+                                      className="num"
+                                      style={{
+                                        fontSize: 12.8,
+                                        fontWeight: 700,
+                                        color: 'var(--ink-primary)',
+                                      }}
+                                    >
+                                      {formatRevisionDate(rev.date)}
+                                    </span>
+                                    {isCurrent && (
+                                      <span
+                                        className="badge badge-paid"
+                                        style={{ fontSize: 10, padding: '1px 6px' }}
+                                      >
+                                        Latest
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span
+                                    className="num"
+                                    style={{ fontSize: 11, color: 'var(--ink-muted)' }}
+                                  >
+                                    #{rev.shortSha}
+                                  </span>
+                                </div>
+
+                                {!isCurrent && (
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm ${isPreviewOpen ? 'btn-secondary' : 'btn-outline'}`}
+                                    style={{ minHeight: 28, padding: '0 10px', fontSize: 11.8 }}
+                                    disabled={isBusy || isLoadingThis}
+                                    onClick={() => void handlePreviewRevision(rev)}
+                                  >
+                                    <RotateCcw size={12} />
+                                    {isLoadingThis
+                                      ? 'Reading…'
+                                      : isPreviewOpen
+                                      ? 'Cancel'
+                                      : 'Restore'}
+                                  </button>
+                                )}
+                              </div>
+
+                              {isPreviewOpen && previewBackup && (
+                                <div
+                                  style={{
+                                    background: 'var(--brand-primary-soft)',
+                                    borderRadius: 9,
+                                    padding: '8px 10px',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: 7,
+                                  }}
+                                >
+                                  <p
+                                    className="num"
+                                    style={{
+                                      fontSize: 12,
+                                      fontWeight: 600,
+                                      color: 'var(--brand-primary-text)',
+                                      margin: 0,
+                                    }}
+                                  >
+                                    {previewBackup.data.members.length} people •{' '}
+                                    {previewBackup.data.chits.length} chits •{' '}
+                                    {previewBackup.data.loans.length} interest
+                                    {previewBackup.device ? ` • via ${previewBackup.device}` : ''}
+                                  </p>
+                                  <p className="helper-text" style={{ margin: 0, fontSize: 11.2 }}>
+                                    Restoring replaces your current ledger with this snapshot and syncs it to your other devices. Your current version stays saved in this list too.
+                                  </p>
+                                  <div style={{ display: 'flex', gap: 6 }}>
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary btn-sm"
+                                      style={{ flex: 1, minHeight: 32, fontSize: 12 }}
+                                      disabled={isRestoringThis}
+                                      onClick={() => void handleConfirmRestoreBackup()}
+                                    >
+                                      <RotateCcw size={13} />
+                                      {isRestoringThis ? 'Restoring…' : 'Confirm Restore'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline btn-sm"
+                                      style={{ minHeight: 32, fontSize: 12, background: 'var(--bg-surface)' }}
+                                      disabled={isRestoringThis}
+                                      onClick={() => setPreviewBackup(null)}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </>
           ) : (
             <form onSubmit={handleConnectAndSync} className="list-stack" style={{ gap: 10 }}>

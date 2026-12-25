@@ -572,3 +572,111 @@ export async function runVaultSync(
     throw err;
   }
 }
+
+export interface VaultBackupRevision {
+  commitSha: string;
+  shortSha: string;
+  date: string;
+  message: string;
+}
+
+/**
+ * Fetches recent commit history for the encrypted vault file in the private GitHub repo.
+ * Every automatic sync creates a commit, so GitHub automatically acts as versioned cloud backups.
+ */
+export async function fetchVaultHistory(
+  cfg: VaultSyncConfig,
+  limit = 15
+): Promise<VaultBackupRevision[]> {
+  if (!isVaultSyncConfigured(cfg)) {
+    throw new Error('Connect Cloud Sync first to view backup history.');
+  }
+  const owner = encodeURIComponent(cfg.owner.trim());
+  const repo = encodeURIComponent(cfg.repo.trim());
+  const filePath = encodeURIComponent(cfg.path.trim() || 'vault.enc');
+  const url = `https://api.github.com/repos/${owner}/${repo}/commits?path=${filePath}&per_page=${Math.max(1, Math.min(30, limit))}`;
+
+  const res = await fetch(url, {
+    headers: githubHeaders(cfg.token),
+    cache: 'no-store',
+  });
+
+  if (res.status === 401) {
+    throw new Error('GitHub token expired or unauthorized.');
+  }
+  if (res.status === 404 || res.status === 409) {
+    return [];
+  }
+  if (!res.ok) {
+    throw new Error(`Could not load backup history (${res.status}).`);
+  }
+
+  const commits = (await res.json()) as Array<{
+    sha?: string;
+    commit?: {
+      message?: string;
+      author?: { date?: string };
+      committer?: { date?: string };
+    };
+  }>;
+
+  return commits
+    .filter((c): c is typeof c & { sha: string } => Boolean(c.sha))
+    .map((c) => ({
+      commitSha: c.sha,
+      shortSha: c.sha.slice(0, 7),
+      date: c.commit?.committer?.date || c.commit?.author?.date || '',
+      message: (c.commit?.message || 'sync').split('\n')[0],
+    }));
+}
+
+/**
+ * Downloads and decrypts a historical encrypted vault snapshot at a specific GitHub commit SHA.
+ */
+export async function fetchVaultSnapshotAtCommit(
+  cfg: VaultSyncConfig,
+  commitSha: string,
+  localData: AppData
+): Promise<{ data: AppData; device?: string; updatedAt?: string }> {
+  if (!isVaultSyncConfigured(cfg)) {
+    throw new Error('Cloud Sync is not configured.');
+  }
+  const url = `${contentsUrl(cfg)}?ref=${encodeURIComponent(commitSha)}`;
+  const res = await fetch(url, {
+    headers: githubHeaders(cfg.token),
+    cache: 'no-store',
+  });
+
+  if (res.status === 401) {
+    throw new Error('GitHub token expired or unauthorized.');
+  }
+  if (!res.ok) {
+    throw new Error(`Could not load backup snapshot (${res.status}).`);
+  }
+
+  const json = (await res.json()) as { content?: string; download_url?: string };
+  let rawText = '';
+  if (json.content) {
+    rawText = base64ToUtf8(json.content);
+  } else if (json.download_url) {
+    const dlRes = await fetch(json.download_url, {
+      headers: githubHeaders(cfg.token),
+      cache: 'no-store',
+    });
+    if (!dlRes.ok) throw new Error('Could not download backup snapshot.');
+    rawText = await dlRes.text();
+  }
+
+  const parsed = JSON.parse(rawText);
+  if (!isEncryptedVaultEnvelope(parsed)) {
+    throw new Error('This snapshot is not a valid encrypted Jade vault.');
+  }
+
+  const { data: remoteData } = await decryptVault(parsed, cfg.passphrase);
+  const restoredData = applyDeviceLocalSettings(localData, remoteData);
+  return {
+    data: restoredData,
+    device: parsed.device,
+    updatedAt: parsed.updatedAt,
+  };
+}

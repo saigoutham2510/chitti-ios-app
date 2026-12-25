@@ -1717,17 +1717,19 @@ export const App: React.FC = () => {
               <Lock size={16} />
             </button>
           )}
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Save backup file"
-            title="Save backup"
-            onClick={() => {
-              void handleQuickBackup();
-            }}
-          >
-            <Save size={17} />
-          </button>
+          {!isVaultSyncConfigured(syncConfig) && (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Save backup file"
+              title="Save backup"
+              onClick={() => {
+                void handleQuickBackup();
+              }}
+            >
+              <Save size={17} />
+            </button>
+          )}
           <button
             type="button"
             className={`icon-btn ${activeTab === 'settings' && !selectedPerson ? 'primary' : ''}`}
@@ -1943,6 +1945,16 @@ export const App: React.FC = () => {
             onApplyMergedData={(next, toastMsg) => {
               setData(next);
               setSelectedPersonId(null);
+              showToast(toastMsg);
+            }}
+            onRestoreCloudBackup={async (restored, toastMsg) => {
+              skipNextAutoPushRef.current = true;
+              dataRef.current = restored;
+              setData(restored);
+              setSelectedPersonId(null);
+              if (isVaultSyncConfigured(syncConfigRef.current)) {
+                await triggerVaultSync('push', syncConfigRef.current, true);
+              }
               showToast(toastMsg);
             }}
             onMarkBackupSaved={() => {
