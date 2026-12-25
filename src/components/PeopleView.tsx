@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpDown,
   Award,
   Check,
   ChevronRight,
@@ -46,6 +47,7 @@ interface PeopleViewProps {
 
 type ViewMode = 'people' | 'all_chits';
 type PersonFilter = 'all' | 'due' | 'late' | 'paid';
+type PersonSort = 'due_desc' | 'name_asc' | 'value_desc';
 type ChitFilter = 'all' | 'paid_out' | 'not_paid_out' | 'settled';
 
 export const PeopleView: React.FC<PeopleViewProps> = ({
@@ -64,6 +66,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   const [activeSuggIdx, setActiveSuggIdx] = useState(-1);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [personFilter, setPersonFilter] = useState<PersonFilter>('all');
+  const [personSort, setPersonSort] = useState<PersonSort>('due_desc');
   const [chitFilter, setChitFilter] = useState<ChitFilter>('all');
 
   // Add Person modal
@@ -157,19 +160,36 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
     });
   }, [data.members, data.chits, data.loans]);
 
-  const filteredPeople = personRows.filter((row) => {
-    if (personFilter === 'due' && row.combinedPendingDue <= 0) return false;
-    if (personFilter === 'late' && !row.hasLatePayment) return false;
-    if (personFilter === 'paid' && row.combinedPendingDue > 0) return false;
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    const qDigits = q.replace('#', '');
-    return (
-      row.member.name.toLowerCase().includes(q) ||
-      row.member.phone.includes(q) ||
-      row.ledgerNums.some((ln) => ln.includes(q) || ln.replace('#', '') === qDigits)
-    );
-  });
+  const filteredPeople = personRows
+    .filter((row) => {
+      if (personFilter === 'due' && row.combinedPendingDue <= 0) return false;
+      if (personFilter === 'late' && !row.hasLatePayment) return false;
+      if (personFilter === 'paid' && row.combinedPendingDue > 0) return false;
+      const q = query.trim().toLowerCase();
+      if (!q) return true;
+      const qDigits = q.replace('#', '');
+      return (
+        row.member.name.toLowerCase().includes(q) ||
+        row.member.phone.includes(q) ||
+        row.ledgerNums.some((ln) => ln.includes(q) || ln.replace('#', '') === qDigits)
+      );
+    })
+    .sort((a, b) => {
+      if (personSort === 'name_asc') {
+        return a.member.name.localeCompare(b.member.name);
+      }
+      if (personSort === 'value_desc') {
+        return (
+          b.combinedTotalAmount - a.combinedTotalAmount ||
+          a.member.name.localeCompare(b.member.name)
+        );
+      }
+      // due_desc (default)
+      return (
+        b.combinedPendingDue - a.combinedPendingDue ||
+        a.member.name.localeCompare(b.member.name)
+      );
+    });
 
   // Flat "All Chits" list sorted by start date (newest first) then person name
   const sortedChits = useMemo(() => {
@@ -534,19 +554,52 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         </div>
       )}
 
-      {/* Quick Action Bar: Merge Same Person */}
-      {viewMode === 'people' && data.members.length >= 2 && (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <span className="helper-text">Same person listed twice on paper?</span>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            style={{ minHeight: 32, padding: '0 10px', fontSize: 12.5 }}
-            onClick={onOpenMerge}
+      {/* Quick Action Bar: Sort + Merge Same Person */}
+      {viewMode === 'people' && data.members.length >= 1 && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 12,
+              fontWeight: 600,
+              color: 'var(--ink-secondary)',
+            }}
           >
-            <GitMerge size={14} />
-            Merge People
-          </button>
+            <ArrowUpDown size={13} color="var(--brand-primary-text)" />
+            <select
+              aria-label="Sort people"
+              value={personSort}
+              onChange={(e) => setPersonSort(e.target.value as PersonSort)}
+              style={{
+                background: 'var(--bg-surface)',
+                color: 'var(--ink-primary)',
+                border: '1px solid var(--border-strong)',
+                borderRadius: 9,
+                padding: '5px 9px',
+                fontSize: 12.2,
+                fontWeight: 600,
+                cursor: 'pointer',
+                outline: 'none',
+              }}
+            >
+              <option value="due_desc">Sort: Due High → Low</option>
+              <option value="name_asc">Sort: Name A → Z</option>
+              <option value="value_desc">Sort: Total Value</option>
+            </select>
+          </label>
+          {data.members.length >= 2 && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              style={{ minHeight: 32, padding: '0 10px', fontSize: 12.5 }}
+              onClick={onOpenMerge}
+            >
+              <GitMerge size={14} />
+              Merge People
+            </button>
+          )}
         </div>
       )}
 

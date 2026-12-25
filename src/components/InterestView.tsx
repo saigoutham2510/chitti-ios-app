@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Calculator,
@@ -11,8 +11,10 @@ import {
   MessageCircle,
   Percent,
   Plus,
+  Search,
   Trash2,
   User,
+  X,
 } from 'lucide-react';
 import type {
   InterestRateUnit,
@@ -74,6 +76,10 @@ export const InterestView: React.FC<InterestViewProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<'loans' | 'calculator'>('loans');
   const [statusFilter, setStatusFilter] = useState<'active' | 'closed'>('active');
+  const [dueFilter, setDueFilter] = useState<'all' | 'overdue' | 'paid'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Add / Edit Loan Sheet state
   const [showLoanForm, setShowLoanForm] = useState(false);
@@ -110,7 +116,35 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const [calcEnd, setCalcEnd] = useState(() => addCalendarMonthsISO(todayISO(), 6));
 
   const portfolio = useMemo(() => getInterestPortfolio(loans), [loans]);
-  const filteredLoans = loans.filter((l) => l.status === statusFilter);
+  const loansInStatus = useMemo(
+    () => loans.filter((l) => l.status === statusFilter).map((loan) => ({ loan, summary: getLoanLiveSummary(loan) })),
+    [loans, statusFilter]
+  );
+  const overdueLoansCount = useMemo(
+    () => loansInStatus.filter((r) => r.summary.isOverdue || r.summary.interestBalanceDue > 0).length,
+    [loansInStatus]
+  );
+  const paidLoansCount = useMemo(
+    () => loansInStatus.filter((r) => r.summary.interestBalanceDue === 0).length,
+    [loansInStatus]
+  );
+  const filteredLoans = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return loansInStatus
+      .filter(({ loan, summary }) => {
+        if (statusFilter === 'active') {
+          if (dueFilter === 'overdue' && !(summary.isOverdue || summary.interestBalanceDue > 0)) return false;
+          if (dueFilter === 'paid' && summary.interestBalanceDue > 0) return false;
+        }
+        if (!q) return true;
+        return (
+          loan.borrowerName.toLowerCase().includes(q) ||
+          loan.borrowerPhone.includes(q) ||
+          (loan.notes?.toLowerCase().includes(q) ?? false)
+        );
+      })
+      .map((r) => r.loan);
+  }, [loansInStatus, statusFilter, dueFilter, searchQuery]);
   const selectedLoan = loans.find((l) => l.id === selectedLoanId) ?? null;
   const selectedLoanSummary = selectedLoan ? getLoanLiveSummary(selectedLoan) : null;
 
@@ -532,6 +566,175 @@ export const InterestView: React.FC<InterestViewProps> = ({
               Add Loan
             </button>
           </div>
+
+          {/* Search Borrower + Instant Suggestions */}
+          {loans.length > 0 && (
+            <div className="list-stack" style={{ gap: 6 }}>
+              <div className="search-box">
+                <Search size={16} />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={searchQuery}
+                  style={{ paddingRight: searchQuery ? 36 : 14 }}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setTimeout(() => setSearchFocused(false), 160)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setSearchFocused(true);
+                  }}
+                  placeholder="Search borrower name or phone..."
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    className="person-ac-clear"
+                    aria-label="Clear search"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setSearchQuery('');
+                      searchInputRef.current?.focus();
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
+              {searchFocused &&
+                (() => {
+                  const q = searchQuery.trim().toLowerCase();
+                  const uniqueBorrowers = Array.from(
+                    new Map(
+                      loansInStatus.map(({ loan, summary }) => [
+                        loan.borrowerName.trim().toLowerCase(),
+                        { loan, summary },
+                      ])
+                    ).values()
+                  )
+                    .filter(
+                      ({ loan }) =>
+                        !q ||
+                        loan.borrowerName.toLowerCase().includes(q) ||
+                        loan.borrowerPhone.includes(q)
+                    )
+                    .sort((a, b) => {
+                      if (q) {
+                        const aStarts = a.loan.borrowerName.toLowerCase().startsWith(q) ? 0 : 1;
+                        const bStarts = b.loan.borrowerName.toLowerCase().startsWith(q) ? 0 : 1;
+                        if (aStarts !== bStarts) return aStarts - bStarts;
+                      }
+                      return a.loan.borrowerName.localeCompare(b.loan.borrowerName);
+                    });
+                  if (uniqueBorrowers.length === 0) return null;
+                  return (
+                    <div className="person-ac-list" role="listbox" aria-label="Borrower suggestions">
+                      <div className="person-ac-header">
+                        <span>
+                          {q
+                            ? `${uniqueBorrowers.length} matching`
+                            : `Borrowers (${uniqueBorrowers.length})`}
+                        </span>
+                        <span>Tap to open person</span>
+                      </div>
+                      {uniqueBorrowers.slice(0, 30).map(({ loan, summary }) => {
+                        const idx = q ? loan.borrowerName.toLowerCase().indexOf(q) : -1;
+                        return (
+                          <button
+                            key={loan.id}
+                            type="button"
+                            className="person-ac-item"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setSearchFocused(false);
+                              searchInputRef.current?.blur();
+                              onOpenPersonForLoan(loan);
+                            }}
+                          >
+                            <span className="person-ac-avatar">
+                              {loan.borrowerName.trim().slice(0, 2).toUpperCase()}
+                            </span>
+                            <span className="person-ac-meta">
+                              <span className="person-ac-name">
+                                {idx >= 0 ? (
+                                  <>
+                                    {loan.borrowerName.slice(0, idx)}
+                                    <mark className="person-ac-mark">
+                                      {loan.borrowerName.slice(idx, idx + q.length)}
+                                    </mark>
+                                    {loan.borrowerName.slice(idx + q.length)}
+                                  </>
+                                ) : (
+                                  loan.borrowerName
+                                )}
+                              </span>
+                              <span className="person-ac-phone num">
+                                {formatCompactINR(summary.principalRemaining)} •{' '}
+                                {formatINR(summary.monthlyInterestOnRemaining)}/mo
+                              </span>
+                            </span>
+                            {summary.interestBalanceDue > 0 ? (
+                              <span
+                                className="num"
+                                style={{
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  color: 'var(--status-pending)',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {formatCompactINR(summary.interestBalanceDue)} due
+                              </span>
+                            ) : (
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  color: 'var(--status-paid)',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                Paid ✓
+                              </span>
+                            )}
+                            <ChevronRight size={15} color="var(--ink-muted)" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+            </div>
+          )}
+
+          {statusFilter === 'active' && loansInStatus.length > 0 && (
+            <div className="segmented">
+              <button
+                type="button"
+                className={`segmented-btn ${dueFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setDueFilter('all')}
+              >
+                All ({loansInStatus.length})
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${dueFilter === 'overdue' ? 'active' : ''}`}
+                onClick={() => setDueFilter('overdue')}
+              >
+                Due / Overdue ({overdueLoansCount})
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${dueFilter === 'paid' ? 'active' : ''}`}
+                onClick={() => setDueFilter('paid')}
+              >
+                Paid ({paidLoansCount})
+              </button>
+            </div>
+          )}
 
           {filteredLoans.length === 0 ? (
             <div className="empty-state">

@@ -215,7 +215,7 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
       const d = recipients[idx];
       const mem = d.memberId ? members.find((m) => m.id === d.memberId) : undefined;
       const personName = (mem?.name ?? d.customName).trim();
-      const amt = Math.max(0, Math.round(Number(d.amount) || 0));
+      const amt = Math.max(0, Math.round(Number(d.amount.replace(/,/g, '')) || 0));
       if (!personName || amt <= 0) return;
 
       const linkedChit = d.chitId ? chits.find((c) => c.id === d.chitId) : undefined;
@@ -490,13 +490,15 @@ export const AddPayoutSheet: React.FC<AddPayoutSheetProps> = ({
                     </label>
                     <input
                       id={`${idPrefix}-amt`}
-                      type="number"
+                      type="text"
                       inputMode="numeric"
-                      min={1}
                       className="field-input num"
                       value={draft.amount}
                       onChange={(e) =>
-                        updateRow(draft.rowKey, (prev) => ({ ...prev, amount: e.target.value }))
+                        updateRow(draft.rowKey, (prev) => ({
+                          ...prev,
+                          amount: e.target.value.replace(/[^0-9,]/g, ''),
+                        }))
                       }
                       placeholder="e.g., 95000"
                       required

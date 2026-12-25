@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -37,10 +37,19 @@ import {
 } from '../utils/chitMath';
 import { formatShortDate, getInterestPortfolio, getLoanLiveSummary } from '../utils/interestMath';
 import { composeCombinedMemberReminderMessage, openWhatsApp } from '../utils/whatsapp';
-import { ReminderQueueSheet } from './ReminderQueueSheet';
-import { MonthlyReportSheet } from './MonthlyReportSheet';
-import { ForecastSheet } from './ForecastSheet';
-import { ActivityLogSheet } from './ActivityLogSheet';
+
+const ReminderQueueSheet = lazy(() =>
+  import('./ReminderQueueSheet').then((m) => ({ default: m.ReminderQueueSheet }))
+);
+const MonthlyReportSheet = lazy(() =>
+  import('./MonthlyReportSheet').then((m) => ({ default: m.MonthlyReportSheet }))
+);
+const ForecastSheet = lazy(() =>
+  import('./ForecastSheet').then((m) => ({ default: m.ForecastSheet }))
+);
+const ActivityLogSheet = lazy(() =>
+  import('./ActivityLogSheet').then((m) => ({ default: m.ActivityLogSheet }))
+);
 
 interface HomeViewProps {
   data: AppData;
@@ -1468,37 +1477,43 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
       </section>
 
-      {/* Guided WhatsApp Reminder Queue Sheet */}
-      <ReminderQueueSheet
-        open={showReminderQueue}
-        pendingPeople={metrics.pendingByPerson}
-        organizerName={data.settings.organizerName}
-        onClose={() => setShowReminderQueue(false)}
-        onShowToast={onShowToast}
-      />
+      <Suspense fallback={null}>
+        {showReminderQueue && (
+          <ReminderQueueSheet
+            open={showReminderQueue}
+            pendingPeople={metrics.pendingByPerson}
+            organizerName={data.settings.organizerName}
+            onClose={() => setShowReminderQueue(false)}
+            onShowToast={onShowToast}
+          />
+        )}
 
-      {/* Monthly Cash-Flow & Mode Breakdown Sheet */}
-      <MonthlyReportSheet
-        open={showMonthlyReport}
-        data={data}
-        onClose={() => setShowMonthlyReport(false)}
-        onShowToast={onShowToast}
-      />
+        {showMonthlyReport && (
+          <MonthlyReportSheet
+            open={showMonthlyReport}
+            data={data}
+            onClose={() => setShowMonthlyReport(false)}
+            onShowToast={onShowToast}
+          />
+        )}
 
-      {/* 6-Month / 12-Month Cash-Flow Forecast Sheet */}
-      <ForecastSheet
-        open={showForecast}
-        onClose={() => setShowForecast(false)}
-        data={data}
-      />
+        {showForecast && (
+          <ForecastSheet
+            open={showForecast}
+            onClose={() => setShowForecast(false)}
+            data={data}
+          />
+        )}
 
-      {/* Daily Activity & Audit Log Sheet */}
-      <ActivityLogSheet
-        open={showActivityLog}
-        onClose={() => setShowActivityLog(false)}
-        data={data}
-        onOpenPerson={onOpenPerson}
-      />
+        {showActivityLog && (
+          <ActivityLogSheet
+            open={showActivityLog}
+            onClose={() => setShowActivityLog(false)}
+            data={data}
+            onOpenPerson={onOpenPerson}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };

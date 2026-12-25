@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Check, Contact, Search } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Contact, Minus, Plus, Search } from 'lucide-react';
 import type { Member, PaymentEntry, PersonChit } from '../types';
 import {
   PRESET_PLANS,
@@ -51,10 +51,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   const [extraStr, setExtraStr] = useState('1000');
   const [m1PayoutStr, setM1PayoutStr] = useState('95000');
   const [incrementStr, setIncrementStr] = useState('1000');
+  const [showPayoutSettings, setShowPayoutSettings] = useState(false);
   const [startMonth, setStartMonth] = useState(() => getCurrentYearMonth());
   const [currentMonthStr, setCurrentMonthStr] = useState('1');
   const [markPriorPaid, setMarkPriorPaid] = useState(true);
-  const [dueDay, setDueDay] = useState(10);
+  const [dueDayStr, setDueDayStr] = useState('10');
   const [quantity, setQuantity] = useState(1);
   const [label, setLabel] = useState('');
   const wasOpenRef = useRef(false);
@@ -71,6 +72,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   const month1Payout = parseIntClean(m1PayoutStr);
   const monthlyIncrement = parseIntClean(incrementStr);
   const currentMonth = Math.max(1, Math.min(durationMonths, parseIntClean(currentMonthStr) || 1));
+  const dueDay = Math.max(1, Math.min(28, parseIntClean(dueDayStr) || 10));
 
   // Only reset form when sheet transitions from closed -> open
   React.useEffect(() => {
@@ -78,6 +80,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
       setSavedContacts(loadSavedContacts());
       setShowContactPicker(false);
       setContactSearch('');
+      setShowPayoutSettings(false);
       if (defaultMemberId) {
         const m = members.find((item) => item.id === defaultMemberId);
         setSelectedMemberId(defaultMemberId);
@@ -717,32 +720,72 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
             </>
           )}
 
-          <div className="field-row-2">
-            <div className="field-group">
-              <label className="field-label" htmlFor="ac-m1">Month 1 Payout (₹)</label>
-              <input
-                id="ac-m1"
-                type="text"
-                inputMode="numeric"
-                className="field-input num"
-                value={m1PayoutStr}
-                onChange={(e) => setM1PayoutStr(e.target.value.replace(/[^0-9,]/g, ''))}
-                required
-              />
+          <button
+            type="button"
+            onClick={() => setShowPayoutSettings((v) => !v)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              width: '100%',
+              padding: '8px 10px',
+              borderRadius: 10,
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-subtle)',
+              color: 'var(--ink-secondary)',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+              textAlign: 'left',
+            }}
+          >
+            <span className="num" style={{ minWidth: 0 }}>
+              Payout Chart: <strong>{formatINR(month1Payout)}</strong> (M1) •{' '}
+              <strong>+{formatINR(monthlyIncrement)}</strong>/mo
+            </span>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 3,
+                color: 'var(--brand-primary-text)',
+                flexShrink: 0,
+              }}
+            >
+              {showPayoutSettings ? 'Hide' : 'Edit'}
+              {showPayoutSettings ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </span>
+          </button>
+
+          {showPayoutSettings && (
+            <div className="field-row-2">
+              <div className="field-group">
+                <label className="field-label" htmlFor="ac-m1">Month 1 Payout (₹)</label>
+                <input
+                  id="ac-m1"
+                  type="text"
+                  inputMode="numeric"
+                  className="field-input num"
+                  value={m1PayoutStr}
+                  onChange={(e) => setM1PayoutStr(e.target.value.replace(/[^0-9,]/g, ''))}
+                  required
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="ac-step">Payout Step / Mo (₹)</label>
+                <input
+                  id="ac-step"
+                  type="text"
+                  inputMode="numeric"
+                  className="field-input num"
+                  value={incrementStr}
+                  onChange={(e) => setIncrementStr(e.target.value.replace(/[^0-9,]/g, ''))}
+                  required
+                />
+              </div>
             </div>
-            <div className="field-group">
-              <label className="field-label" htmlFor="ac-step">Payout Step / Mo (₹)</label>
-              <input
-                id="ac-step"
-                type="text"
-                inputMode="numeric"
-                className="field-input num"
-                value={incrementStr}
-                onChange={(e) => setIncrementStr(e.target.value.replace(/[^0-9,]/g, ''))}
-                required
-              />
-            </div>
-          </div>
+          )}
         </div>
 
         <div className="field-row-2">
@@ -805,27 +848,54 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
 
         <div className="field-row-2">
           <div className="field-group">
-            <label className="field-label" htmlFor="ac-qty">How Many Chits?</label>
-            <input
-              id="ac-qty"
-              type="number"
-              min={1}
-              max={10}
-              className="field-input num"
-              value={quantity}
-              onChange={(e) => setQuantity(Number(e.target.value))}
-            />
+            <span className="field-label">How Many Chits?</span>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 6,
+                minHeight: 44,
+                padding: '4px 6px',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--border-strong)',
+                background: 'var(--bg-surface)',
+              }}
+            >
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ width: 32, height: 32 }}
+                aria-label="Decrease chit count"
+                disabled={quantity <= 1}
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              >
+                <Minus size={14} />
+              </button>
+              <span className="num" style={{ fontWeight: 700, fontSize: 15 }}>
+                {quantity}
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ width: 32, height: 32 }}
+                aria-label="Increase chit count"
+                disabled={quantity >= 10}
+                onClick={() => setQuantity((q) => Math.min(10, q + 1))}
+              >
+                <Plus size={14} />
+              </button>
+            </div>
           </div>
           <div className="field-group">
-            <label className="field-label" htmlFor="ac-due">Due Day</label>
+            <label className="field-label" htmlFor="ac-due">Due Day (1–28)</label>
             <input
               id="ac-due"
-              type="number"
-              min={1}
-              max={28}
+              type="text"
+              inputMode="numeric"
               className="field-input num"
-              value={dueDay}
-              onChange={(e) => setDueDay(Number(e.target.value))}
+              value={dueDayStr}
+              onChange={(e) => setDueDayStr(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
             />
           </div>
         </div>

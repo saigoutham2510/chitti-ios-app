@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   Award,
   Calculator,
@@ -44,22 +44,49 @@ import {
 } from './utils/githubSync';
 import { composeSimpleReceiptMessage, openWhatsApp } from './utils/whatsapp';
 import { HomeView } from './components/HomeView';
-import { PeopleView } from './components/PeopleView';
-import { PayoutsView } from './components/PayoutsView';
-import { PersonDetailView } from './components/PersonDetailView';
-import { InterestView } from './components/InterestView';
-import { ChartsView } from './components/ChartsView';
-import { SettingsView } from './components/SettingsView';
-import { AddChitSheet } from './components/AddChitSheet';
-import { AddLoanSheet } from './components/AddLoanSheet';
-import { AddPayoutSheet, type PayoutSubmission } from './components/AddPayoutSheet';
-import { PaymentSheet } from './components/PaymentSheet';
 import { PasscodeLock } from './components/PasscodeLock';
 import { BottomSheet } from './components/BottomSheet';
-import { MergePeopleSheet, type MergePeoplePayload } from './components/MergePeopleSheet';
-import { SyncSheet } from './components/SyncSheet';
+import type { PayoutSubmission } from './components/AddPayoutSheet';
+import type { MergePeoplePayload } from './components/MergePeopleSheet';
 import { decodeImportFromHash } from './utils/importLink';
 import appIcon from './assets/app-icon.png';
+
+const PeopleView = lazy(() =>
+  import('./components/PeopleView').then((m) => ({ default: m.PeopleView }))
+);
+const PayoutsView = lazy(() =>
+  import('./components/PayoutsView').then((m) => ({ default: m.PayoutsView }))
+);
+const PersonDetailView = lazy(() =>
+  import('./components/PersonDetailView').then((m) => ({ default: m.PersonDetailView }))
+);
+const InterestView = lazy(() =>
+  import('./components/InterestView').then((m) => ({ default: m.InterestView }))
+);
+const ChartsView = lazy(() =>
+  import('./components/ChartsView').then((m) => ({ default: m.ChartsView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const AddChitSheet = lazy(() =>
+  import('./components/AddChitSheet').then((m) => ({ default: m.AddChitSheet }))
+);
+const AddLoanSheet = lazy(() =>
+  import('./components/AddLoanSheet').then((m) => ({ default: m.AddLoanSheet }))
+);
+const AddPayoutSheet = lazy(() =>
+  import('./components/AddPayoutSheet').then((m) => ({ default: m.AddPayoutSheet }))
+);
+const PaymentSheet = lazy(() =>
+  import('./components/PaymentSheet').then((m) => ({ default: m.PaymentSheet }))
+);
+const MergePeopleSheet = lazy(() =>
+  import('./components/MergePeopleSheet').then((m) => ({ default: m.MergePeopleSheet }))
+);
+const SyncSheet = lazy(() =>
+  import('./components/SyncSheet').then((m) => ({ default: m.SyncSheet }))
+);
 
 type MainTab = 'home' | 'people' | 'payouts' | 'interest' | 'charts' | 'settings';
 
@@ -411,13 +438,33 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteMember = (memberId: string) => {
+    const memberObj = data.members.find((m) => m.id === memberId);
+    const snapshotMembers = data.members;
+    const snapshotChits = data.chits;
+    const snapshotLoans = data.loans;
+    const snapshotExtraPayouts = data.extraPayouts ?? [];
+
     updateData((prev) => ({
       ...prev,
       members: prev.members.filter((m) => m.id !== memberId),
       chits: prev.chits.filter((c) => c.memberId !== memberId),
+      loans: prev.loans.filter((l) => l.memberId !== memberId),
+      extraPayouts: (prev.extraPayouts ?? []).filter((mp) => mp.memberId !== memberId),
     }));
     setSelectedPersonId(null);
-    showToast('Person deleted');
+    showToast(`Deleted ${memberObj?.name ?? 'person'}`, {
+      undoAction: () => {
+        updateData((prev) => ({
+          ...prev,
+          members: snapshotMembers,
+          chits: snapshotChits,
+          loans: snapshotLoans,
+          extraPayouts: snapshotExtraPayouts,
+        }));
+        setSelectedPersonId(memberId);
+        showToast(`Restored ${memberObj?.name ?? 'person'}`);
+      },
+    });
   };
 
   const handleMergePeople = (payload: MergePeoplePayload) => {
@@ -611,11 +658,53 @@ export const App: React.FC = () => {
   };
 
   const handleAddLoan = (loan: MoneyLoan) => {
-    updateData((prev) => ({
-      ...prev,
-      isSampleData: false,
-      loans: [loan, ...prev.loans],
-    }));
+    updateData((prev) => {
+      const nameKey = loan.borrowerName.trim().toLowerCase();
+      let resolvedMemberId =
+        loan.memberId && prev.members.some((m) => m.id === loan.memberId)
+          ? loan.memberId
+          : undefined;
+      let nextMembers = prev.members;
+
+      if (!resolvedMemberId && nameKey) {
+        const matched = prev.members.find((m) => m.name.trim().toLowerCase() === nameKey);
+        if (matched) {
+          resolvedMemberId = matched.id;
+          if (!matched.phone && loan.borrowerPhone.trim()) {
+            nextMembers = prev.members.map((m) =>
+              m.id === matched.id ? { ...m, phone: loan.borrowerPhone.trim() } : m
+            );
+          }
+        } else {
+          const newMember: Member = {
+            id: generateId('mem'),
+            name: loan.borrowerName.trim(),
+            phone: loan.borrowerPhone.trim(),
+            createdAt: new Date().toISOString(),
+          };
+          resolvedMemberId = newMember.id;
+          nextMembers = [...prev.members, newMember];
+        }
+      }
+
+      const linkedLoan: MoneyLoan = resolvedMemberId
+        ? { ...loan, memberId: resolvedMemberId }
+        : loan;
+
+      // Also auto-link any prior unlinked loans sharing this exact borrower name
+      const nextLoans = prev.loans.map((l) =>
+        !l.memberId && resolvedMemberId && l.borrowerName.trim().toLowerCase() === nameKey
+          ? { ...l, memberId: resolvedMemberId }
+          : l
+      );
+
+      return {
+        ...prev,
+        isSampleData: false,
+        members: nextMembers,
+        loans: [linkedLoan, ...nextLoans],
+      };
+    });
   };
 
   const handleUpdateLoan = (updated: MoneyLoan) => {
@@ -626,11 +715,29 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteLoan = (loanId: string) => {
+    const deletedIndex = data.loans.findIndex((l) => l.id === loanId);
+    const deletedLoan = deletedIndex >= 0 ? data.loans[deletedIndex] : null;
     updateData((prev) => ({
       ...prev,
       loans: prev.loans.filter((l) => l.id !== loanId),
     }));
-    showToast('Interest entry deleted');
+    showToast(
+      deletedLoan ? `Deleted interest for ${deletedLoan.borrowerName}` : 'Interest entry deleted',
+      deletedLoan
+        ? {
+            undoAction: () => {
+              updateData((prev) => {
+                if (prev.loans.some((l) => l.id === deletedLoan.id)) return prev;
+                const next = [...prev.loans];
+                const idx = Math.min(deletedIndex, next.length);
+                next.splice(idx, 0, deletedLoan);
+                return { ...prev, loans: next };
+              });
+              showToast('Restored interest entry');
+            },
+          }
+        : undefined
+    );
   };
 
   const handleOpenPersonForLoan = (loan: MoneyLoan) => {
@@ -645,7 +752,11 @@ export const App: React.FC = () => {
     if (matched) {
       updateData((prev) => ({
         ...prev,
-        loans: prev.loans.map((l) => (l.id === loan.id ? { ...l, memberId: matched.id } : l)),
+        loans: prev.loans.map((l) =>
+          l.id === loan.id || (!l.memberId && l.borrowerName.trim().toLowerCase() === nameKey)
+            ? { ...l, memberId: matched.id }
+            : l
+        ),
       }));
       setActiveTab('people');
       setSelectedPersonId(matched.id);
@@ -662,7 +773,11 @@ export const App: React.FC = () => {
       ...prev,
       isSampleData: false,
       members: [...prev.members, newMember],
-      loans: prev.loans.map((l) => (l.id === loan.id ? { ...l, memberId: newMember.id } : l)),
+      loans: prev.loans.map((l) =>
+        l.id === loan.id || (!l.memberId && l.borrowerName.trim().toLowerCase() === nameKey)
+          ? { ...l, memberId: newMember.id }
+          : l
+      ),
     }));
     setActiveTab('people');
     setSelectedPersonId(newMember.id);
@@ -1394,6 +1509,13 @@ export const App: React.FC = () => {
 
       {/* Main Content Area */}
       <main className="main-content">
+        <Suspense
+          fallback={
+            <div className="card" style={{ textAlign: 'center', padding: 28, color: 'var(--ink-muted)' }}>
+              Loading…
+            </div>
+          }
+        >
         {selectedPerson ? (
           <PersonDetailView
             appData={data}
@@ -1520,6 +1642,7 @@ export const App: React.FC = () => {
             onShowToast={showToast}
           />
         )}
+        </Suspense>
       </main>
 
       {/* Bottom 5-Tab iOS Navigation Bar */}
@@ -1555,38 +1678,42 @@ export const App: React.FC = () => {
       </nav>
 
       {/* Global Modals */}
-      <SyncSheet
-        open={showSyncSheet}
-        onClose={() => setShowSyncSheet(false)}
-        data={data}
-        syncConfig={syncConfig}
-        syncStatus={syncStatus}
-        syncError={syncError}
-        onUpdateSyncConfig={(nextCfg) => {
-          setSyncConfig(nextCfg);
-          syncConfigRef.current = nextCfg;
-          if (!isVaultSyncConfigured(nextCfg)) {
-            setSyncStatus('idle');
-            setSyncError(null);
-          }
-        }}
-        onTriggerSync={(mode, overrideCfg) => triggerVaultSync(mode, overrideCfg, false)}
-        onApplyMergedData={(next, toastMsg) => {
-          setData(next);
-          setSelectedPersonId(null);
-          showToast(toastMsg);
-        }}
-        onMarkBackupSaved={() => {
-          updateData((prev) => ({
-            ...prev,
-            settings: {
-              ...prev.settings,
-              lastBackupAt: new Date().toISOString(),
-            },
-          }));
-        }}
-        onShowToast={showToast}
-      />
+      <Suspense fallback={null}>
+        {showSyncSheet && (
+          <SyncSheet
+            open={showSyncSheet}
+            onClose={() => setShowSyncSheet(false)}
+            data={data}
+            syncConfig={syncConfig}
+            syncStatus={syncStatus}
+            syncError={syncError}
+            onUpdateSyncConfig={(nextCfg) => {
+              setSyncConfig(nextCfg);
+              syncConfigRef.current = nextCfg;
+              if (!isVaultSyncConfigured(nextCfg)) {
+                setSyncStatus('idle');
+                setSyncError(null);
+              }
+            }}
+            onTriggerSync={(mode, overrideCfg) => triggerVaultSync(mode, overrideCfg, false)}
+            onApplyMergedData={(next, toastMsg) => {
+              setData(next);
+              setSelectedPersonId(null);
+              showToast(toastMsg);
+            }}
+            onMarkBackupSaved={() => {
+              updateData((prev) => ({
+                ...prev,
+                settings: {
+                  ...prev.settings,
+                  lastBackupAt: new Date().toISOString(),
+                },
+              }));
+            }}
+            onShowToast={showToast}
+          />
+        )}
+      </Suspense>
 
       <BottomSheet
         open={showAddChoice}
@@ -1730,55 +1857,67 @@ export const App: React.FC = () => {
         </div>
       </BottomSheet>
 
-      <AddChitSheet
-        open={addChitModal.open}
-        members={data.members}
-        defaultMemberId={addChitModal.memberId}
-        onClose={() => setAddChitModal({ open: false })}
-        onCreateChits={handleCreateChits}
-      />
+      <Suspense fallback={null}>
+        {addChitModal.open && (
+          <AddChitSheet
+            open={addChitModal.open}
+            members={data.members}
+            defaultMemberId={addChitModal.memberId}
+            onClose={() => setAddChitModal({ open: false })}
+            onCreateChits={handleCreateChits}
+          />
+        )}
 
-      <AddLoanSheet
-        open={addLoanModal.open}
-        members={data.members}
-        defaultMemberId={addLoanModal.memberId}
-        onClose={() => setAddLoanModal({ open: false })}
-        onCreateLoan={(loan) => {
-          handleAddLoan(loan);
-          showToast(`Added ${formatINR(loan.principal)} interest entry for ${loan.borrowerName} ✓`);
-        }}
-      />
+        {addLoanModal.open && (
+          <AddLoanSheet
+            open={addLoanModal.open}
+            members={data.members}
+            defaultMemberId={addLoanModal.memberId}
+            onClose={() => setAddLoanModal({ open: false })}
+            onCreateLoan={(loan) => {
+              handleAddLoan(loan);
+              showToast(`Added ${formatINR(loan.principal)} interest entry for ${loan.borrowerName} ✓`);
+            }}
+          />
+        )}
 
-      <AddPayoutSheet
-        open={addPayoutModal.open}
-        appData={data}
-        members={data.members}
-        chits={data.chits}
-        preselectedMemberId={addPayoutModal.memberId}
-        onClose={() => setAddPayoutModal({ open: false })}
-        onSubmit={handleSavePayouts}
-      />
+        {addPayoutModal.open && (
+          <AddPayoutSheet
+            open={addPayoutModal.open}
+            appData={data}
+            members={data.members}
+            chits={data.chits}
+            preselectedMemberId={addPayoutModal.memberId}
+            onClose={() => setAddPayoutModal({ open: false })}
+            onSubmit={handleSavePayouts}
+          />
+        )}
 
-      <MergePeopleSheet
-        open={mergeModal.open}
-        members={data.members}
-        chits={data.chits}
-        loans={data.loans}
-        preselectedMemberId={mergeModal.preselectedMemberId}
-        onClose={() => setMergeModal({ open: false })}
-        onConfirmMerge={handleMergePeople}
-      />
+        {mergeModal.open && (
+          <MergePeopleSheet
+            open={mergeModal.open}
+            members={data.members}
+            chits={data.chits}
+            loans={data.loans}
+            preselectedMemberId={mergeModal.preselectedMemberId}
+            onClose={() => setMergeModal({ open: false })}
+            onConfirmMerge={handleMergePeople}
+          />
+        )}
 
-      <PaymentSheet
-        open={Boolean(collectTarget)}
-        chit={collectChit}
-        member={collectMember}
-        month={collectTarget?.month ?? 1}
-        organizerName={data.settings.organizerName}
-        onClose={() => setCollectTarget(null)}
-        onAddMultiMonthPayment={handleAddMultiMonthPayment}
-        onDeletePayment={handleDeletePayment}
-      />
+        {Boolean(collectTarget) && (
+          <PaymentSheet
+            open={Boolean(collectTarget)}
+            chit={collectChit}
+            member={collectMember}
+            month={collectTarget?.month ?? 1}
+            organizerName={data.settings.organizerName}
+            onClose={() => setCollectTarget(null)}
+            onAddMultiMonthPayment={handleAddMultiMonthPayment}
+            onDeletePayment={handleDeletePayment}
+          />
+        )}
+      </Suspense>
 
       {/* 1-Tap Private Data Import Confirmation Sheet */}
       <BottomSheet

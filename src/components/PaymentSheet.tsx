@@ -62,7 +62,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
     }
   }, [open, chit?.id, month]);
 
-  const numericAmount = Math.max(0, Math.round(Number(amount) || 0));
+  const numericAmount = Math.max(0, Math.round(Number(amount.replace(/,/g, '')) || 0));
 
   const splitPreview = useMemo(() => {
     if (!chit || !state || numericAmount <= 0) return [];
@@ -249,13 +249,11 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
             </label>
             <input
               id="pay-amount"
-              type="number"
+              type="text"
               inputMode="numeric"
-              min={1}
-              step={1}
               className="field-input num"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => setAmount(e.target.value.replace(/[^0-9,]/g, ''))}
               placeholder={`Balance ${state.remaining} (or enter multi-month total)`}
               required
             />
