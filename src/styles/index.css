@@ -275,8 +275,8 @@ button {
   border-top: 1px solid var(--border-subtle);
   padding: 6px 4px calc(var(--safe-bottom) + 6px);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 2px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 1px;
 }
 
 .tab-item {
@@ -284,11 +284,11 @@ button {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 6px 4px;
+  gap: 2px;
+  padding: 5px 2px;
   border-radius: 12px;
   color: var(--ink-muted);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   transition: color 0.15s ease, transform 0.12s ease;
   min-height: 48px;
