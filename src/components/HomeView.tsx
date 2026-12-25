@@ -107,8 +107,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showMonthlyReport, setShowMonthlyReport] = useState(false);
   const [showForecast, setShowForecast] = useState(false);
   const [showActivityLog, setShowActivityLog] = useState(false);
-  const [showAllLateOverdue, setShowAllLateOverdue] = useState(false);
+  const [showAllChitOverdue, setShowAllChitOverdue] = useState(false);
+  const [showAllInterestOverdue, setShowAllInterestOverdue] = useState(false);
 
+  const currentYM = getCurrentYearMonth();
   const metrics = useMemo(() => getOwnerDashboard(data), [data]);
   const interest = useMemo(() => getInterestPortfolio(data.loans), [data.loans]);
   const payouts = useMemo(() => getUpcomingPayouts(data), [data]);
@@ -116,18 +118,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const completedForDelete = useMemo(() => getCompletedChitsForDelete(data), [data]);
   const outOfSyncCount = useMemo(() => getOutOfSyncChitsCount(data.chits), [data.chits]);
   const currentMonthReport = useMemo(
-    () => getMonthlyCashFlowReport(data, getCurrentYearMonth()),
-    [data]
+    () => getMonthlyCashFlowReport(data, currentYM),
+    [data, currentYM]
   );
 
-  const unifiedOverdueItems = useMemo<UnifiedOverdueItem[]>(() => {
+  const chitOverdueItems = useMemo<UnifiedOverdueItem[]>(() => {
     const items: UnifiedOverdueItem[] = [];
-
     for (const p of metrics.pendingByPerson) {
       if (p.hasPastMonthOverdue) {
         const sinceShort = p.dueSinceLabel.replace(' 20', ' ');
         const chitTag = p.pendingChitsCount > 1 ? ` • ${p.pendingChitsCount} chits` : '';
-        const detail = `Chit • Due ${p.dueMonthsCount} mo${p.dueMonthsCount > 1 ? 's' : ''} (since ${sinceShort})${chitTag}`;
+        const detail = `Due ${p.dueMonthsCount} mo${p.dueMonthsCount > 1 ? 's' : ''} (since ${sinceShort})${chitTag}`;
         items.push({
           id: `chit_${p.memberId}`,
           kind: 'chit',
@@ -140,11 +141,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
         });
       }
     }
+    return items.sort((a, b) => b.overdueDays - a.overdueDays || b.amount - a.amount);
+  }, [metrics.pendingByPerson]);
 
+  const interestOverdueItems = useMemo<UnifiedOverdueItem[]>(() => {
+    const items: UnifiedOverdueItem[] = [];
     for (const loan of data.loans) {
       if (loan.status !== 'active') continue;
       const sum = getLoanLiveSummary(loan);
-      if (sum.isOverdue && sum.interestBalanceDue > 0) {
+      const isPastMonth =
+        sum.interestBalanceDue > 0 &&
+        Boolean(sum.overdueSinceDate && sum.overdueSinceDate.slice(0, 7) < currentYM);
+      if (isPastMonth) {
         const sincePart = sum.overdueSinceDate
           ? `since ${formatShortDate(sum.overdueSinceDate)}`
           : '';
@@ -157,17 +165,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
           phone: loan.borrowerPhone,
           amount: sum.interestBalanceDue,
           overdueDays: Math.max(1, sum.overdueMonths) * 30,
-          detail: `Interest • Due ${sum.overdueMonths} mo${sum.overdueMonths > 1 ? 's' : ''}${sincePart ? ` (${sincePart})` : ''}`,
+          detail: `Due ${sum.overdueMonths} mo${sum.overdueMonths > 1 ? 's' : ''}${sincePart ? ` (${sincePart})` : ''}`,
         });
       }
     }
-
     return items.sort((a, b) => b.overdueDays - a.overdueDays || b.amount - a.amount);
-  }, [metrics.pendingByPerson, data.loans]);
+  }, [data.loans, currentYM]);
 
-  const unifiedOverdueTotal = useMemo(
-    () => unifiedOverdueItems.reduce((sum, item) => sum + item.amount, 0),
-    [unifiedOverdueItems]
+  const chitOverdueTotal = useMemo(
+    () => chitOverdueItems.reduce((sum, item) => sum + item.amount, 0),
+    [chitOverdueItems]
+  );
+
+  const interestOverdueTotal = useMemo(
+    () => interestOverdueItems.reduce((sum, item) => sum + item.amount, 0),
+    [interestOverdueItems]
   );
 
   const combinedExpected =
@@ -886,8 +898,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </section>
 
-      {/* Unified Past-Month Due (Chits + Money Interest) */}
-      {unifiedOverdueItems.length > 0 && (
+      {/* Past-Month Due — Chits (Separate from Interest) */}
+      {chitOverdueItems.length > 0 && (
         <section>
           <div className="section-header">
             <h2
@@ -900,13 +912,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
               }}
             >
               <AlertCircle size={15} />
-              Past-Month Due ({unifiedOverdueItems.length})
+              Chits Past-Month Due ({chitOverdueItems.length})
             </h2>
             <span
               className="badge badge-pending num"
               style={{ fontWeight: 700 }}
             >
-              {formatCompactINR(unifiedOverdueTotal)}
+              {formatCompactINR(chitOverdueTotal)}
             </span>
           </div>
 
@@ -914,9 +926,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             className="list-card"
             style={{ borderColor: 'rgba(220, 38, 38, 0.28)' }}
           >
-            {(showAllLateOverdue
-              ? unifiedOverdueItems
-              : unifiedOverdueItems.slice(0, 5)
+            {(showAllChitOverdue
+              ? chitOverdueItems
+              : chitOverdueItems.slice(0, 5)
             ).map((item) => (
               <div
                 key={item.id}
@@ -930,39 +942,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   onClick={() => {
                     if (item.memberId) {
                       onOpenPerson(item.memberId);
-                    } else if (item.kind === 'loan') {
-                      onOpenInterest();
                     }
                   }}
                 >
-                  <p
-                    className="row-title"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <span>{item.name}</span>
-                    <span
-                      className="badge"
-                      style={{
-                        background:
-                          item.kind === 'loan'
-                            ? 'var(--brand-gold-soft)'
-                            : 'var(--status-pending-bg)',
-                        color:
-                          item.kind === 'loan'
-                            ? 'var(--brand-gold-ink-strong)'
-                            : 'var(--status-pending)',
-                        fontSize: 10.5,
-                        padding: '1px 6px',
-                      }}
-                    >
-                      {item.kind === 'loan' ? 'Interest' : 'Chit'}
-                    </span>
-                  </p>
+                  <p className="row-title">{item.name}</p>
                   <p className="row-meta num">{item.detail}</p>
                 </button>
 
@@ -995,11 +978,149 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       border: '1px solid rgba(21, 128, 61, 0.25)',
                     }}
                     title={`Mark ${formatINR(item.amount)} paid`}
-                    aria-label={`Mark ${item.name} overdue amount paid`}
+                    aria-label={`Mark ${item.name} overdue chit amount paid`}
                     onClick={() => {
-                      if (item.kind === 'chit' && item.memberId) {
+                      if (item.memberId) {
                         onQuickPayAllForPerson(item.memberId);
-                      } else if (item.kind === 'loan' && item.loanId) {
+                      }
+                    }}
+                  >
+                    <Check size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      background: 'rgba(37, 211, 102, 0.14)',
+                      color: '#15803d',
+                      border: '1px solid rgba(37, 211, 102, 0.3)',
+                    }}
+                    title={`Send WhatsApp reminder to ${item.name}`}
+                    aria-label={`WhatsApp remind ${item.name}`}
+                    onClick={() => {
+                      const msg = composeCombinedMemberReminderMessage({
+                        memberName: item.name,
+                        totalDue: item.amount,
+                        organizerName: data.settings.organizerName,
+                      });
+                      openWhatsApp(item.phone, msg);
+                    }}
+                  >
+                    <MessageCircle size={15} />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {chitOverdueItems.length > 5 && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{
+                  width: '100%',
+                  borderRadius: 0,
+                  borderLeft: 'none',
+                  borderRight: 'none',
+                  borderBottom: 'none',
+                }}
+                onClick={() => setShowAllChitOverdue((v) => !v)}
+              >
+                {showAllChitOverdue
+                  ? 'Show Fewer'
+                  : `Show All ${chitOverdueItems.length} Chits Past-Month Due`}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Past-Month Due — Money Interest (Separate from Chits) */}
+      {interestOverdueItems.length > 0 && (
+        <section>
+          <div className="section-header">
+            <h2
+              className="section-title"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                color: 'var(--brand-gold-ink-strong)',
+              }}
+            >
+              <Percent size={15} />
+              Interest Past-Month Due ({interestOverdueItems.length})
+            </h2>
+            <span
+              className="badge badge-gold num"
+              style={{ fontWeight: 700 }}
+            >
+              {formatCompactINR(interestOverdueTotal)}
+            </span>
+          </div>
+
+          <div
+            className="list-card"
+            style={{ borderColor: 'rgba(184, 134, 45, 0.32)' }}
+          >
+            {(showAllInterestOverdue
+              ? interestOverdueItems
+              : interestOverdueItems.slice(0, 5)
+            ).map((item) => (
+              <div
+                key={item.id}
+                className="list-row"
+                style={{ padding: '10px 12px', gap: 10 }}
+              >
+                <button
+                  type="button"
+                  className="row-main"
+                  style={{ textAlign: 'left', cursor: 'pointer' }}
+                  onClick={() => {
+                    if (item.memberId) {
+                      onOpenPerson(item.memberId);
+                    } else {
+                      onOpenInterest();
+                    }
+                  }}
+                >
+                  <p className="row-title">{item.name}</p>
+                  <p className="row-meta num">{item.detail}</p>
+                </button>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    flexShrink: 0,
+                  }}
+                >
+                  <span
+                    className="num"
+                    style={{
+                      fontWeight: 700,
+                      fontSize: 13.5,
+                      color: 'var(--status-pending)',
+                    }}
+                  >
+                    {formatINR(item.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      background: 'var(--status-paid-bg)',
+                      color: 'var(--status-paid)',
+                      border: '1px solid rgba(21, 128, 61, 0.25)',
+                    }}
+                    title={`Mark ${formatINR(item.amount)} interest paid`}
+                    aria-label={`Mark ${item.name} overdue interest paid`}
+                    onClick={() => {
+                      if (item.loanId) {
                         onQuickPayLoanInterest(item.loanId);
                       }
                     }}
@@ -1033,7 +1154,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             ))}
 
-            {unifiedOverdueItems.length > 5 && (
+            {interestOverdueItems.length > 5 && (
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
@@ -1044,61 +1165,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   borderRight: 'none',
                   borderBottom: 'none',
                 }}
-                onClick={() => setShowAllLateOverdue((v) => !v)}
+                onClick={() => setShowAllInterestOverdue((v) => !v)}
               >
-                {showAllLateOverdue
+                {showAllInterestOverdue
                   ? 'Show Fewer'
-                  : `Show All ${unifiedOverdueItems.length} Past-Month Due`}
+                  : `Show All ${interestOverdueItems.length} Interest Past-Month Due`}
               </button>
             )}
           </div>
         </section>
       )}
-
-      {/* Money Interest Quick Summary */}
-      <button
-        type="button"
-        className="card card-interactive"
-        style={{
-          textAlign: 'left',
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-        }}
-        onClick={onOpenInterest}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
-          <span
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 12,
-              background: 'var(--brand-gold-soft)',
-              color: 'var(--brand-gold-ink-strong)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <Percent size={18} />
-          </span>
-          <div style={{ minWidth: 0 }}>
-            <p className="row-title">
-              Money Interest ({interest.activeLoansCount} active)
-            </p>
-            <p className="row-meta num">
-              {currentMonthReport.label}:{' '}
-              <strong>{formatCompactINR(interest.currentMonthInterestCollected)}</strong> /{' '}
-              {formatCompactINR(interest.currentMonthInterestExpected)} • Pending{' '}
-              {formatCompactINR(interest.currentMonthInterestPending)}
-            </p>
-          </div>
-        </div>
-        <ArrowRight size={16} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
-      </button>
 
       {/* Finishing Final Month (1-Tap Mark Settled) */}
       {finishingChits.length > 0 && (

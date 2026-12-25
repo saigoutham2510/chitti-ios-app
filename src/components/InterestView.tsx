@@ -28,6 +28,7 @@ import {
   formatINR,
   formatPaymentMode,
   generateId,
+  getCurrentYearMonth,
   todayISO,
 } from '../utils/chitMath';
 import {
@@ -88,7 +89,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const effectiveBanks = useMemo(() => getEffectiveBankAccounts(bankAccounts), [bankAccounts]);
   const [subTab, setSubTab] = useState<'loans' | 'calculator'>('loans');
   const [statusFilter, setStatusFilter] = useState<'active' | 'closed'>('active');
-  const [dueFilter, setDueFilter] = useState<'all' | 'overdue' | 'paid'>('all');
+  const [dueFilter, setDueFilter] = useState<'all' | 'due' | 'past_due' | 'paid'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -127,17 +128,26 @@ export const InterestView: React.FC<InterestViewProps> = ({
   const [calcStart, setCalcStart] = useState(todayISO());
   const [calcEnd, setCalcEnd] = useState(() => addCalendarMonthsISO(todayISO(), 6));
 
+  const currentYM = getCurrentYearMonth();
   const portfolio = useMemo(() => getInterestPortfolio(loans), [loans]);
   const loansInStatus = useMemo(
     () => loans.filter((l) => l.status === statusFilter).map((loan) => ({ loan, summary: getLoanLiveSummary(loan) })),
     [loans, statusFilter]
   );
-  const overdueLoansCount = useMemo(
+  const isLoanPastMonthDue = (summary: ReturnType<typeof getLoanLiveSummary>) =>
+    summary.interestBalanceDue > 0 &&
+    Boolean(summary.overdueSinceDate && summary.overdueSinceDate.slice(0, 7) < currentYM);
+
+  const dueLoansCount = useMemo(
     () => loansInStatus.filter((r) => r.summary.isOverdue || r.summary.interestBalanceDue > 0).length,
     [loansInStatus]
   );
+  const pastDueLoansCount = useMemo(
+    () => loansInStatus.filter((r) => isLoanPastMonthDue(r.summary)).length,
+    [loansInStatus, currentYM]
+  );
   const paidLoansCount = useMemo(
-    () => loansInStatus.filter((r) => r.summary.interestBalanceDue === 0).length,
+    () => loansInStatus.filter((r) => r.summary.interestBalanceDue === 0 && !r.summary.isOverdue).length,
     [loansInStatus]
   );
   const filteredLoans = useMemo(() => {
@@ -145,8 +155,9 @@ export const InterestView: React.FC<InterestViewProps> = ({
     return loansInStatus
       .filter(({ loan, summary }) => {
         if (statusFilter === 'active') {
-          if (dueFilter === 'overdue' && !(summary.isOverdue || summary.interestBalanceDue > 0)) return false;
-          if (dueFilter === 'paid' && summary.interestBalanceDue > 0) return false;
+          if (dueFilter === 'due' && !(summary.isOverdue || summary.interestBalanceDue > 0)) return false;
+          if (dueFilter === 'past_due' && !isLoanPastMonthDue(summary)) return false;
+          if (dueFilter === 'paid' && (summary.interestBalanceDue > 0 || summary.isOverdue)) return false;
         }
         if (!q) return true;
         return (
@@ -156,7 +167,7 @@ export const InterestView: React.FC<InterestViewProps> = ({
         );
       })
       .map((r) => r.loan);
-  }, [loansInStatus, statusFilter, dueFilter, searchQuery]);
+  }, [loansInStatus, statusFilter, dueFilter, searchQuery, currentYM]);
   const selectedLoan = loans.find((l) => l.id === selectedLoanId) ?? null;
   const selectedLoanSummary = selectedLoan ? getLoanLiveSummary(selectedLoan) : null;
 
@@ -734,10 +745,17 @@ export const InterestView: React.FC<InterestViewProps> = ({
               </button>
               <button
                 type="button"
-                className={`segmented-btn ${dueFilter === 'overdue' ? 'active' : ''}`}
-                onClick={() => setDueFilter('overdue')}
+                className={`segmented-btn ${dueFilter === 'due' ? 'active' : ''}`}
+                onClick={() => setDueFilter('due')}
               >
-                Due / Overdue ({overdueLoansCount})
+                Due ({dueLoansCount})
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${dueFilter === 'past_due' ? 'active' : ''}`}
+                onClick={() => setDueFilter('past_due')}
+              >
+                Past Mos ({pastDueLoansCount})
               </button>
               <button
                 type="button"
