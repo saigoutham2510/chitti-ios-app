@@ -1814,13 +1814,23 @@ export const App: React.FC = () => {
 
       {/* Top Sticky Bar */}
       <header className="top-bar">
-        <div className="top-bar-brand">
+        <button
+          type="button"
+          className="top-bar-brand"
+          style={{ textAlign: 'left', cursor: 'pointer' }}
+          aria-label="Go to Home tab"
+          onClick={() => {
+            setSelectedPersonId(null);
+            setActiveTab('home');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        >
           <img src={appIcon} alt="Jade icon" className="top-bar-logo" />
           <div style={{ minWidth: 0 }}>
             <p className="top-bar-title">{data.settings.organizerName || 'Jade'}</p>
             <p className="top-bar-subtitle">By Person</p>
           </div>
-        </div>
+        </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
