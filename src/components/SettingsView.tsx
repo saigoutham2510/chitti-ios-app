@@ -98,6 +98,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleToggleLock = (enabled: boolean) => {
+    if (enabled && bioSupported && !bioRegistered) {
+      void handleEnableFaceId();
+      return;
+    }
     setPinEnabled(enabled);
     const validPin = /^\d{4}$/.test(pinCode) ? pinCode : '1234';
     if (!enabled) {
@@ -108,9 +112,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ...data.settings,
       passcodeEnabled: enabled,
       passcode: validPin,
-      biometricEnabled: enabled ? Boolean(data.settings.biometricEnabled && bioRegistered) : false,
+      biometricEnabled: enabled ? Boolean(bioSupported && bioRegistered) : false,
     });
-    onShowToast(enabled ? `App Lock enabled (PIN ${validPin}) ✓` : 'App Lock disabled');
+    onShowToast(
+      enabled
+        ? bioSupported && bioRegistered
+          ? 'Face ID lock enabled ✓'
+          : `App Lock enabled (PIN ${validPin}) ✓`
+        : 'App Lock disabled'
+    );
   };
 
   const handleSavePinOnly = () => {
@@ -313,7 +323,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </span>
             <div>
               <p className="row-title" style={{ fontSize: 15 }}>
-                App Lock (Face ID & PIN)
+                {bioSupported ? 'App Lock (Face ID / Touch ID)' : 'App Lock (4-Digit PIN)'}
               </p>
               <p className="helper-text">
                 Keep Jade private — locks automatically when you leave
@@ -323,74 +333,74 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <input
             type="checkbox"
             aria-label="Enable App Lock"
-            checked={pinEnabled}
+            checked={bioSupported ? Boolean(data.settings.biometricEnabled && bioRegistered) : pinEnabled}
             onChange={(e) => handleToggleLock(e.target.checked)}
             style={{ width: 22, height: 22, accentColor: 'var(--brand-primary)', flexShrink: 0 }}
           />
         </div>
 
-        {/* Face ID / Touch ID Setup — always visible for 1-tap setup */}
-        <div
-          style={{
-            background: 'var(--bg-subtle)',
-            borderRadius: 12,
-            padding: '10px 12px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-            <ScanFace size={18} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
-            <div style={{ minWidth: 0 }}>
-              <p className="row-title" style={{ fontSize: 13.5 }}>
-                Face ID / Touch ID
-                {data.settings.biometricEnabled && bioRegistered && (
-                  <span className="badge badge-paid">
-                    <CheckCircle2 size={11} /> Active
-                  </span>
-                )}
-              </p>
-              <p className="helper-text">
-                {data.settings.biometricEnabled && bioRegistered
-                  ? 'Face ID only — 4-digit PIN is removed while Face ID is active'
-                  : bioSupported
-                  ? 'Tap Enable to unlock Jade with Face ID (no separate PIN needed)'
-                  : 'Tap to register Face ID (iPhone Safari / Home Screen)'}
-              </p>
+        {/* Face ID / Touch ID Setup (shown on devices that support biometrics) */}
+        {bioSupported && (
+          <div
+            style={{
+              background: 'var(--bg-subtle)',
+              borderRadius: 12,
+              padding: '10px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+              <ScanFace size={18} color="var(--brand-primary-text)" style={{ flexShrink: 0 }} />
+              <div style={{ minWidth: 0 }}>
+                <p className="row-title" style={{ fontSize: 13.5 }}>
+                  Face ID / Touch ID
+                  {data.settings.biometricEnabled && bioRegistered && (
+                    <span className="badge badge-paid">
+                      <CheckCircle2 size={11} /> Active
+                    </span>
+                  )}
+                </p>
+                <p className="helper-text">
+                  {data.settings.biometricEnabled && bioRegistered
+                    ? 'Unlock Jade instantly with Face ID / Touch ID'
+                    : 'Tap Enable to lock Jade with Face ID / Touch ID'}
+                </p>
+              </div>
             </div>
+            {data.settings.biometricEnabled && bioRegistered ? (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={handleDisableFaceId}
+              >
+                Turn Off
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={bioBusy}
+                onClick={() => {
+                  void handleEnableFaceId();
+                }}
+              >
+                <ScanFace size={14} />
+                {bioBusy ? 'Setting up...' : 'Enable Face ID'}
+              </button>
+            )}
           </div>
-          {data.settings.biometricEnabled && bioRegistered ? (
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={handleDisableFaceId}
-            >
-              Turn Off
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              disabled={bioBusy}
-              onClick={() => {
-                void handleEnableFaceId();
-              }}
-            >
-              <ScanFace size={14} />
-              {bioBusy ? 'Setting up...' : 'Enable Face ID'}
-            </button>
-          )}
-        </div>
+        )}
 
-        {/* 4-Digit PIN Setup (hidden completely when Face ID is active) */}
-        {!(data.settings.biometricEnabled && bioRegistered) && (
+        {/* 4-Digit PIN Setup (ONLY shown on devices that do NOT have Face ID / Touch ID) */}
+        {!bioSupported && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
             <div className="field-group" style={{ flex: 1 }}>
               <label className="field-label" htmlFor="set-pin">
-                4-Digit PIN {pinEnabled ? '(Active)' : '(For devices without Face ID)'}
+                4-Digit PIN {pinEnabled ? '(Active)' : '(Optional)'}
               </label>
               <input
                 id="set-pin"
@@ -414,7 +424,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
 
-        {pinEnabled && (
+        {(bioSupported ? Boolean(data.settings.biometricEnabled && bioRegistered) : pinEnabled) && (
           <button
             type="button"
             className="btn btn-outline btn-full btn-sm"
