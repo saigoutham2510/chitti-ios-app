@@ -203,8 +203,9 @@ function buildSmartBatchGroup(
   }
 
   const sortedSlots = [...slots].sort((a, b) => {
+    const byStart = a.chit.startMonth.localeCompare(b.chit.startMonth);
+    if (byStart !== 0) return byStart;
     if (b.units !== a.units) return b.units - a.units;
-    if (b.dueThisMonth !== a.dueThisMonth) return b.dueThisMonth - a.dueThisMonth;
     return (a.member?.name ?? '').localeCompare(b.member?.name ?? '');
   });
 
@@ -338,7 +339,7 @@ export function computeSmartBatches(
       byMonth.set(s.chit.startMonth, list);
     }
 
-    const sortedMonths = Array.from(byMonth.keys()).sort((a, b) => b.localeCompare(a));
+    const sortedMonths = Array.from(byMonth.keys()).sort((a, b) => a.localeCompare(b));
     let runningIndex = 1;
     for (const ym of sortedMonths) {
       const monthLabel = getCalendarMonthLabel(ym, 1);
@@ -361,7 +362,7 @@ export function computeSmartBatches(
   }
 
   const fixedBatches: FixedBatchSummary[] = Array.from(fixedSlotsByMonth.entries())
-    .sort((a, b) => b[0].localeCompare(a[0]))
+    .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([ym, slots]) => ({
       startMonth: ym,
       startLabel: getCalendarMonthLabel(ym, 1),
