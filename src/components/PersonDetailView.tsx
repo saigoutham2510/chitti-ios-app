@@ -40,7 +40,7 @@ import {
   getRealtimeCurrentMonth,
   todayISO,
 } from '../utils/chitMath';
-import { getLoanLiveSummary } from '../utils/interestMath';
+import { calculateDuration, getLoanLiveSummary } from '../utils/interestMath';
 import {
   composeCombinedMemberReminderMessage,
   composeLiftMessage,
@@ -122,6 +122,24 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   // Edit Person Modal
   const [showEditPerson, setShowEditPerson] = useState(false);
   const [showPendingInterest, setShowPendingInterest] = useState(false);
+  const [heroIntValue, setHeroIntValue] = useState('');
+  const [heroIntType, setHeroIntType] = useState<'pct' | 'flat'>('pct');
+  const [heroIntMonths, setHeroIntMonths] = useState<string>(() => {
+    const today = todayISO();
+    let oldestDue: string | null = null;
+    for (const c of chits) {
+      if (c.status !== 'active') continue;
+      for (let m = 1; m <= c.currentMonth; m++) {
+        const st = getChitMonthState(c, m);
+        if (st.remaining > 0 && (!oldestDue || st.dueDateISO < oldestDue)) {
+          oldestDue = st.dueDateISO;
+        }
+      }
+    }
+    if (!oldestDue) return '1';
+    const dur = calculateDuration(oldestDue, today);
+    return String(Math.max(1, dur.months + (dur.days >= 15 ? 1 : 0)));
+  });
   const [editName, setEditName] = useState(member.name);
   const [editPhone, setEditPhone] = useState(member.phone);
   const [editRef, setEditRef] = useState(member.referredBy ?? '');
@@ -584,62 +602,349 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       </div>
 
       {/* Person Overview Hero Card */}
-      <section className="hero-card" style={{ padding: 18 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-          <div>
-            <p className="hero-eyebrow">
-              {totals.loanIntDue > 0 ? 'Total Pending (Chits + Interest)' : 'Total Pending Across All Chits'}
-            </p>
-            <p
-              className="hero-amount num"
-              style={{ color: totals.combinedPendingDue > 0 ? '#fca5a5' : '#86efac' }}
-            >
-              {totals.combinedPendingDue > 0 ? formatINR(totals.combinedPendingDue) : 'All Paid'}
-            </p>
-            {totals.loanIntDue > 0 && (
-              <p className="hero-of num" style={{ margin: '4px 0 0', color: '#f5dfa2' }}>
-                {totals.totalDue > 0
-                  ? `Chits ${formatINR(totals.totalDue)} + Interest ${formatINR(totals.loanIntDue)}`
-                  : `Interest ${formatINR(totals.loanIntDue)} pending`}
-              </p>
-            )}
-          </div>
-          {totals.combinedPendingDue > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ background: '#1b8f48', color: '#fff' }}
-                onClick={handleSendTotalReminder}
-              >
-                <MessageCircle size={14} />
-                Remind
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ background: 'rgba(255,255,255,0.18)', color: '#f5dfa2' }}
-                onClick={() => onQuickPayAllForPerson(member.id)}
-              >
-                <CheckCheck size={14} />
-                Pay All
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{
-                  background: showPendingInterest ? '#f5dfa2' : 'rgba(245, 223, 162, 0.22)',
-                  color: showPendingInterest ? '#1d2d25' : '#f5dfa2',
-                  border: '1px solid rgba(245, 223, 162, 0.35)',
-                }}
-                onClick={() => setShowPendingInterest((v) => !v)}
-              >
-                <Calculator size={13} />
-                + Interest
-              </button>
+      {(() => {
+        const parsedInt = Number(heroIntValue.replace(/,/g, '').trim());
+        const heroIntNum = Number.isFinite(parsedInt) && parsedInt > 0 ? parsedInt : 0;
+        const heroMosNum = Math.max(1, Number(heroIntMonths.replace(/[^0-9.]/g, '').trim()) || 1);
+        const computedInterest =
+          totals.combinedPendingDue > 0 && heroIntNum > 0
+            ? heroIntType === 'pct'
+              ? Math.round((totals.combinedPendingDue * heroIntNum * heroMosNum) / 100)
+              : Math.round(heroIntNum)
+            : 0;
+        const totalWithInterest = totals.combinedPendingDue + computedInterest;
+        const interestFormulaText =
+          heroIntType === 'pct'
+            ? `${heroIntNum}%/mo × ${heroMosNum} mo${heroMosNum !== 1 ? 's' : ''}`
+            : 'flat interest';
+
+        const buildHeroInterestMsg = () =>
+          [
+            `Namaste ${member.name} garu,`,
+            '',
+            'PENDING AMOUNT WITH INTEREST',
+            '----------------------------',
+            `Pending Amount : ${formatINR(totals.combinedPendingDue)}`,
+            `Interest       : +${formatINR(computedInterest)} (${interestFormulaText})`,
+            `TOTAL PAYABLE  : *${formatINR(totalWithInterest)}*`,
+            '',
+            'Please clear at the earliest. Thank you!',
+            organizerName ? `- ${organizerName}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
+
+        return (
+          <section className="hero-card" style={{ padding: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <p className="hero-eyebrow">
+                  {totals.loanIntDue > 0 ? 'Total Pending (Chits + Interest)' : 'Total Pending Across All Chits'}
+                </p>
+                <p
+                  className="hero-amount num"
+                  style={{ color: totals.combinedPendingDue > 0 ? '#fca5a5' : '#86efac' }}
+                >
+                  {totals.combinedPendingDue > 0 ? formatINR(totals.combinedPendingDue) : 'All Paid'}
+                </p>
+                {totals.loanIntDue > 0 && (
+                  <p className="hero-of num" style={{ margin: '4px 0 0', color: '#f5dfa2' }}>
+                    {totals.totalDue > 0
+                      ? `Chits ${formatINR(totals.totalDue)} + Interest ${formatINR(totals.loanIntDue)}`
+                      : `Interest ${formatINR(totals.loanIntDue)} pending`}
+                  </p>
+                )}
+
+                {/* Live Total With Interest directly under the actual pending value */}
+                {totals.combinedPendingDue > 0 && computedInterest > 0 && (
+                  <div
+                    style={{
+                      marginTop: 8,
+                      padding: '8px 10px',
+                      borderRadius: 11,
+                      background: 'rgba(245, 223, 162, 0.16)',
+                      border: '1px solid rgba(245, 223, 162, 0.36)',
+                    }}
+                  >
+                    <p
+                      className="num"
+                      style={{
+                        margin: 0,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.03em',
+                        color: 'rgba(255,255,255,0.82)',
+                      }}
+                    >
+                      Total With Interest
+                    </p>
+                    <p
+                      className="num"
+                      style={{
+                        margin: '2px 0 0',
+                        fontFamily: 'var(--font-display)',
+                        fontSize: 21,
+                        fontWeight: 800,
+                        color: '#f5dfa2',
+                        lineHeight: 1.15,
+                      }}
+                    >
+                      {formatINR(totalWithInterest)}
+                    </p>
+                    <p
+                      className="num"
+                      style={{
+                        margin: '3px 0 0',
+                        fontSize: 11.5,
+                        color: 'rgba(255,255,255,0.88)',
+                      }}
+                    >
+                      {formatINR(totals.combinedPendingDue)} + {formatINR(computedInterest)} ({interestFormulaText})
+                    </p>
+                  </div>
+                )}
+              </div>
+              {totals.combinedPendingDue > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ background: '#1b8f48', color: '#fff' }}
+                    onClick={handleSendTotalReminder}
+                  >
+                    <MessageCircle size={14} />
+                    Remind
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ background: 'rgba(255,255,255,0.18)', color: '#f5dfa2' }}
+                    onClick={() => onQuickPayAllForPerson(member.id)}
+                  >
+                    <CheckCheck size={14} />
+                    Pay All
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{
+                      background: showPendingInterest ? '#f5dfa2' : 'rgba(245, 223, 162, 0.22)',
+                      color: showPendingInterest ? '#1d2d25' : '#f5dfa2',
+                      border: '1px solid rgba(245, 223, 162, 0.35)',
+                    }}
+                    onClick={() => setShowPendingInterest((v) => !v)}
+                  >
+                    <Calculator size={13} />
+                    + Interest
+                  </button>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+
+            {/* Inline Quick Interest Value Entry Box right under actual pending amount */}
+            {totals.combinedPendingDue > 0 && (
+              <div
+                style={{
+                  marginTop: 12,
+                  padding: '9px 11px',
+                  borderRadius: 12,
+                  background: 'rgba(0, 0, 0, 0.18)',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 7,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 700, color: '#f5dfa2', whiteSpace: 'nowrap' }}>
+                    Add Interest:
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    className="num"
+                    value={heroIntValue}
+                    onChange={(e) => setHeroIntValue(e.target.value.replace(/[^0-9.,]/g, ''))}
+                    placeholder={heroIntType === 'pct' ? 'e.g. 2' : '₹ amount'}
+                    aria-label="Enter interest value"
+                    style={{
+                      width: heroIntType === 'pct' ? 68 : 96,
+                      minHeight: 30,
+                      padding: '4px 8px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(245, 223, 162, 0.45)',
+                      background: 'rgba(255, 255, 255, 0.12)',
+                      color: '#ffffff',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      outline: 'none',
+                    }}
+                  />
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      borderRadius: 8,
+                      overflow: 'hidden',
+                      border: '1px solid rgba(255,255,255,0.22)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      style={{
+                        padding: '4px 8px',
+                        fontSize: 11.2,
+                        fontWeight: 700,
+                        background: heroIntType === 'pct' ? '#f5dfa2' : 'transparent',
+                        color: heroIntType === 'pct' ? '#1d2d25' : 'rgba(255,255,255,0.82)',
+                      }}
+                      onClick={() => setHeroIntType('pct')}
+                    >
+                      %/mo
+                    </button>
+                    <button
+                      type="button"
+                      style={{
+                        padding: '4px 8px',
+                        fontSize: 11.2,
+                        fontWeight: 700,
+                        background: heroIntType === 'flat' ? '#f5dfa2' : 'transparent',
+                        color: heroIntType === 'flat' ? '#1d2d25' : 'rgba(255,255,255,0.82)',
+                      }}
+                      onClick={() => setHeroIntType('flat')}
+                    >
+                      ₹
+                    </button>
+                  </div>
+
+                  {heroIntType === 'pct' && (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.75)' }}>×</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        className="num"
+                        value={heroIntMonths}
+                        onChange={(e) => setHeroIntMonths(e.target.value.replace(/[^0-9.]/g, '').slice(0, 4))}
+                        aria-label="Delay months"
+                        style={{
+                          width: 44,
+                          minHeight: 30,
+                          padding: '4px 6px',
+                          borderRadius: 8,
+                          border: '1px solid rgba(255, 255, 255, 0.25)',
+                          background: 'rgba(255, 255, 255, 0.12)',
+                          color: '#ffffff',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          textAlign: 'center',
+                          outline: 'none',
+                        }}
+                      />
+                      <span style={{ fontSize: 11.2, color: 'rgba(255,255,255,0.75)' }}>mo</span>
+                    </div>
+                  )}
+
+                  {heroIntValue && (
+                    <button
+                      type="button"
+                      style={{
+                        marginLeft: 'auto',
+                        padding: '3px 7px',
+                        borderRadius: 7,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        background: 'rgba(255,255,255,0.14)',
+                        color: 'rgba(255,255,255,0.88)',
+                      }}
+                      onClick={() => setHeroIntValue('')}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                {/* Quick % chips + Send WhatsApp when calculated */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                    {['1', '1.5', '2', '3'].map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        className="num"
+                        style={{
+                          padding: '2px 7px',
+                          borderRadius: 7,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          background:
+                            heroIntType === 'pct' && heroIntValue === r
+                              ? '#f5dfa2'
+                              : 'rgba(255,255,255,0.12)',
+                          color:
+                            heroIntType === 'pct' && heroIntValue === r
+                              ? '#1d2d25'
+                              : 'rgba(255,255,255,0.85)',
+                        }}
+                        onClick={() => {
+                          setHeroIntType('pct');
+                          setHeroIntValue(r);
+                        }}
+                      >
+                        {r}%
+                      </button>
+                    ))}
+                  </div>
+
+                  {computedInterest > 0 && (
+                    <div style={{ display: 'flex', gap: 5 }}>
+                      <button
+                        type="button"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '3px 8px',
+                          borderRadius: 7,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          background: '#1b8f48',
+                          color: '#ffffff',
+                        }}
+                        onClick={() => openWhatsApp(member.phone, buildHeroInterestMsg())}
+                      >
+                        <MessageCircle size={11} />
+                        Send Total
+                      </button>
+                      <button
+                        type="button"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '3px 7px',
+                          borderRadius: 7,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          background: 'rgba(255,255,255,0.16)',
+                          color: '#ffffff',
+                        }}
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(buildHeroInterestMsg());
+                            onShowToast('Copied total with interest');
+                          } catch {
+                            onShowToast('Could not copy');
+                          }
+                        }}
+                      >
+                        <Copy size={11} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
         {/* Combined Total Exposure + Total They Owe */}
         <div
@@ -712,7 +1017,9 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
             <p className="hero-metric-val num">{formatINR(totals.totalPaid)}</p>
           </div>
         </div>
-      </section>
+          </section>
+        );
+      })()}
 
       {showPendingInterest && (
         <InlinePendingInterestBox
