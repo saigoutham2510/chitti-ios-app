@@ -6,12 +6,10 @@ import {
   Lock,
   Moon,
   RefreshCw,
-  RotateCcw,
   ScanFace,
   ShieldCheck,
   Smartphone,
   Sun,
-  Trash2,
   Upload,
 } from 'lucide-react';
 import type { AppData, AppSettings, ThemeMode } from '../types';
@@ -22,8 +20,6 @@ import {
   registerBiometricUnlock,
 } from '../utils/biometrics';
 import {
-  createEmptyData,
-  createSampleData,
   exportJsonBackup,
   getLinkedBackupFileName,
   normalizeToV2,
@@ -631,44 +627,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             style={{ display: 'none' }}
             onChange={handleImportFile}
           />
-        </div>
-      </section>
-
-      {/* Data Reset */}
-      <section className="card list-stack" style={{ gap: 10 }}>
-        <p className="row-title">Data Management</p>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ flex: 1 }}
-            onClick={() => {
-              if (window.confirm('Load demo people, chits & interest entries? This replaces current data.')) {
-                onReplaceAllData(createSampleData());
-                onShowToast('Demo data loaded');
-              }
-            }}
-          >
-            <RotateCcw size={15} />
-            Load Demo
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger"
-            style={{ flex: 1 }}
-            onClick={() => {
-              if (window.confirm('Clear all people, chits, and interest entries to start fresh?')) {
-                onReplaceAllData({
-                  ...createEmptyData(),
-                  settings: data.settings,
-                });
-                onShowToast('Cleared all data — ready to start fresh!');
-              }
-            }}
-          >
-            <Trash2 size={15} />
-            Start Fresh
-          </button>
         </div>
       </section>
     </div>

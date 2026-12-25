@@ -429,11 +429,11 @@ export function loadAppData(): AppData {
       }
     }
 
-    const sample = createSampleData();
-    saveAppData(sample);
-    return sample;
+    const empty = createEmptyData();
+    saveAppData(empty);
+    return empty;
   } catch {
-    return createSampleData();
+    return createEmptyData();
   }
 }
 
