@@ -50,7 +50,6 @@ import {
 import { shareOrDownloadMemberStatementImage } from '../utils/statementCardImage';
 import { BankAccountPicker, getEffectiveBankAccounts } from './BankAccountPicker';
 import { BottomSheet } from './BottomSheet';
-import { InlinePendingInterestBox } from './PendingInterestSheet';
 import { PersonLoansSection } from './PersonLoansSection';
 
 interface PersonDetailViewProps {
@@ -656,12 +655,12 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 )}
 
                 {/* Live Total With Interest directly under the actual pending value */}
-                {totals.combinedPendingDue > 0 && computedInterest > 0 && (
+                {showPendingInterest && totals.combinedPendingDue > 0 && computedInterest > 0 && (
                   <div
                     style={{
                       marginTop: 8,
-                      padding: '8px 10px',
-                      borderRadius: 11,
+                      padding: '7px 10px',
+                      borderRadius: 10,
                       background: 'rgba(245, 223, 162, 0.16)',
                       border: '1px solid rgba(245, 223, 162, 0.36)',
                     }}
@@ -670,7 +669,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       className="num"
                       style={{
                         margin: 0,
-                        fontSize: 11,
+                        fontSize: 10.5,
                         fontWeight: 700,
                         textTransform: 'uppercase',
                         letterSpacing: '0.03em',
@@ -684,7 +683,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       style={{
                         margin: '2px 0 0',
                         fontFamily: 'var(--font-display)',
-                        fontSize: 21,
+                        fontSize: 19,
                         fontWeight: 800,
                         color: '#f5dfa2',
                         lineHeight: 1.15,
@@ -695,8 +694,8 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     <p
                       className="num"
                       style={{
-                        margin: '3px 0 0',
-                        fontSize: 11.5,
+                        margin: '2px 0 0',
+                        fontSize: 11,
                         color: 'rgba(255,255,255,0.88)',
                       }}
                     >
@@ -706,23 +705,39 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 )}
               </div>
               {totals.combinedPendingDue > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flexShrink: 0 }}>
                   <button
                     type="button"
                     className="btn btn-sm"
-                    style={{ background: '#1b8f48', color: '#fff' }}
+                    style={{
+                      background: '#1b8f48',
+                      color: '#fff',
+                      minHeight: 28,
+                      padding: '4px 9px',
+                      fontSize: 11.5,
+                      gap: 4,
+                      borderRadius: 9,
+                    }}
                     onClick={handleSendTotalReminder}
                   >
-                    <MessageCircle size={14} />
+                    <MessageCircle size={12} />
                     Remind
                   </button>
                   <button
                     type="button"
                     className="btn btn-sm"
-                    style={{ background: 'rgba(255,255,255,0.18)', color: '#f5dfa2' }}
+                    style={{
+                      background: 'rgba(255,255,255,0.18)',
+                      color: '#f5dfa2',
+                      minHeight: 28,
+                      padding: '4px 9px',
+                      fontSize: 11.5,
+                      gap: 4,
+                      borderRadius: 9,
+                    }}
                     onClick={() => onQuickPayAllForPerson(member.id)}
                   >
-                    <CheckCheck size={14} />
+                    <CheckCheck size={12} />
                     Pay All
                   </button>
                   <button
@@ -732,18 +747,23 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       background: showPendingInterest ? '#f5dfa2' : 'rgba(245, 223, 162, 0.22)',
                       color: showPendingInterest ? '#1d2d25' : '#f5dfa2',
                       border: '1px solid rgba(245, 223, 162, 0.35)',
+                      minHeight: 28,
+                      padding: '4px 9px',
+                      fontSize: 11.5,
+                      gap: 4,
+                      borderRadius: 9,
                     }}
                     onClick={() => setShowPendingInterest((v) => !v)}
                   >
-                    <Calculator size={13} />
+                    <Calculator size={12} />
                     + Interest
                   </button>
                 </div>
               )}
             </div>
 
-            {/* Inline Quick Interest Value Entry Box right under actual pending amount */}
-            {totals.combinedPendingDue > 0 && (
+            {/* Inline Quick Interest Value Entry Box — shown only when + Interest is clicked */}
+            {showPendingInterest && totals.combinedPendingDue > 0 && (
               <div
                 style={{
                   marginTop: 12,
@@ -1020,17 +1040,6 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           </section>
         );
       })()}
-
-      {showPendingInterest && (
-        <InlinePendingInterestBox
-          member={member}
-          chits={chits}
-          loans={loans}
-          organizerName={organizerName}
-          onClose={() => setShowPendingInterest(false)}
-          onShowToast={onShowToast}
-        />
-      )}
 
       {/* Send Detailed Chit (+ Interest) Status Explanation on WhatsApp */}
       {chits.length > 0 && (

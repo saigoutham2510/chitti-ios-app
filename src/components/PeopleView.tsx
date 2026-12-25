@@ -889,16 +889,17 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                             style={{
                               background: 'var(--status-paid-bg)',
                               color: 'var(--status-paid)',
-                              width: 32,
-                              height: 32,
-                              minHeight: 32,
+                              width: 28,
+                              height: 28,
+                              minHeight: 28,
                               padding: 0,
+                              borderRadius: 8,
                             }}
                             title={`Mark ${formatINR(row.combinedPendingDue)} paid`}
                             aria-label={`Mark ${row.member.name} paid`}
                             onClick={() => onQuickPayAllForPerson(row.member.id)}
                           >
-                            <Check size={15} />
+                            <Check size={13} />
                           </button>
                           <button
                             type="button"
@@ -912,10 +913,11 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                                 interestCalcMemberId === row.member.id
                                   ? '#ffffff'
                                   : 'var(--brand-gold-ink-strong)',
-                              width: 32,
-                              height: 32,
-                              minHeight: 32,
+                              width: 28,
+                              height: 28,
+                              minHeight: 28,
                               padding: 0,
+                              borderRadius: 8,
                             }}
                             title={`Calculate interest on ${formatINR(row.combinedPendingDue)} pending`}
                             aria-label={`Calculate pending interest for ${row.member.name}`}
@@ -925,16 +927,17 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                               )
                             }
                           >
-                            <Calculator size={14} />
+                            <Calculator size={13} />
                           </button>
                           <button
                             type="button"
                             className="btn btn-whatsapp btn-sm"
                             style={{
-                              width: 32,
-                              height: 32,
-                              minHeight: 32,
+                              width: 28,
+                              height: 28,
+                              minHeight: 28,
                               padding: 0,
+                              borderRadius: 8,
                             }}
                             aria-label={`Remind ${row.member.name}`}
                             onClick={() => {
@@ -946,7 +949,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                               openWhatsApp(row.member.phone, msg);
                             }}
                           >
-                            <MessageCircle size={14} />
+                            <MessageCircle size={13} />
                           </button>
                         </>
                       ) : (
