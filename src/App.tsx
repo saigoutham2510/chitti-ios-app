@@ -113,6 +113,7 @@ export const App: React.FC = () => {
     open: boolean;
     memberId?: string | null;
     mode?: 'single' | 'batch';
+    template?: import('./components/AddChitSheet').BatchPrefillTemplate | null;
   }>({
     open: false,
   });
@@ -1587,6 +1588,29 @@ export const App: React.FC = () => {
     showToast('Payment entry removed');
   };
 
+  const handleUpdatePaymentMode = (
+    chitId: string,
+    month: number,
+    entryId: string,
+    nextMode: PaymentMode
+  ) => {
+    updateData((prev) => ({
+      ...prev,
+      chits: prev.chits.map((c) => {
+        if (c.id !== chitId) return c;
+        const existing = c.payments[month] ?? [];
+        return {
+          ...c,
+          payments: {
+            ...c.payments,
+            [month]: existing.map((e) => (e.id === entryId ? { ...e, mode: nextMode } : e)),
+          },
+        };
+      }),
+    }));
+    showToast(`Updated payment mode to ${nextMode} ✓`);
+  };
+
   const handleUpdateSettings = (settings: AppSettings) => {
     updateData((prev) => ({ ...prev, settings }));
   };
@@ -1840,6 +1864,9 @@ export const App: React.FC = () => {
             onBulkUpdatePhones={handleBulkUpdatePhones}
             onQuickPayFull={handleQuickPayFull}
             onQuickPayAllForPerson={(id) => handleQuickPayAllForPerson(id, true)}
+            onAddToBatch={(template) =>
+              setAddChitModal({ open: true, memberId: null, mode: 'single', template })
+            }
             onOpenMerge={() => setMergeModal({ open: true, preselectedMemberId: null })}
             onShowToast={showToast}
           />
@@ -2164,6 +2191,7 @@ export const App: React.FC = () => {
             members={data.members}
             defaultMemberId={addChitModal.memberId}
             initialMode={addChitModal.mode ?? 'single'}
+            prefillTemplate={addChitModal.template ?? null}
             onClose={() => setAddChitModal({ open: false })}
             onCreateChits={handleCreateChits}
           />
@@ -2216,6 +2244,7 @@ export const App: React.FC = () => {
             onClose={() => setCollectTarget(null)}
             onAddMultiMonthPayment={handleAddMultiMonthPayment}
             onDeletePayment={handleDeletePayment}
+            onUpdatePaymentMode={handleUpdatePaymentMode}
           />
         )}
       </Suspense>

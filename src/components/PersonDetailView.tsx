@@ -14,6 +14,7 @@ import {
   Edit3,
   FileText,
   GitMerge,
+  Image as ImageIcon,
   MessageCircle,
   Percent,
   Plus,
@@ -45,6 +46,7 @@ import {
   composePersonChitSummaryMessage,
   openWhatsApp,
 } from '../utils/whatsapp';
+import { shareOrDownloadMemberStatementImage } from '../utils/statementCardImage';
 import { BottomSheet } from './BottomSheet';
 import { PersonLoansSection } from './PersonLoansSection';
 
@@ -476,6 +478,29 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
     }
   };
 
+  const [sharingStatementImg, setSharingStatementImg] = useState(false);
+
+  const handleShareStatementImage = async () => {
+    setSharingStatementImg(true);
+    try {
+      const res = await shareOrDownloadMemberStatementImage({
+        member,
+        chits,
+        loans,
+        includeInterest: includeInterestInText,
+      });
+      if (res === 'downloaded') {
+        onShowToast(`Saved ${member.name}'s statement image — ready for WhatsApp ✓`);
+      } else if (res === 'shared') {
+        onShowToast(`Shared ${member.name}'s statement image ✓`);
+      }
+    } catch {
+      onShowToast('Could not create statement image — try Text instead.');
+    } finally {
+      setSharingStatementImg(false);
+    }
+  };
+
   return (
     <div className="list-stack" style={{ gap: 14 }}>
       {/* Top Bar */}
@@ -658,13 +683,13 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
             gap: 8,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ minWidth: 0 }}>
               <p className="row-title" style={{ fontSize: 13.5, color: 'var(--whatsapp)' }}>
                 <FileText size={14} /> Send Status Statement
               </p>
               <p className="helper-text" style={{ color: 'var(--whatsapp-ink)' }}>
-                Simple month-wise amounts &amp; total for WhatsApp.
+                Share visual card or text for WhatsApp.
               </p>
             </div>
             <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
@@ -672,10 +697,22 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 type="button"
                 className="btn btn-sm"
                 style={{ background: 'var(--whatsapp)', color: 'var(--bg-surface)', padding: '0 10px' }}
+                disabled={sharingStatementImg}
+                title="Share Statement Image Card"
+                onClick={() => void handleShareStatementImage()}
+              >
+                <ImageIcon size={14} />
+                {sharingStatementImg ? 'Saving…' : 'Image'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ background: 'var(--bg-surface)', padding: '0 9px' }}
+                title="Send as WhatsApp Text"
                 onClick={() => handleSendChitDetails(chits, true)}
               >
                 <MessageCircle size={14} />
-                Send
+                Text
               </button>
               <button
                 type="button"

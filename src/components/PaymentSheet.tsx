@@ -26,6 +26,7 @@ interface PaymentSheetProps {
     meta: { date: string; mode: PaymentMode; note?: string }
   ) => void;
   onDeletePayment: (chitId: string, month: number, entryId: string) => void;
+  onUpdatePaymentMode?: (chitId: string, month: number, entryId: string, mode: PaymentMode) => void;
 }
 
 export const PaymentSheet: React.FC<PaymentSheetProps> = ({
@@ -36,6 +37,7 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
   onClose,
   onAddMultiMonthPayment,
   onDeletePayment,
+  onUpdatePaymentMode,
 }) => {
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<PaymentMode>('UPI');
@@ -420,37 +422,70 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
             {entries.map((entry: PaymentEntry) => {
               const isEntryLate = Boolean(entry.date && entry.date > state.dueDateISO);
               return (
-                <div key={entry.id} className="list-row">
-                  <div className="row-main">
-                    <p className="row-title num">
-                      {formatINR(entry.amount)}
-                      <span className="badge badge-brand">{entry.mode}</span>
-                      {isEntryLate && <span className="badge badge-partial">Late</span>}
-                    </p>
-                    <p className="row-meta">
-                      {entry.date}
-                      {entry.note ? ` • ${entry.note}` : ''}
-                    </p>
+                <div
+                  key={entry.id}
+                  className="list-row"
+                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <div className="row-main">
+                      <p className="row-title num">
+                        {formatINR(entry.amount)}
+                        <span className="badge badge-brand">{entry.mode}</span>
+                        {isEntryLate && <span className="badge badge-partial">Late</span>}
+                      </p>
+                      <p className="row-meta">
+                        {entry.date}
+                        {entry.note ? ` • ${entry.note}` : ''}
+                      </p>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="btn btn-whatsapp btn-sm"
+                        title="Send WhatsApp Receipt"
+                        onClick={() => handleSendSimpleReceipt(entry.amount, entry.mode, entry.date)}
+                      >
+                        <MessageCircle size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        title="Delete entry"
+                        onClick={() => onDeletePayment(chit.id, month, entry.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="btn btn-whatsapp btn-sm"
-                    title="Send WhatsApp Receipt"
-                    onClick={() => handleSendSimpleReceipt(entry.amount, entry.mode, entry.date)}
-                  >
-                    <MessageCircle size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    title="Delete entry"
-                    onClick={() => onDeletePayment(chit.id, month, entry.id)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  {onUpdatePaymentMode && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                      <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-muted)', marginRight: 2 }}>
+                        Mode:
+                      </span>
+                      {(['UPI', 'Cash', 'Bank'] as PaymentMode[]).map((mKey) => (
+                        <button
+                          key={mKey}
+                          type="button"
+                          className={`btn btn-sm ${entry.mode === mKey ? 'btn-primary' : 'btn-outline'}`}
+                          style={{
+                            minHeight: 26,
+                            padding: '0 9px',
+                            fontSize: 11.2,
+                            background: entry.mode === mKey ? undefined : 'var(--bg-surface)',
+                          }}
+                          onClick={() => {
+                            if (entry.mode !== mKey) {
+                              onUpdatePaymentMode(chit.id, month, entry.id, mKey);
+                            }
+                          }}
+                        >
+                          {mKey}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
               );
             })}
           </div>

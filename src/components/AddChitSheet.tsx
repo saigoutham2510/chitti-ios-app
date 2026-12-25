@@ -32,6 +32,19 @@ import {
 import { BottomSheet } from './BottomSheet';
 import { PersonAutocomplete } from './PersonAutocomplete';
 
+export interface BatchPrefillTemplate {
+  chitValue: number;
+  durationMonths: number;
+  baseInstallment: number;
+  postLiftExtra: number;
+  month1Payout: number;
+  monthlyIncrement: number;
+  startMonth: string;
+  currentMonth: number;
+  dueDay: number;
+  label?: string;
+}
+
 interface BatchEntry {
   key: string;
   memberId?: string;
@@ -45,6 +58,7 @@ interface AddChitSheetProps {
   members: Member[];
   defaultMemberId?: string | null;
   initialMode?: 'single' | 'batch';
+  prefillTemplate?: BatchPrefillTemplate | null;
   onClose: () => void;
   onCreateChits: (chits: PersonChit[], newMembers?: Member[]) => void;
 }
@@ -54,6 +68,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   members,
   defaultMemberId,
   initialMode = 'single',
+  prefillTemplate = null,
   onClose,
   onCreateChits,
 }) => {
@@ -132,15 +147,34 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
         setNewPhone('');
       }
       setQuantity(1);
-      setLabel('');
-      const todayYM = getCurrentYearMonth();
-      setStartMonth(todayYM);
-      setCurrentMonthStr('1');
       setMarkPriorPaid(true);
       setPriorPayMode('UPI');
+
+      if (prefillTemplate) {
+        const isFixedTpl =
+          prefillTemplate.durationMonths === 25 && prefillTemplate.chitValue === 300000;
+        setChitType(isFixedTpl ? 'fixed' : 'standard');
+        const presetMatch = PRESET_PLANS.find((p) => p.chitValue === prefillTemplate.chitValue);
+        setPresetKey(!isFixedTpl && presetMatch ? presetMatch.key : 'custom');
+        setChitValueStr(String(prefillTemplate.chitValue));
+        setDurationStr(String(prefillTemplate.durationMonths));
+        setBaseStr(String(prefillTemplate.baseInstallment));
+        setExtraStr(String(prefillTemplate.postLiftExtra));
+        setM1PayoutStr(String(prefillTemplate.month1Payout));
+        setIncrementStr(String(prefillTemplate.monthlyIncrement));
+        setStartMonth(prefillTemplate.startMonth);
+        setCurrentMonthStr(String(prefillTemplate.currentMonth));
+        setDueDayStr(String(prefillTemplate.dueDay || 10));
+        setLabel(prefillTemplate.label ?? '');
+      } else {
+        setLabel('');
+        const todayYM = getCurrentYearMonth();
+        setStartMonth(todayYM);
+        setCurrentMonthStr('1');
+      }
     }
     wasOpenRef.current = open;
-  }, [open, defaultMemberId, initialMode, members]);
+  }, [open, defaultMemberId, initialMode, prefillTemplate, members]);
 
   const handleStartMonthChange = (nextStart: string) => {
     setStartMonth(nextStart);
