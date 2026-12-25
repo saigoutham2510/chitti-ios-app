@@ -36,7 +36,7 @@ import { exportAllChitsCsv } from '../utils/storage';
 import { composeCombinedMemberReminderMessage, openWhatsApp } from '../utils/whatsapp';
 import { BottomSheet } from './BottomSheet';
 import { ImportContactsSheet } from './ImportContactsSheet';
-import { PendingInterestSheet } from './PendingInterestSheet';
+import { InlinePendingInterestBox } from './PendingInterestSheet';
 
 interface PeopleViewProps {
   data: AppData;
@@ -909,6 +909,17 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                     </div>
                     <ChevronRight size={16} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
                   </button>
+
+                  {interestCalcMemberId === row.member.id && (
+                    <InlinePendingInterestBox
+                      member={row.member}
+                      chits={row.chits}
+                      loans={data.loans.filter((l) => l.memberId === row.member.id)}
+                      organizerName={data.settings.organizerName}
+                      onClose={() => setInterestCalcMemberId(null)}
+                      onShowToast={onShowToast}
+                    />
+                  )}
                 </div>
               ))}
             </div>
@@ -1253,23 +1264,6 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         onContactsUpdated={(list) => setSavedContacts(list)}
         onShowToast={onShowToast}
       />
-
-      {/* Pending Interest Calculator Dialog (Month-by-Month Aging) */}
-      {(() => {
-        const targetMember = interestCalcMemberId ? memberMap.get(interestCalcMemberId) : null;
-        if (!targetMember) return null;
-        return (
-          <PendingInterestSheet
-            open={true}
-            member={targetMember}
-            chits={data.chits.filter((c) => c.memberId === targetMember.id)}
-            loans={data.loans.filter((l) => l.memberId === targetMember.id)}
-            organizerName={data.settings.organizerName}
-            onClose={() => setInterestCalcMemberId(null)}
-            onShowToast={onShowToast}
-          />
-        );
-      })()}
     </div>
   );
 };

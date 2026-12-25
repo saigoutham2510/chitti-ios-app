@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calculator, Copy, MessageCircle } from 'lucide-react';
+import { Calculator, Copy, MessageCircle, X } from 'lucide-react';
 import type { Member, MoneyLoan, PersonChit } from '../types';
 import {
   formatINR,
@@ -10,10 +10,8 @@ import {
 } from '../utils/chitMath';
 import { getLoanLiveSummary } from '../utils/interestMath';
 import { openWhatsApp } from '../utils/whatsapp';
-import { BottomSheet } from './BottomSheet';
 
-interface PendingInterestSheetProps {
-  open: boolean;
+interface InlinePendingInterestBoxProps {
   member: Member;
   chits: PersonChit[];
   loans: MoneyLoan[];
@@ -36,8 +34,7 @@ function parseNum(raw: string): number {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-export const PendingInterestSheet: React.FC<PendingInterestSheetProps> = ({
-  open,
+export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> = ({
   member,
   chits,
   loans,
@@ -52,12 +49,11 @@ export const PendingInterestSheet: React.FC<PendingInterestSheetProps> = ({
   const [tillYM, setTillYM] = useState(curYM);
 
   useEffect(() => {
-    if (!open) return;
     setTillYM(curYM);
     setRateStr('3');
     setFlatInterestStr('');
     setMode('aging');
-  }, [open, member.id, curYM]);
+  }, [member.id, curYM]);
 
   const rateNum = parseNum(rateStr);
   const effectiveTillYM = tillYM || curYM;
@@ -66,7 +62,7 @@ export const PendingInterestSheet: React.FC<PendingInterestSheetProps> = ({
 
   // Group all unpaid active chit installments by calendar month (Jun -> Dec = 6m, Jul -> Dec = 5m, ...)
   const calc = useMemo(() => {
-    const byYM = new Map<string, { amount: number; count: number }>();
+    const byYM = new Map<string, number>();
     let chitPending = 0;
 
     for (const c of chits) {
@@ -75,8 +71,7 @@ export const PendingInterestSheet: React.FC<PendingInterestSheetProps> = ({
         const st = getChitMonthState(c, m);
         if (st.remaining > 0) {
           const ym = getCalendarYearMonth(c.startMonth, m);
-          const prev = byYM.get(ym) ?? { amount: 0, count: 0 };
-          byYM.set(ym, { amount: prev.amount + st.remaining, count: prev.count + 1 });
+          byYM.set(ym, (byYM.get(ym) ?? 0) + st.remaining);
           chitPending += st.remaining;
         }
       }
@@ -92,19 +87,18 @@ export const PendingInterestSheet: React.FC<PendingInterestSheetProps> = ({
     const totalPending = chitPending + loanInterestDue;
     const rows = Array.from(byYM.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([ym, info]) => {
+      .map(([ym, amount]) => {
         const months = getMonthDiff(ym, effectiveTillYM);
-        const interest = Math.round((info.amount * rateNum * months) / 100);
+        const interest = Math.round((amount * rateNum * months) / 100);
         const label = getCalendarMonthLabel(ym, 1);
         return {
           ym,
           label,
           shortLabel: label.replace(' 20', ' '),
-          amount: info.amount,
-          chitCount: info.count,
+          amount,
           months,
           interest,
-          total: info.amount + interest,
+          total: amount + interest,
         };
       });
 
@@ -174,285 +168,327 @@ export const PendingInterestSheet: React.FC<PendingInterestSheetProps> = ({
     }
   };
 
-  const handleWhatsApp = () => {
-    openWhatsApp(member.phone, buildShareText());
-  };
-
   return (
-    <BottomSheet open={open} onClose={onClose} title="Pending Interest Calculator">
-      <div className="list-stack" style={{ gap: 12 }}>
-        {/* Person Context Banner */}
-        <div
-          className="card"
+    <div
+      className="list-stack"
+      style={{
+        marginTop: 10,
+        padding: 12,
+        borderRadius: 14,
+        background: 'var(--brand-gold-soft)',
+        border: '1px solid rgba(184, 134, 45, 0.38)',
+        gap: 9,
+      }}
+    >
+      {/* Inline Box Header */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <span
           style={{
-            background: 'var(--bg-subtle)',
-            padding: '10px 12px',
-            display: 'flex',
-            justifyContent: 'space-between',
+            display: 'inline-flex',
             alignItems: 'center',
-            gap: 8,
+            gap: 5,
+            fontSize: 12.5,
+            fontWeight: 800,
+            color: 'var(--brand-gold-ink-strong)',
           }}
         >
-          <div style={{ minWidth: 0 }}>
-            <p className="row-title" style={{ fontSize: 14.5 }}>
-              <Calculator size={14} color="var(--brand-primary-text)" />
-              {member.name}
-            </p>
-            <p className="row-meta num">
-              {calc.rows.length > 0
-                ? `${calc.rows.length} pending month${calc.rows.length > 1 ? 's' : ''} (since ${calc.rows[0].label}) • Till ${tillLabel}`
-                : calc.totalPending > 0
-                ? 'Overdue balance detected'
-                : 'No current pending amount'}
-            </p>
-          </div>
-          <span className="badge badge-pending num" style={{ fontSize: 12, flexShrink: 0 }}>
-            Due {formatINR(calc.totalPending)}
-          </span>
-        </div>
+          <Calculator size={13} />
+          Interest Calculator ({member.name})
+        </span>
+        <button
+          type="button"
+          className="icon-btn"
+          style={{ width: 25, height: 25, background: 'var(--bg-surface)' }}
+          aria-label="Close interest calculator"
+          onClick={onClose}
+        >
+          <X size={13} />
+        </button>
+      </div>
 
-        {/* Mode Switcher */}
-        <div className="segmented">
-          <button
-            type="button"
-            className={`segmented-btn ${mode === 'aging' ? 'active' : ''}`}
-            onClick={() => setMode('aging')}
-          >
-            Month-by-Month ({calc.rows.length})
-          </button>
-          <button
-            type="button"
-            className={`segmented-btn ${mode === 'flat' ? 'active' : ''}`}
-            onClick={() => setMode('flat')}
-          >
-            Flat ₹ Interest
-          </button>
-        </div>
+      {/* Mode Switcher */}
+      <div className="segmented" style={{ background: 'rgba(255,255,255,0.55)' }}>
+        <button
+          type="button"
+          className={`segmented-btn ${mode === 'aging' ? 'active' : ''}`}
+          style={{ minHeight: 30, fontSize: 12 }}
+          onClick={() => setMode('aging')}
+        >
+          Month-by-Month ({calc.rows.length})
+        </button>
+        <button
+          type="button"
+          className={`segmented-btn ${mode === 'flat' ? 'active' : ''}`}
+          style={{ minHeight: 30, fontSize: 12 }}
+          onClick={() => setMode('flat')}
+        >
+          Flat ₹ Interest
+        </button>
+      </div>
 
-        {/* Rate & Till Month Controls */}
-        {mode === 'aging' ? (
-          <div className="list-stack" style={{ gap: 8 }}>
-            <div className="field-row-2">
-              <div className="field-group">
-                <label className="field-label" htmlFor="pi-rate">
-                  Interest Rate (%/mo)
-                </label>
-                <input
-                  id="pi-rate"
-                  type="text"
-                  inputMode="decimal"
-                  className="field-input num"
-                  value={rateStr}
-                  onChange={(e) => setRateStr(e.target.value.replace(/[^0-9.]/g, ''))}
-                  placeholder="e.g. 3"
-                />
-              </div>
-              <div className="field-group">
-                <label className="field-label" htmlFor="pi-till">
-                  Calculate Till Month
-                </label>
-                <input
-                  id="pi-till"
-                  type="month"
-                  className="field-input num"
-                  value={effectiveTillYM}
-                  onChange={(e) => setTillYM(e.target.value || curYM)}
-                />
-              </div>
-            </div>
-
-            {/* Quick Rate Chips */}
-            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-muted)' }}>
-                Quick Rate:
-              </span>
-              {['1', '1.5', '2', '2.5', '3'].map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`btn btn-sm num ${rateStr === r ? 'btn-primary' : 'btn-outline'}`}
-                  style={{ minHeight: 26, padding: '0 8px', fontSize: 11.5 }}
-                  onClick={() => setRateStr(r)}
-                >
-                  {r}%/mo
-                </button>
-              ))}
-            </div>
-
-            {/* Month-by-Month Breakdown Card */}
-            {calc.rows.length > 0 && (
-              <div className="list-card">
-                {calc.rows.map((r) => (
-                  <div key={r.ym} className="list-row" style={{ padding: '9px 11px' }}>
-                    <div className="row-main">
-                      <p className="row-title num" style={{ fontSize: 13 }}>
-                        {r.shortLabel} → {shortTill}{' '}
-                        <span
-                          className={`badge ${r.months > 0 ? 'badge-gold' : 'badge-upcoming'} num`}
-                        >
-                          {r.months > 0 ? `${r.months} mo${r.months > 1 ? 's' : ''}` : 'Current (0m)'}
-                        </span>
-                      </p>
-                      <p className="row-meta num" style={{ fontSize: 11.5 }}>
-                        {r.months > 0
-                          ? `${formatINR(r.amount)} × ${rateNum}% × ${r.months}m = +${formatINR(r.interest)} int`
-                          : `${formatINR(r.amount)} • No interest for current month`}
-                      </p>
-                    </div>
-                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                      <span
-                        className="num"
-                        style={{
-                          display: 'block',
-                          fontWeight: 700,
-                          fontSize: 13.5,
-                          color: 'var(--ink-primary)',
-                        }}
-                      >
-                        {formatINR(r.total)}
-                      </span>
-                      {r.interest > 0 && (
-                        <span
-                          className="num"
-                          style={{
-                            display: 'block',
-                            fontSize: 10.8,
-                            fontWeight: 700,
-                            color: 'var(--brand-gold-ink-strong)',
-                          }}
-                        >
-                          +{formatINR(r.interest)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                {calc.loanInterestDue > 0 && (
-                  <div className="list-row" style={{ padding: '9px 11px' }}>
-                    <div className="row-main">
-                      <p className="row-title" style={{ fontSize: 13 }}>
-                        Loan Interest Pending
-                      </p>
-                      <p className="row-meta" style={{ fontSize: 11.5 }}>
-                        No extra interest charged on loan interest
-                      </p>
-                    </div>
-                    <span className="num" style={{ fontWeight: 700, fontSize: 13.5 }}>
-                      {formatINR(calc.loanInterestDue)}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="field-group">
-            <label className="field-label" htmlFor="pi-flat">
-              Flat Interest Amount (₹)
-            </label>
+      {/* Rate & Till Month Controls */}
+      {mode === 'aging' ? (
+        <div className="list-stack" style={{ gap: 7 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11.2, fontWeight: 700, color: 'var(--brand-gold-ink)' }}>
+              Rate:
+            </span>
             <input
-              id="pi-flat"
               type="text"
               inputMode="decimal"
               className="field-input num"
-              value={flatInterestStr}
-              onChange={(e) => setFlatInterestStr(e.target.value.replace(/[^0-9.,]/g, ''))}
-              placeholder="Enter flat interest ₹"
+              style={{
+                width: 56,
+                minHeight: 30,
+                padding: '3px 8px',
+                fontSize: 13,
+                background: 'var(--bg-surface)',
+              }}
+              value={rateStr}
+              onChange={(e) => setRateStr(e.target.value.replace(/[^0-9.]/g, ''))}
+              placeholder="3"
+              aria-label="Monthly interest percent"
+            />
+            <span style={{ fontSize: 11.2, fontWeight: 700, color: 'var(--brand-gold-ink)' }}>
+              %/mo • Till
+            </span>
+            <input
+              type="month"
+              className="field-input num"
+              style={{
+                flex: 1,
+                minWidth: 118,
+                minHeight: 30,
+                padding: '3px 7px',
+                fontSize: 12,
+                background: 'var(--bg-surface)',
+              }}
+              value={effectiveTillYM}
+              onChange={(e) => setTillYM(e.target.value || curYM)}
+              aria-label="Calculate interest till month"
             />
           </div>
-        )}
 
-        {/* Clear Explanation & Final Total Card */}
-        <div
-          className="card list-stack"
-          style={{
-            background: 'var(--brand-gold-soft)',
-            borderColor: 'rgba(184, 134, 45, 0.36)',
-            padding: '13px 14px',
-            gap: 8,
-          }}
-        >
-          <p
-            style={{
-              margin: 0,
-              fontSize: 11.5,
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
-              color: 'var(--brand-gold-ink)',
-            }}
-          >
-            Calculation Summary
-          </p>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
-            <span style={{ color: 'var(--ink-secondary)' }}>Original Pending Amount</span>
-            <strong className="num">{formatINR(calc.totalPending)}</strong>
+          {/* Quick % chips */}
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            {['1', '1.5', '2', '2.5', '3'].map((r) => (
+              <button
+                key={r}
+                type="button"
+                className={`btn btn-sm num ${rateStr === r ? 'btn-primary' : 'btn-outline'}`}
+                style={{
+                  minHeight: 24,
+                  padding: '0 7px',
+                  fontSize: 11,
+                  background: rateStr === r ? undefined : 'var(--bg-surface)',
+                }}
+                onClick={() => setRateStr(r)}
+              >
+                {r}%/mo
+              </button>
+            ))}
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
-            <span style={{ color: 'var(--ink-secondary)' }}>
-              + Interest ({mode === 'aging' ? `${rateNum}%/mo till ${shortTill}` : 'Flat'})
-            </span>
-            <strong className="num" style={{ color: 'var(--brand-gold-ink-strong)' }}>
-              +{formatINR(calc.interest)}
-            </strong>
-          </div>
-
-          <div
-            style={{
-              height: 1,
-              background: 'rgba(184, 134, 45, 0.28)',
-              margin: '2px 0',
-            }}
-          />
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-            <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--ink-primary)' }}>
-              Total After Interest
-            </span>
-            <span
-              className="num"
+          {/* Clear Month-by-Month Explanation Rows */}
+          {calc.rows.length > 0 && (
+            <div
+              className="list-stack"
               style={{
-                fontFamily: 'var(--font-display)',
-                fontSize: 21,
-                fontWeight: 800,
-                color: 'var(--brand-gold-ink-strong)',
+                gap: 6,
+                background: 'var(--bg-surface)',
+                borderRadius: 11,
+                padding: '9px 10px',
+                border: '1px solid rgba(184, 134, 45, 0.22)',
               }}
             >
-              {formatINR(calc.grandTotal)}
-            </span>
-          </div>
-
-          <p className="helper-text num" style={{ color: 'var(--brand-gold-ink)', margin: 0 }}>
-            {mode === 'aging' && calc.rows.length > 0
-              ? `Installment-wise Simple Interest: Each unpaid month earns ${rateNum}%/mo up to ${tillLabel} (${calc.rows[0].shortLabel} = ${calc.rows[0].months}m, each following month 1m less).`
-              : `Formula: ${formatINR(calc.totalPending)} pending + ${formatINR(calc.interest)} interest = ${formatINR(calc.grandTotal)}.`}
-          </p>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.03em',
+                  color: 'var(--brand-gold-ink)',
+                }}
+              >
+                <span>Month-by-Month Breakdown</span>
+                <span>Month Total</span>
+              </div>
+              {calc.rows.map((r) => (
+                <div
+                  key={r.ym}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                    paddingTop: 6,
+                    borderTop: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <p
+                      className="num"
+                      style={{
+                        margin: 0,
+                        fontSize: 12.2,
+                        fontWeight: 700,
+                        color: 'var(--ink-primary)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span>
+                        {r.shortLabel} → {shortTill}
+                      </span>
+                      <span
+                        className={`badge ${r.months > 0 ? 'badge-gold' : 'badge-upcoming'} num`}
+                        style={{ fontSize: 10.2, padding: '1px 6px' }}
+                      >
+                        {r.months > 0 ? `${r.months} mo${r.months > 1 ? 's' : ''}` : 'Current (0m)'}
+                      </span>
+                    </p>
+                    <p
+                      className="num"
+                      style={{
+                        margin: '2px 0 0',
+                        fontSize: 11.2,
+                        color: 'var(--ink-secondary)',
+                      }}
+                    >
+                      {r.months > 0 ? (
+                        <>
+                          {formatINR(r.amount)} × {rateNum}% × {r.months}m ={' '}
+                          <strong style={{ color: 'var(--brand-gold-ink-strong)' }}>
+                            +{formatINR(r.interest)}
+                          </strong>
+                        </>
+                      ) : (
+                        `${formatINR(r.amount)} • No interest for current month`
+                      )}
+                    </p>
+                  </div>
+                  <strong
+                    className="num"
+                    style={{
+                      flexShrink: 0,
+                      fontSize: 13,
+                      color: 'var(--ink-primary)',
+                    }}
+                  >
+                    {formatINR(r.total)}
+                  </strong>
+                </div>
+              ))}
+              {calc.loanInterestDue > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingTop: 6,
+                    borderTop: '1px solid var(--border-subtle)',
+                    fontSize: 11.8,
+                  }}
+                >
+                  <span style={{ color: 'var(--ink-secondary)' }}>Loan Interest Due</span>
+                  <strong className="num">{formatINR(calc.loanInterestDue)}</strong>
+                </div>
+              )}
+            </div>
+          )}
         </div>
+      ) : (
+        <input
+          type="text"
+          inputMode="decimal"
+          className="field-input num"
+          style={{
+            minHeight: 34,
+            padding: '5px 10px',
+            fontSize: 13.5,
+            background: 'var(--bg-surface)',
+          }}
+          value={flatInterestStr}
+          onChange={(e) => setFlatInterestStr(e.target.value.replace(/[^0-9.,]/g, ''))}
+          placeholder="Enter flat interest ₹"
+        />
+      )}
 
-        {/* Action Buttons: Share Explanation on WhatsApp or Copy */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <button
-            type="button"
-            className="btn btn-whatsapp"
-            disabled={calc.totalPending <= 0}
-            onClick={handleWhatsApp}
-          >
-            <MessageCircle size={16} />
-            Send WhatsApp
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={calc.totalPending <= 0}
-            onClick={() => void handleCopy()}
-          >
-            <Copy size={16} />
-            Copy Summary
-          </button>
+      {/* Live Calculation Summary Box */}
+      <div
+        className="list-stack"
+        style={{
+          background: 'var(--bg-surface)',
+          borderRadius: 11,
+          padding: '10px 11px',
+          gap: 5,
+          border: '1px solid rgba(184, 134, 45, 0.25)',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+          <span style={{ color: 'var(--ink-secondary)' }}>Original Pending Amount</span>
+          <strong className="num">{formatINR(calc.totalPending)}</strong>
         </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+          <span style={{ color: 'var(--ink-secondary)' }}>
+            + Interest ({mode === 'aging' ? `${rateNum}%/mo till ${shortTill}` : 'Flat'})
+          </span>
+          <strong className="num" style={{ color: 'var(--brand-gold-ink-strong)' }}>
+            +{formatINR(calc.interest)}
+          </strong>
+        </div>
+        <div style={{ height: 1, background: 'var(--border-subtle)', margin: '2px 0' }} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <span style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--ink-primary)' }}>
+            Total After Interest
+          </span>
+          <span
+            className="num"
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: 19,
+              fontWeight: 800,
+              color: 'var(--brand-gold-ink-strong)',
+            }}
+          >
+            {formatINR(calc.grandTotal)}
+          </span>
+        </div>
+        <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
+          {mode === 'aging' && calc.rows.length > 0
+            ? `Installment-wise Simple Interest: each unpaid month earns ${rateNum}%/mo up to ${tillLabel} (${calc.rows[0].shortLabel} = ${calc.rows[0].months}m, each next month 1m less).`
+            : `${formatINR(calc.totalPending)} pending + ${formatINR(calc.interest)} interest = ${formatINR(calc.grandTotal)}.`}
+        </p>
       </div>
-    </BottomSheet>
+
+      {/* Share / Copy Buttons */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+        <button
+          type="button"
+          className="btn btn-whatsapp btn-sm"
+          style={{ minHeight: 33 }}
+          disabled={calc.totalPending <= 0}
+          onClick={() => openWhatsApp(member.phone, buildShareText())}
+        >
+          <MessageCircle size={14} />
+          Send WhatsApp
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          style={{ minHeight: 33, background: 'var(--bg-surface)' }}
+          disabled={calc.totalPending <= 0}
+          onClick={() => void handleCopy()}
+        >
+          <Copy size={14} />
+          Copy Breakdown
+        </button>
+      </div>
+    </div>
   );
 };
