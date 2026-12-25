@@ -1868,11 +1868,12 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     for (let m = 1; m <= chit.currentMonth; m++) {
                       if (getChitMonthState(chit, m).remaining > 0) unpaidDueMonths.push(m);
                     }
+                    const earlierUnpaidMonths = unpaidDueMonths.filter((m) => m !== chit.currentMonth);
                     const curMoShort = getCalendarMonthLabel(chit.startMonth, chit.currentMonth).replace(' 20', ' ');
 
                     return (
                       <>
-                        {life.overdueTillCurrent > cur.remaining && unpaidDueMonths.length > 0 && (
+                        {life.overdueTillCurrent > cur.remaining && earlierUnpaidMonths.length > 0 && (
                           <div
                             style={{
                               background: 'var(--status-pending-bg)',
@@ -1891,7 +1892,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                               <strong>{formatINR(life.overdueTillCurrent)}</strong>
                             </span>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                              {unpaidDueMonths.map((m) => {
+                              {earlierUnpaidMonths.map((m) => {
                                 const moShort = getCalendarMonthLabel(chit.startMonth, m).replace(' 20', ' ');
                                 return (
                                   <button
