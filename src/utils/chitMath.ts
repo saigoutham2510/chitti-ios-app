@@ -65,59 +65,17 @@ export const PRESET_PLANS: PresetPlan[] = [
   },
 ];
 
-/**
- * Official ₹3,00,000 Fixed (25-Month, ₹15,750/mo) Payout Chart:
- * M1–M5: ₹3,00,000 | M6: ₹3,10,000 | M7–M14: +₹5,000/mo up to ₹3,50,000 |
- * M15–M21: +₹10,000/mo up to ₹4,20,000 | M22–M25: +₹15,000/mo up to ₹4,80,000.
- * Total payouts = ₹90,30,000 vs total collected ₹98,43,750 -> ₹8,13,750 batch profit (+₹32,550/chit, 8.3% margin).
- */
-export const FIXED_3L_25M_PAYOUTS: Record<number, number> = {
-  1: 300000,
-  2: 300000,
-  3: 300000,
-  4: 300000,
-  5: 300000,
-  6: 310000,
-  7: 315000,
-  8: 320000,
-  9: 325000,
-  10: 330000,
-  11: 335000,
-  12: 340000,
-  13: 345000,
-  14: 350000,
-  15: 360000,
-  16: 370000,
-  17: 380000,
-  18: 390000,
-  19: 400000,
-  20: 410000,
-  21: 420000,
-  22: 435000,
-  23: 450000,
-  24: 465000,
-  25: 480000,
-};
-
 export function getChitDisplayName(chit: Pick<PersonChit, 'chitValue' | 'label'>): string {
   const base = `${formatCompactINR(chit.chitValue)} Chit`;
   return chit.label ? `${base} (${chit.label})` : base;
 }
 
 export function getMonthPayout(
-  plan: Pick<PersonChit, 'month1Payout' | 'monthlyIncrement' | 'customPayouts'> &
-    Partial<Pick<PersonChit, 'chitValue' | 'durationMonths'>>,
+  plan: Pick<PersonChit, 'month1Payout' | 'monthlyIncrement' | 'customPayouts'>,
   month: number
 ): number {
   if (plan.customPayouts && typeof plan.customPayouts[month] === 'number') {
     return plan.customPayouts[month];
-  }
-  if (
-    plan.durationMonths === 25 &&
-    Math.round(plan.chitValue ?? 0) === 300000 &&
-    typeof FIXED_3L_25M_PAYOUTS[month] === 'number'
-  ) {
-    return FIXED_3L_25M_PAYOUTS[month];
   }
   return plan.month1Payout + (month - 1) * plan.monthlyIncrement;
 }

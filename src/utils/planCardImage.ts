@@ -181,10 +181,7 @@ export async function renderChitPlanCardBlob(plan: ShareableChitPlan): Promise<B
 
   ctx.fillStyle = '#6b7280';
   ctx.font = `600 12px ${fontSans}`;
-  const isFixed3L25 = duration === 25 && Math.round(plan.chitValue) === 300000;
-  const subTxt = isFixed3L25
-    ? '₹3,00,000 (M1–M5) → ₹4,80,000 (M25)'
-    : `+${formatINR(plan.monthlyIncrement)} every month`;
+  const subTxt = `+${formatINR(plan.monthlyIncrement)} every month`;
   const subW = ctx.measureText(subTxt).width;
   ctx.fillText(subTxt, W - pad - 18 - subW, y + 30);
 
