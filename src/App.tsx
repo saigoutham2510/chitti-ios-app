@@ -1682,20 +1682,18 @@ export const App: React.FC = () => {
             }
             onClick={() => setShowSyncSheet(true)}
           >
-            <RefreshCw size={16} className={syncStatus === 'syncing' ? 'spin-icon' : ''} />
-            {isVaultSyncConfigured(syncConfig) && (
-              <span
-                className="sync-dot"
-                style={{
-                  background:
-                    syncStatus === 'error'
-                      ? '#dc2626'
-                      : syncStatus === 'dirty'
-                      ? '#d97706'
-                      : '#16a34a',
-                }}
-              />
-            )}
+            <RefreshCw
+              size={16}
+              className={syncStatus === 'syncing' ? 'spin-icon' : ''}
+              style={{
+                color:
+                  isVaultSyncConfigured(syncConfig) && syncStatus === 'error'
+                    ? 'var(--status-overdue)'
+                    : isVaultSyncConfigured(syncConfig) && syncStatus === 'dirty'
+                    ? 'var(--accent-gold)'
+                    : undefined,
+              }}
+            />
           </button>
           <button
             type="button"
