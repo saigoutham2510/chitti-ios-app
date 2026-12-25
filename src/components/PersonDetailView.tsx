@@ -1886,7 +1886,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           style={{ color: 'var(--status-pending)', textDecoration: 'underline', fontWeight: 700 }}
                           onClick={() => onOpenCollect(chit.id, life.firstPendingMonth!)}
                         >
-                          Pay M{life.firstPendingMonth}
+                          Pay {getCalendarMonthLabel(chit.startMonth, life.firstPendingMonth).replace(' 20', ' ')}
                         </button>
                       )}
                     </div>
@@ -1902,7 +1902,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           color: 'var(--status-paid)',
                           fontWeight: 700,
                         }}
-                        title="1-Tap Mark Full Month Paid"
+                        title={`1-Tap Mark ${getCalendarMonthLabel(chit.startMonth, chit.currentMonth)} Paid`}
                         onClick={() => onQuickPayFull(chit.id, chit.currentMonth)}
                       >
                         <Check size={14} />
@@ -1917,11 +1917,11 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           color: 'var(--status-paid)',
                           fontWeight: 700,
                         }}
-                        title={`Pay M${adv.nextAdvanceMonth} (${getCalendarMonthLabel(chit.startMonth, adv.nextAdvanceMonth)}) in advance`}
+                        title={`Pay ${getCalendarMonthLabel(chit.startMonth, adv.nextAdvanceMonth)} (M${adv.nextAdvanceMonth}) in advance`}
                         onClick={() => onQuickPayFull(chit.id, adv.nextAdvanceMonth!)}
                       >
                         <Check size={14} />
-                        M{adv.nextAdvanceMonth}
+                        {getCalendarMonthLabel(chit.startMonth, adv.nextAdvanceMonth).replace(' 20', ' ')}
                       </button>
                     ) : null}
                     <button
@@ -1930,7 +1930,9 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       style={{ flex: 1 }}
                       onClick={() => onOpenCollect(chit.id, chit.currentMonth)}
                     >
-                      {cur.status === 'paid' ? `View M${chit.currentMonth}` : `Collect M${chit.currentMonth}`}
+                      {cur.status === 'paid'
+                        ? `View ${getCalendarMonthLabel(chit.startMonth, chit.currentMonth).replace(' 20', ' ')}`
+                        : `Collect ${getCalendarMonthLabel(chit.startMonth, chit.currentMonth).replace(' 20', ' ')}`}
                     </button>
                     <button
                       type="button"
