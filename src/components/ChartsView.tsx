@@ -1038,20 +1038,12 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                     aria-label="Select chit amount (1 to 10 Lakhs)"
                     className="num"
                     value={
-                      organizerMetrics.durationMonths === 25
-                        ? '3L-25'
-                        : matchedLakh && matchedLakh >= 1 && matchedLakh <= 10 && organizerMetrics.durationMonths === 20
+                      matchedLakh && matchedLakh >= 1 && matchedLakh <= 10 && organizerMetrics.durationMonths === 20
                         ? `${matchedLakh}L-20`
                         : 'other'
                     }
                     onChange={(e) => {
-                      const v = e.target.value;
-                      if (v === '3L-25') {
-                        setIsCustomOpen(false);
-                        applyValueAndDuration(300000, 25);
-                        return;
-                      }
-                      const m = v.match(/^(\d+)L-20$/);
+                      const m = e.target.value.match(/^(\d+)L-20$/);
                       if (m) {
                         setIsCustomOpen(false);
                         applyValueAndDuration(Number(m[1]) * 100000, 20);
@@ -1078,19 +1070,14 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                         ₹{l}L • 20m
                       </option>
                     ))}
-                    <option
-                      value="3L-25"
-                      style={{ color: '#141c18', background: '#ffffff' }}
-                    >
-                      ₹3L Fixed • 25m
-                    </option>
-                    {(organizerMetrics.durationMonths !== 25 &&
-                      (!matchedLakh || matchedLakh > 10 || organizerMetrics.durationMonths !== 20)) && (
+                    {(!matchedLakh || matchedLakh > 10 || organizerMetrics.durationMonths !== 20) && (
                       <option
                         value="other"
                         style={{ color: '#141c18', background: '#ffffff' }}
                       >
-                        {plan.shortLabel} • {organizerMetrics.durationMonths}m
+                        {organizerMetrics.durationMonths === 25
+                          ? '₹3L Fixed • 25m'
+                          : `${plan.shortLabel} • ${organizerMetrics.durationMonths}m`}
                       </option>
                     )}
                   </select>
