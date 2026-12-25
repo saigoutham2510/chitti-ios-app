@@ -194,6 +194,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
       isPast: boolean;
       isPaid: boolean;
       taggedPaymentId: string | null;
+      paymentMode?: PaymentMode;
     }> = [];
 
     for (let c = 1; c <= totalCycles; c++) {
@@ -211,9 +212,60 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
         isPast: c <= completedCycles,
         isPaid: Boolean(tagged) || coveredByUntagged,
         taggedPaymentId: tagged?.id ?? null,
+        paymentMode: tagged?.mode,
       });
     }
     return list;
+  };
+
+  const [pendingCycleAction, setPendingCycleAction] = useState<
+    | { kind: 'single'; loan: MoneyLoan; cycle: number; date: string; amount: number }
+    | { kind: 'past'; loan: MoneyLoan; cycles: Array<{ cycle: number; date: string }>; amount: number }
+    | null
+  >(null);
+
+  const handleConfirmCycleMode = (mode: PaymentMode) => {
+    if (!pendingCycleAction) return;
+    const action = pendingCycleAction;
+    setPendingCycleAction(null);
+
+    if (action.kind === 'single') {
+      const entry: LoanPayment = {
+        id: generateId('lpay'),
+        amount: action.amount,
+        date: action.date,
+        kind: 'interest',
+        mode,
+        note: `M${action.cycle} interest`,
+        cycleMonth: action.cycle,
+      };
+      onUpdateLoan({
+        ...action.loan,
+        payments: [...action.loan.payments, entry],
+      });
+      onShowToast(`Marked M${action.cycle} (${formatINR(action.amount)}) paid via ${mode} ✓`);
+      return;
+    }
+
+    const perCycle = Math.round(action.amount / action.cycles.length);
+    const entries: LoanPayment[] = action.cycles.map((c) => ({
+      id: generateId('lpay'),
+      amount: perCycle,
+      date: c.date,
+      kind: 'interest',
+      mode,
+      note: `M${c.cycle} interest (past paid)`,
+      cycleMonth: c.cycle,
+    }));
+    onUpdateLoan({
+      ...action.loan,
+      payments: [...action.loan.payments, ...entries],
+    });
+    onShowToast(
+      `Marked ${entries.length} past month${entries.length > 1 ? 's' : ''} paid via ${mode} (${formatINR(
+        entries.length * perCycle
+      )}) ✓`
+    );
   };
 
   const handleToggleCycle = (
@@ -236,20 +288,13 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
     const amt = sum.monthlyInterestOnRemaining;
     if (amt <= 0) return;
 
-    const entry: LoanPayment = {
-      id: generateId('lpay'),
-      amount: amt,
+    setPendingCycleAction({
+      kind: 'single',
+      loan,
+      cycle: item.cycle,
       date: item.date,
-      kind: 'interest',
-      mode: defaultPayMode,
-      note: `M${item.cycle} interest`,
-      cycleMonth: item.cycle,
-    };
-    onUpdateLoan({
-      ...loan,
-      payments: [...loan.payments, entry],
+      amount: amt,
     });
-    onShowToast(`Marked M${item.cycle} (${formatINR(amt)}) paid ✓`);
   };
 
   const handleMarkPastCyclesPaid = (
@@ -260,24 +305,12 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
     const amt = sum.monthlyInterestOnRemaining;
     if (amt <= 0 || unpaidCycles.length === 0) return;
 
-    const entries: LoanPayment[] = unpaidCycles.map((c) => ({
-      id: generateId('lpay'),
-      amount: amt,
-      date: c.date,
-      kind: 'interest',
-      mode: defaultPayMode,
-      note: `M${c.cycle} interest (past paid)`,
-      cycleMonth: c.cycle,
-    }));
-    onUpdateLoan({
-      ...loan,
-      payments: [...loan.payments, ...entries],
+    setPendingCycleAction({
+      kind: 'past',
+      loan,
+      cycles: unpaidCycles,
+      amount: amt * unpaidCycles.length,
     });
-    onShowToast(
-      `Marked ${entries.length} past month${entries.length > 1 ? 's' : ''} paid (${formatINR(
-        entries.length * amt
-      )}) ✓`
-    );
   };
 
   const editPrincipalNum = Math.max(0, parseNum(ePrincipal));
@@ -616,6 +649,7 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
                       >
                         {item.isPaid && <Check size={11} />}
                         M{item.cycle}: {formatShortDate(item.date).replace(/ \d{4}$/, '')}
+                        {item.isPaid && item.paymentMode ? ` • ${item.paymentMode}` : ''}
                       </button>
                     );
                   })}
@@ -973,6 +1007,57 @@ export const PersonLoansSection: React.FC<PersonLoansSectionProps> = ({
               Save Interest Changes
             </button>
           </form>
+        )}
+      </BottomSheet>
+
+      {/* Payment Mode Picker when marking interest cycle(s) paid */}
+      <BottomSheet
+        open={Boolean(pendingCycleAction)}
+        onClose={() => setPendingCycleAction(null)}
+        title="How was this paid?"
+      >
+        {pendingCycleAction && (
+          <div className="list-stack" style={{ gap: 12 }}>
+            <div
+              className="card"
+              style={{
+                background: 'var(--bg-subtle)',
+                padding: '10px 13px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <p className="row-title" style={{ fontSize: 14 }}>
+                  {pendingCycleAction.loan.borrowerName || member.name}
+                </p>
+                <p className="row-meta">
+                  {pendingCycleAction.kind === 'single'
+                    ? `Interest M${pendingCycleAction.cycle} (${formatShortDate(pendingCycleAction.date)})`
+                    : `${pendingCycleAction.cycles.length} Past Interest Months`}
+                </p>
+              </div>
+              <span className="num" style={{ fontSize: 17, fontWeight: 800, color: 'var(--brand-primary-text)' }}>
+                {formatINR(pendingCycleAction.amount)}
+              </span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              {(['UPI', 'Cash', 'Bank'] as PaymentMode[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ minHeight: 54, fontSize: 15, fontWeight: 700 }}
+                  onClick={() => handleConfirmCycleMode(m)}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
       </BottomSheet>
     </section>

@@ -68,7 +68,7 @@ interface PersonDetailViewProps {
   onQuickPayLoanInterest: (loanId: string) => void;
   onOpenCollect: (chitId: string, month: number) => void;
   onQuickPayFull: (chitId: string, month: number) => void;
-  onMarkMonthsPaid: (chitId: string, months: number[], mode: PaymentMode) => void;
+  onMarkMonthsPaid: (chitId: string, months: number[], mode?: PaymentMode) => void;
   onQuickPayAllForPerson: (memberId: string) => void;
   onSettlePersonDuesFromPayout: (memberId: string, date: string, mode: PaymentMode) => void;
   onOpenInterestTab: () => void;
@@ -1059,15 +1059,35 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     </div>
 
                     <div style={{ textAlign: 'right' }}>
-                      <span className={`badge badge-${cur.isLate ? 'pending' : cur.status} num`}>
-                        {cur.status === 'paid'
-                          ? `Paid ${formatINR(cur.paid)}`
-                          : cur.isLate
-                          ? `Late • ${formatINR(cur.remaining)}`
-                          : cur.status === 'partial'
-                          ? `${formatINR(cur.remaining)} left`
-                          : `Due ${formatINR(cur.due)}`}
-                      </span>
+                      {(() => {
+                        const curEntries = chit.payments[chit.currentMonth] ?? [];
+                        const curModes = Array.from(new Set(curEntries.map((e) => e.mode))).join('+');
+                        return (
+                          <>
+                            <span className={`badge badge-${cur.isLate ? 'pending' : cur.status} num`}>
+                              {cur.status === 'paid'
+                                ? `Paid ${formatINR(cur.paid)}`
+                                : cur.isLate
+                                ? `Late • ${formatINR(cur.remaining)}`
+                                : cur.status === 'partial'
+                                ? `${formatINR(cur.remaining)} left`
+                                : `Due ${formatINR(cur.due)}`}
+                            </span>
+                            {curModes && (cur.status === 'paid' || cur.status === 'partial') && (
+                              <div
+                                style={{
+                                  fontSize: 10.5,
+                                  color: 'var(--brand-primary-text)',
+                                  fontWeight: 700,
+                                  marginTop: 2,
+                                }}
+                              >
+                                via {curModes}
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                       {cur.isLate && cur.lateDays > 0 && (
                         <div style={{ fontSize: 10.5, color: 'var(--status-pending)', fontWeight: 700, marginTop: 2 }}>
                           Late ({cur.lateDays}d past {cur.dueDay}th)
@@ -1489,7 +1509,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                                   minHeight: 34,
                                   fontSize: 12,
                                 }}
-                                onClick={() => onMarkMonthsPaid(chit.id, dueMonthsList, 'UPI')}
+                                onClick={() => onMarkMonthsPaid(chit.id, dueMonthsList)}
                               >
                                 <Check size={14} />
                                 Pay All Due ({dueMonthsList.length})
@@ -1595,6 +1615,8 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       >
                         {Array.from({ length: chit.durationMonths }, (_, i) => i + 1).map((m) => {
                           const st = getChitMonthState(chit, m);
+                          const mEntries = chit.payments[m] ?? [];
+                          const mModes = Array.from(new Set(mEntries.map((e) => e.mode))).join('+');
                           const isLift = chit.liftMonth === m;
                           const isPicked = isSelecting && selectedMonths.includes(m);
                           const canPick = st.remaining > 0;
@@ -1668,6 +1690,26 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                                   ? 'Due'
                                   : '—'}
                               </span>
+                              {!isPicked && mModes && (st.status === 'paid' || st.status === 'partial') && (
+                                <span
+                                  style={{
+                                    fontSize: 8.5,
+                                    fontWeight: 800,
+                                    letterSpacing: '0.02em',
+                                    padding: '1px 4px',
+                                    borderRadius: 4,
+                                    background: 'rgba(0, 0, 0, 0.1)',
+                                    lineHeight: 1.15,
+                                    marginTop: 1,
+                                    maxWidth: '100%',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {mModes}
+                                </span>
+                              )}
                             </button>
                           );
                         })}
