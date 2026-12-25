@@ -2068,6 +2068,8 @@ export const App: React.FC = () => {
             lastVaultSyncAt={syncConfig.lastSyncedAt}
             onOpenSyncSheet={() => setShowSyncSheet(true)}
             onUpdateSettings={handleUpdateSettings}
+            onBulkUpdatePhones={handleBulkUpdatePhones}
+            onAddPerson={handleAddMember}
             onReplaceAllData={(next) => {
               setData(next);
               setSelectedPersonId(null);

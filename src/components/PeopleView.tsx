@@ -590,40 +590,6 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         )}
       </div>
 
-      {/* Quick iPhone Contacts Auto-Fill Banner when numbers are missing */}
-      {missingPhonesCount > 0 && viewMode === 'people' && !trimmedQuery && !searchFocused && (
-        <div
-          className="card"
-          style={{
-            background: 'var(--brand-primary-soft)',
-            borderColor: 'rgba(14, 77, 58, 0.2)',
-            padding: '10px 12px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-          }}
-        >
-          <div style={{ minWidth: 0 }}>
-            <p className="row-title" style={{ fontSize: 13.5, color: 'var(--brand-primary-text)' }}>
-              {missingPhonesCount} {missingPhonesCount === 1 ? 'person missing' : 'people missing'} WhatsApp #
-            </p>
-            <p className="helper-text">
-              Import iPhone Contacts (.vcf) to auto-fill numbers in 1 tap.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            style={{ flexShrink: 0 }}
-            onClick={() => setShowImportContacts(true)}
-          >
-            <Contact size={14} />
-            Import
-          </button>
-        </div>
-      )}
-
       {/* Quick Action Bar: Sort + Merge Same Person */}
       {viewMode === 'people' && data.members.length >= 1 && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

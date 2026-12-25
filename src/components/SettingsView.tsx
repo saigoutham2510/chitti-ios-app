@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
+  Contact,
   Download,
   Lock,
   Moon,
@@ -12,7 +13,7 @@ import {
   Sun,
   Upload,
 } from 'lucide-react';
-import type { AppData, AppSettings, ThemeMode } from '../types';
+import type { AppData, AppSettings, Member, ThemeMode } from '../types';
 import {
   clearBiometricCredential,
   hasRegisteredBiometric,
@@ -25,6 +26,7 @@ import {
   normalizeToV2,
   supportsDirectFileOverwrite,
 } from '../utils/storage';
+import { ImportContactsSheet } from './ImportContactsSheet';
 
 interface SettingsViewProps {
   data: AppData;
@@ -33,6 +35,8 @@ interface SettingsViewProps {
   lastVaultSyncAt?: string;
   onOpenSyncSheet: () => void;
   onUpdateSettings: (settings: AppSettings) => void;
+  onBulkUpdatePhones: (phoneMap: Record<string, string>) => void;
+  onAddPerson: (member: Member) => void;
   onReplaceAllData: (next: AppData) => void;
   onLockNow: () => void;
   onShowToast: (msg: string) => void;
@@ -45,6 +49,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   lastVaultSyncAt,
   onOpenSyncSheet,
   onUpdateSettings,
+  onBulkUpdatePhones,
+  onAddPerson,
   onReplaceAllData,
   onLockNow,
   onShowToast,
@@ -58,6 +64,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [bioRegistered, setBioRegistered] = useState(() => hasRegisteredBiometric());
   const [bioBusy, setBioBusy] = useState(false);
   const [linkedFileName, setLinkedFileName] = useState<string | null>(null);
+  const [showImportContacts, setShowImportContacts] = useState(false);
+  const missingPhonesCount = data.members.filter((m) => !m.phone?.trim()).length;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directOverwriteSupported = supportsDirectFileOverwrite();
@@ -496,6 +504,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </button>
       </form>
 
+      {/* iPhone Contacts (.vcf) Auto-Fill Import */}
+      <section
+        className="card"
+        style={{
+          background: missingPhonesCount > 0 ? 'var(--brand-primary-soft)' : undefined,
+          borderColor: missingPhonesCount > 0 ? 'rgba(14, 77, 58, 0.22)' : undefined,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <p
+            className="row-title"
+            style={{
+              fontSize: 14,
+              color: missingPhonesCount > 0 ? 'var(--brand-primary-text)' : undefined,
+            }}
+          >
+            {missingPhonesCount > 0
+              ? `${missingPhonesCount} ${missingPhonesCount === 1 ? 'person missing' : 'people missing'} WhatsApp #`
+              : 'iPhone Contacts (.vcf)'}
+          </p>
+          <p className="helper-text">
+            {missingPhonesCount > 0
+              ? 'Import iPhone Contacts (.vcf) to auto-fill numbers in 1 tap.'
+              : 'Import iPhone Contacts (.vcf) anytime to update or add WhatsApp numbers.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          style={{ flexShrink: 0 }}
+          onClick={() => setShowImportContacts(true)}
+        >
+          <Contact size={14} />
+          Import
+        </button>
+      </section>
+
       {/* Local iCloud / Files Backup */}
       <section className="card list-stack" style={{ gap: 10 }}>
         <p className="row-title">iCloud Drive / Files Backup</p>
@@ -596,6 +645,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           />
         </div>
       </section>
+
+      {/* iPhone Contacts (.vcf) Import Sheet */}
+      <ImportContactsSheet
+        open={showImportContacts}
+        members={data.members}
+        onClose={() => setShowImportContacts(false)}
+        onBulkUpdatePhones={onBulkUpdatePhones}
+        onAddPerson={onAddPerson}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 };
