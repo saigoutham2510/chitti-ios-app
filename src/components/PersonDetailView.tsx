@@ -1051,58 +1051,130 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       <span>Till {shortTill}</span>
                     </div>
                     {heroIntNum > 0 ? (
-                      agingRows.map((r) => (
+                      <>
+                        {/* 3-Column Header: Month | Interest | Total */}
                         <div
-                          key={r.ym}
-                          className="num"
                           style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
+                            display: 'grid',
+                            gridTemplateColumns: '1fr auto auto',
+                            gap: 10,
                             alignItems: 'center',
-                            gap: 8,
-                            fontSize: 11.2,
-                            color: 'rgba(255,255,255,0.9)',
                             paddingTop: 4,
-                            borderTop: '1px dashed rgba(255,255,255,0.12)',
+                            borderTop: '1px solid rgba(255,255,255,0.14)',
+                            fontSize: 10,
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.04em',
+                            color: 'rgba(255,255,255,0.65)',
                           }}
                         >
-                          <div style={{ minWidth: 0 }}>
-                            <div>
-                              {r.months > 0 ? (
-                                r.ym === tillYM ? (
-                                  <>
-                                    <strong>{r.shortLabel}</strong> (Past 10th){' '}
-                                    <span style={{ color: '#f5dfa2' }}>({r.months}m)</span>
-                                  </>
+                          <span>Month</span>
+                          <span style={{ textAlign: 'right' }}>Interest</span>
+                          <span style={{ textAlign: 'right', minWidth: 70 }}>Total</span>
+                        </div>
+                        {agingRows.map((r) => (
+                          <div
+                            key={r.ym}
+                            className="num"
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: '1fr auto auto',
+                              gap: 10,
+                              alignItems: 'center',
+                              fontSize: 11.2,
+                              color: 'rgba(255,255,255,0.9)',
+                              paddingTop: 4,
+                              borderTop: '1px dashed rgba(255,255,255,0.12)',
+                            }}
+                          >
+                            <div style={{ minWidth: 0 }}>
+                              <div>
+                                {r.months > 0 ? (
+                                  r.ym === tillYM ? (
+                                    <>
+                                      <strong>{r.shortLabel}</strong>{' '}
+                                      <span style={{ color: '#f5dfa2' }}>(Past 10th, {r.months}m)</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <strong>{r.shortLabel}</strong> → {shortTill}{' '}
+                                      <span style={{ color: '#f5dfa2' }}>({r.months}m)</span>
+                                    </>
+                                  )
                                 ) : (
                                   <>
-                                    <strong>{r.shortLabel}</strong> → {shortTill}{' '}
-                                    <span style={{ color: '#f5dfa2' }}>({r.months}m)</span>
+                                    <strong>{r.shortLabel}</strong>{' '}
+                                    <span style={{ color: 'rgba(255,255,255,0.6)' }}>(Due by 10th, 0m)</span>
                                   </>
-                                )
-                              ) : (
-                                <>
-                                  <strong>{r.shortLabel}</strong>{' '}
-                                  <span style={{ color: 'rgba(255,255,255,0.6)' }}>(Due by 10th, 0m)</span>
-                                </>
-                              )}
+                                )}
+                              </div>
+                              <div style={{ fontSize: 10.3, color: 'rgba(255,255,255,0.7)' }}>
+                                {r.months > 0
+                                  ? `${formatINR(r.amount)} × ${heroIntNum}% × ${r.months}m`
+                                  : `${formatINR(r.amount)} • 1st–10th window`}
+                              </div>
                             </div>
-                            <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.72)' }}>
-                              {r.months > 0 ? (
-                                <>
-                                  {formatINR(r.amount)} × {heroIntNum}% × {r.months}m ={' '}
-                                  <strong style={{ color: '#f5dfa2' }}>+{formatINR(r.interest)}</strong>
-                                </>
-                              ) : (
-                                `${formatINR(r.amount)} • Within 1st–10th payment window`
-                              )}
-                            </div>
+                            <strong
+                              style={{
+                                textAlign: 'right',
+                                whiteSpace: 'nowrap',
+                                color: r.interest > 0 ? '#f5dfa2' : 'rgba(255,255,255,0.55)',
+                              }}
+                            >
+                              +{formatINR(r.interest)}
+                            </strong>
+                            <strong
+                              style={{
+                                textAlign: 'right',
+                                whiteSpace: 'nowrap',
+                                minWidth: 70,
+                                color: '#ffffff',
+                              }}
+                            >
+                              {formatINR(r.amount + r.interest)}
+                            </strong>
                           </div>
-                          <strong style={{ textAlign: 'right', whiteSpace: 'nowrap', color: '#ffffff' }}>
-                            {formatINR(r.amount + r.interest)}
-                          </strong>
-                        </div>
-                      ))
+                        ))}
+                        {/* Bottom Total Row */}
+                        {(() => {
+                          const agingPrincipal = agingRows.reduce((s, r) => s + r.amount, 0);
+                          return (
+                            <div
+                              className="num"
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: '1fr auto auto',
+                                gap: 10,
+                                alignItems: 'center',
+                                paddingTop: 6,
+                                marginTop: 2,
+                                borderTop: '1px solid rgba(245, 223, 162, 0.35)',
+                                fontSize: 11.8,
+                              }}
+                            >
+                              <div>
+                                <strong style={{ color: '#ffffff' }}>Total</strong>{' '}
+                                <span style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.72)' }}>
+                                  ({formatINR(agingPrincipal)})
+                                </span>
+                              </div>
+                              <strong style={{ textAlign: 'right', whiteSpace: 'nowrap', color: '#f5dfa2' }}>
+                                +{formatINR(agingInterest)}
+                              </strong>
+                              <strong
+                                style={{
+                                  textAlign: 'right',
+                                  whiteSpace: 'nowrap',
+                                  minWidth: 70,
+                                  color: '#f5dfa2',
+                                }}
+                              >
+                                {formatINR(agingPrincipal + agingInterest)}
+                              </strong>
+                            </div>
+                          );
+                        })()}
+                      </>
                     ) : (
                       <p style={{ margin: 0, fontSize: 11, color: 'rgba(255,255,255,0.72)' }}>
                         Enter % above to calculate installment-wise interest across {agingRows.length} pending month

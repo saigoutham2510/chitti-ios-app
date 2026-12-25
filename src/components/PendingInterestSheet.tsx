@@ -315,27 +315,30 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
             >
               <div
                 style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
+                  display: 'grid',
+                  gridTemplateColumns: '1fr auto auto',
+                  gap: 10,
                   alignItems: 'center',
-                  fontSize: 10.5,
+                  fontSize: 10.2,
                   fontWeight: 700,
                   textTransform: 'uppercase',
                   letterSpacing: '0.03em',
                   color: 'var(--brand-gold-ink)',
                 }}
               >
-                <span>Month-by-Month Breakdown</span>
-                <span>Month Total</span>
+                <span>Month</span>
+                <span style={{ textAlign: 'right' }}>Interest</span>
+                <span style={{ textAlign: 'right', minWidth: 70 }}>Total</span>
               </div>
               {calc.rows.map((r) => (
                 <div
                   key={r.ym}
+                  className="num"
                   style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
+                    display: 'grid',
+                    gridTemplateColumns: '1fr auto auto',
+                    gap: 10,
                     alignItems: 'center',
-                    gap: 8,
                     paddingTop: 6,
                     borderTop: '1px solid var(--border-subtle)',
                   }}
@@ -345,12 +348,12 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
                       className="num"
                       style={{
                         margin: 0,
-                        fontSize: 12.2,
+                        fontSize: 12,
                         fontWeight: 700,
                         color: 'var(--ink-primary)',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: 5,
+                        gap: 4,
                         flexWrap: 'wrap',
                       }}
                     >
@@ -363,36 +366,42 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
                       </span>
                       <span
                         className={`badge ${r.months > 0 ? 'badge-gold' : 'badge-upcoming'} num`}
-                        style={{ fontSize: 10.2, padding: '1px 6px' }}
+                        style={{ fontSize: 10, padding: '1px 5px' }}
                       >
-                        {r.months > 0 ? `${r.months} mo${r.months > 1 ? 's' : ''}` : 'Due by 10th (0m)'}
+                        {r.months > 0 ? `${r.months}m` : '0m'}
                       </span>
                     </p>
                     <p
                       className="num"
                       style={{
                         margin: '2px 0 0',
-                        fontSize: 11.2,
+                        fontSize: 10.8,
                         color: 'var(--ink-secondary)',
                       }}
                     >
-                      {r.months > 0 ? (
-                        <>
-                          {formatINR(r.amount)} × {rateNum}% × {r.months}m ={' '}
-                          <strong style={{ color: 'var(--brand-gold-ink-strong)' }}>
-                            +{formatINR(r.interest)}
-                          </strong>
-                        </>
-                      ) : (
-                        `${formatINR(r.amount)} • Within 1st–10th payment window`
-                      )}
+                      {r.months > 0
+                        ? `${formatINR(r.amount)} × ${rateNum}% × ${r.months}m`
+                        : `${formatINR(r.amount)} • 1st–10th window`}
                     </p>
                   </div>
                   <strong
                     className="num"
                     style={{
-                      flexShrink: 0,
-                      fontSize: 13,
+                      textAlign: 'right',
+                      whiteSpace: 'nowrap',
+                      fontSize: 12,
+                      color: r.interest > 0 ? 'var(--brand-gold-ink-strong)' : 'var(--ink-muted)',
+                    }}
+                  >
+                    +{formatINR(r.interest)}
+                  </strong>
+                  <strong
+                    className="num"
+                    style={{
+                      textAlign: 'right',
+                      whiteSpace: 'nowrap',
+                      minWidth: 70,
+                      fontSize: 12.5,
                       color: 'var(--ink-primary)',
                     }}
                   >
@@ -400,6 +409,45 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
                   </strong>
                 </div>
               ))}
+              {/* Bottom Total Row */}
+              <div
+                className="num"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr auto auto',
+                  gap: 10,
+                  alignItems: 'center',
+                  paddingTop: 6,
+                  borderTop: '1px solid rgba(184, 134, 45, 0.35)',
+                  fontSize: 12.2,
+                }}
+              >
+                <div>
+                  <strong style={{ color: 'var(--ink-primary)' }}>Total</strong>{' '}
+                  <span style={{ fontSize: 10.8, color: 'var(--ink-secondary)' }}>
+                    ({formatINR(calc.chitPending)})
+                  </span>
+                </div>
+                <strong
+                  style={{
+                    textAlign: 'right',
+                    whiteSpace: 'nowrap',
+                    color: 'var(--brand-gold-ink-strong)',
+                  }}
+                >
+                  +{formatINR(calc.interest)}
+                </strong>
+                <strong
+                  style={{
+                    textAlign: 'right',
+                    whiteSpace: 'nowrap',
+                    minWidth: 70,
+                    color: 'var(--brand-gold-ink-strong)',
+                  }}
+                >
+                  {formatINR(calc.chitPending + calc.interest)}
+                </strong>
+              </div>
               {calc.loanInterestDue > 0 && (
                 <div
                   style={{
