@@ -50,6 +50,7 @@ import {
 import { shareOrDownloadMemberStatementImage } from '../utils/statementCardImage';
 import { BankAccountPicker, getEffectiveBankAccounts } from './BankAccountPicker';
 import { BottomSheet } from './BottomSheet';
+import { PendingInterestSheet } from './PendingInterestSheet';
 import { PersonLoansSection } from './PersonLoansSection';
 
 interface PersonDetailViewProps {
@@ -123,6 +124,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   // Edit Person Modal
   const [showEditPerson, setShowEditPerson] = useState(false);
   const [showPendingInterest, setShowPendingInterest] = useState(false);
+  const [showInterestDialog, setShowInterestDialog] = useState(false);
   const [heroIntValue, setHeroIntValue] = useState('');
   const [heroIntType, setHeroIntType] = useState<'pct' | 'flat'>('pct');
   const [heroTillMonth, setHeroTillMonth] = useState<string>(() => todayISO().slice(0, 7));
@@ -1037,7 +1039,23 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       }}
                     >
                       <span>Month-by-Month Aging</span>
-                      <span>Till {shortTill}</span>
+                      <button
+                        type="button"
+                        style={{
+                          padding: '2px 7px',
+                          borderRadius: 6,
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          textTransform: 'none',
+                          letterSpacing: 0,
+                          background: 'rgba(245, 223, 162, 0.2)',
+                          color: '#f5dfa2',
+                          border: '1px solid rgba(245, 223, 162, 0.35)',
+                        }}
+                        onClick={() => setShowInterestDialog(true)}
+                      >
+                        Full Dialog
+                      </button>
                     </div>
                     {heroIntNum > 0 ? (
                       agingRows.map((r) => (
@@ -3095,6 +3113,17 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           </button>
         </form>
       </BottomSheet>
+
+      {/* Pending Interest Calculator Dialog (Month-by-Month Aging) */}
+      <PendingInterestSheet
+        open={showInterestDialog}
+        member={member}
+        chits={chits}
+        loans={loans}
+        organizerName={organizerName}
+        onClose={() => setShowInterestDialog(false)}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 };
