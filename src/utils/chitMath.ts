@@ -327,6 +327,8 @@ export interface PersonPendingDue {
   pendingChitsCount: number;
   pendingMonthsCount: number;
   dueMonthsCount: number;
+  pastDueMonthsCount: number;
+  hasCurrentMonthDue: boolean;
   dueSinceLabel: string;
   hasPastMonthOverdue: boolean;
   isLatePayment: boolean;
@@ -368,6 +370,8 @@ export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
       chitIds: Set<string>;
       pendingMonthsCount: number;
       pendingCalendarMonths: Set<string>;
+      pastCalendarMonths: Set<string>;
+      hasCurrentMonthDue: boolean;
       earliestPendingYM: string | null;
       hasPastMonthOverdue: boolean;
       isLatePayment: boolean;
@@ -403,6 +407,8 @@ export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
               chitIds: new Set(),
               pendingMonthsCount: 0,
               pendingCalendarMonths: new Set(),
+              pastCalendarMonths: new Set(),
+              hasCurrentMonthDue: false,
               earliestPendingYM: null,
               hasPastMonthOverdue: false,
               isLatePayment: false,
@@ -419,7 +425,12 @@ export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
           if (!bucket.earliestPendingYM || ym < bucket.earliestPendingYM) {
             bucket.earliestPendingYM = ym;
           }
-          if (m < chit.currentMonth) bucket.hasPastMonthOverdue = true;
+          if (m < chit.currentMonth) {
+            bucket.hasPastMonthOverdue = true;
+            bucket.pastCalendarMonths.add(ym);
+          } else {
+            bucket.hasCurrentMonthDue = true;
+          }
           if (!bucket.firstPending || m < bucket.firstPending.month) {
             bucket.firstPending = {
               chitId: chit.id,
@@ -445,6 +456,7 @@ export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
     if (!bucket.firstPending) continue;
     const mem = memberMap.get(memberId);
     const dueMonthsCount = Math.max(1, bucket.pendingCalendarMonths.size);
+    const pastDueMonthsCount = bucket.pastCalendarMonths.size;
     const dueSinceLabel = bucket.earliestPendingYM
       ? getCalendarMonthLabel(bucket.earliestPendingYM, 1)
       : bucket.firstPending.monthLabel;
@@ -456,6 +468,8 @@ export function getOwnerDashboard(data: AppData): OwnerDashboardMetrics {
       pendingChitsCount: bucket.chitIds.size,
       pendingMonthsCount: bucket.pendingMonthsCount,
       dueMonthsCount,
+      pastDueMonthsCount,
+      hasCurrentMonthDue: bucket.hasCurrentMonthDue,
       dueSinceLabel,
       hasPastMonthOverdue: bucket.hasPastMonthOverdue,
       isLatePayment: false,

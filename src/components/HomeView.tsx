@@ -110,7 +110,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [showMonthlyReport, setShowMonthlyReport] = useState(false);
   const [showForecast, setShowForecast] = useState(false);
   const [showActivityLog, setShowActivityLog] = useState(false);
-  const [showAllChitOverdue, setShowAllChitOverdue] = useState(false);
   const [showAllInterestOverdue, setShowAllInterestOverdue] = useState(false);
 
   const currentYM = getCurrentYearMonth();
@@ -124,28 +123,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     () => getMonthlyCashFlowReport(data, currentYM),
     [data, currentYM]
   );
-
-  const chitOverdueItems = useMemo<UnifiedOverdueItem[]>(() => {
-    const items: UnifiedOverdueItem[] = [];
-    for (const p of metrics.pendingByPerson) {
-      if (p.hasPastMonthOverdue) {
-        const sinceShort = p.dueSinceLabel.replace(' 20', ' ');
-        const chitTag = p.pendingChitsCount > 1 ? ` • ${p.pendingChitsCount} chits` : '';
-        const detail = `Due ${p.dueMonthsCount} mo${p.dueMonthsCount > 1 ? 's' : ''} (since ${sinceShort})${chitTag}`;
-        items.push({
-          id: `chit_${p.memberId}`,
-          kind: 'chit',
-          memberId: p.memberId,
-          name: p.memberName,
-          phone: p.memberPhone,
-          amount: p.totalDue,
-          overdueDays: p.dueMonthsCount * 30,
-          detail,
-        });
-      }
-    }
-    return items.sort((a, b) => b.overdueDays - a.overdueDays || b.amount - a.amount);
-  }, [metrics.pendingByPerson]);
 
   const interestOverdueItems = useMemo<UnifiedOverdueItem[]>(() => {
     const items: UnifiedOverdueItem[] = [];
@@ -174,11 +151,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
     return items.sort((a, b) => b.overdueDays - a.overdueDays || b.amount - a.amount);
   }, [data.loans, currentYM]);
-
-  const chitOverdueTotal = useMemo(
-    () => chitOverdueItems.reduce((sum, item) => sum + item.amount, 0),
-    [chitOverdueItems]
-  );
 
   const interestOverdueTotal = useMemo(
     () => interestOverdueItems.reduce((sum, item) => sum + item.amount, 0),
@@ -242,18 +214,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const netCashThisMonth = combinedExpected - payouts.thisMonthTotal;
 
-  const currentMonthPendingPeople = useMemo(
-    () => metrics.pendingByPerson.filter((p) => !p.hasPastMonthOverdue),
-    [metrics.pendingByPerson]
-  );
-
   const filteredPending = useMemo(() => {
     const q = pendingSearch.trim().toLowerCase();
-    if (!q) return currentMonthPendingPeople;
-    return currentMonthPendingPeople.filter(
+    if (!q) return metrics.pendingByPerson;
+    return metrics.pendingByPerson.filter(
       (p) => p.memberName.toLowerCase().includes(q) || p.memberPhone.includes(q)
     );
-  }, [currentMonthPendingPeople, pendingSearch]);
+  }, [metrics.pendingByPerson, pendingSearch]);
 
   const visiblePending =
     showAllPending || pendingSearch.trim().length > 0
@@ -917,12 +884,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </section>
 
-      {/* 1. Current Month Due (Strictly Current Month — Past-Month People Listed Below) */}
+      {/* 1. Chits Due — Combined List (Current Month + Past-Month Dues with Months Badge & Total Owed) */}
       <section>
         <div className="section-header" style={{ flexWrap: 'wrap', gap: 6 }}>
           <h2 className="section-title">
-            {currentMonthReport.label} Due ({currentMonthPendingPeople.length}{' '}
-            {currentMonthPendingPeople.length === 1 ? 'person' : 'people'})
+            Chits Due ({metrics.pendingByPerson.length}{' '}
+            {metrics.pendingByPerson.length === 1 ? 'person' : 'people'})
           </h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             {metrics.pendingByPerson.length > 0 && (
@@ -943,28 +910,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
 
-        {currentMonthPendingPeople.length > 8 && (
+        {metrics.pendingByPerson.length > 8 && (
           <div className="search-box" style={{ marginBottom: 8 }}>
             <Search size={15} />
             <input
               type="search"
               value={pendingSearch}
               onChange={(e) => setPendingSearch(e.target.value)}
-              placeholder="Filter current month due..."
+              placeholder="Filter chits due..."
             />
           </div>
         )}
 
-        {currentMonthPendingPeople.length === 0 ? (
+        {metrics.pendingByPerson.length === 0 ? (
           <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <CheckCircle2 size={24} color="var(--status-paid)" />
             <div>
-              <p className="row-title">All caught up for {currentMonthReport.label}!</p>
-              <p className="row-meta">
-                {chitOverdueItems.length > 0
-                  ? `${chitOverdueItems.length} past-month chit ${chitOverdueItems.length === 1 ? 'due is' : 'dues are'} listed below.`
-                  : 'No pending chit payments this month.'}
-              </p>
+              <p className="row-title">All caught up!</p>
+              <p className="row-meta">No pending chit payments right now.</p>
             </div>
           </div>
         ) : (
@@ -973,6 +936,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {visiblePending.map((entry) => {
                 const isMulti = entry.pendingMonthsCount > 1;
                 const sinceShort = entry.dueSinceLabel.replace(' 20', ' ');
+                const pastMos = entry.pastDueMonthsCount;
+                const chitCountNote =
+                  entry.pendingChitsCount > 1 ? ` • ${entry.pendingChitsCount} chits` : '';
                 return (
                   <div key={entry.memberId} className="list-row">
                     <button
@@ -981,8 +947,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       style={{ textAlign: 'left' }}
                       onClick={() => onOpenPerson(entry.memberId)}
                     >
-                      <p className="row-title">
-                        {entry.memberName}
+                      <p className="row-title" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span>{entry.memberName}</span>
+                        {entry.hasPastMonthOverdue && pastMos > 0 && (
+                          <span
+                            className="badge num"
+                            style={{
+                              background: 'var(--bg-subtle)',
+                              color: 'var(--ink-primary)',
+                              fontWeight: 700,
+                              fontSize: 10.5,
+                            }}
+                          >
+                            {pastMos} {pastMos === 1 ? 'mo' : 'mos'} past due
+                          </span>
+                        )}
                         {entry.pendingChitsCount > 1 && (
                           <span className="badge badge-brand">
                             {entry.pendingChitsCount} chits
@@ -990,7 +969,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         )}
                       </p>
                       <p className="row-meta num">
-                        Due {sinceShort} • {entry.firstPending.chitName}
+                        {entry.hasPastMonthOverdue
+                          ? `Since ${sinceShort} • ${entry.dueMonthsCount} mos total${chitCountNote}`
+                          : `${currentMonthReport.label} • ${entry.firstPending.chitName}`}
                       </p>
                     </button>
                     <div className="row-right">
@@ -1075,7 +1056,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               >
                 {showAllPending
                   ? 'Show Fewer'
-                  : `Show All ${filteredPending.length} Due This Month`}
+                  : `Show All ${filteredPending.length} People Due`}
               </button>
             )}
           </div>
@@ -1165,136 +1146,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </button>
               ))}
             </div>
-          </div>
-        </section>
-      )}
-
-      {/* 3. Past-Month Due — Chits (Normal Text, No ! Icon) */}
-      {chitOverdueItems.length > 0 && (
-        <section>
-          <div className="section-header">
-            <h2 className="section-title">
-              Chits Past-Month Due ({chitOverdueItems.length})
-            </h2>
-            <span
-              className="badge num"
-              style={{
-                background: 'var(--bg-subtle)',
-                color: 'var(--ink-primary)',
-                fontWeight: 700,
-              }}
-            >
-              {formatCompactINR(chitOverdueTotal)}
-            </span>
-          </div>
-
-          <div className="list-card">
-            {(showAllChitOverdue
-              ? chitOverdueItems
-              : chitOverdueItems.slice(0, 5)
-            ).map((item) => (
-              <div
-                key={item.id}
-                className="list-row"
-                style={{ padding: '10px 12px', gap: 10 }}
-              >
-                <button
-                  type="button"
-                  className="row-main"
-                  style={{ textAlign: 'left', cursor: 'pointer' }}
-                  onClick={() => {
-                    if (item.memberId) {
-                      onOpenPerson(item.memberId);
-                    }
-                  }}
-                >
-                  <p className="row-title">{item.name}</p>
-                  <p className="row-meta num">{item.detail}</p>
-                </button>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    flexShrink: 0,
-                  }}
-                >
-                  <span
-                    className="num"
-                    style={{
-                      fontWeight: 700,
-                      fontSize: 13.5,
-                      color: 'var(--ink-primary)',
-                    }}
-                  >
-                    {formatINR(item.amount)}
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      background: 'var(--status-paid-bg)',
-                      color: 'var(--status-paid)',
-                      border: '1px solid rgba(21, 128, 61, 0.25)',
-                    }}
-                    title={`Mark ${formatINR(item.amount)} paid`}
-                    aria-label={`Mark ${item.name} overdue chit amount paid`}
-                    onClick={() => {
-                      if (item.memberId) {
-                        onQuickPayAllForPerson(item.memberId);
-                      }
-                    }}
-                  >
-                    <Check size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      background: 'rgba(37, 211, 102, 0.14)',
-                      color: '#15803d',
-                      border: '1px solid rgba(37, 211, 102, 0.3)',
-                    }}
-                    title={`Send WhatsApp reminder to ${item.name}`}
-                    aria-label={`WhatsApp remind ${item.name}`}
-                    onClick={() => {
-                      const msg = composeCombinedMemberReminderMessage({
-                        memberName: item.name,
-                        totalDue: item.amount,
-                        organizerName: data.settings.organizerName,
-                      });
-                      openWhatsApp(item.phone, msg);
-                    }}
-                  >
-                    <MessageCircle size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
-
-            {chitOverdueItems.length > 5 && (
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                style={{
-                  width: '100%',
-                  borderRadius: 0,
-                  borderLeft: 'none',
-                  borderRight: 'none',
-                  borderBottom: 'none',
-                }}
-                onClick={() => setShowAllChitOverdue((v) => !v)}
-              >
-                {showAllChitOverdue
-                  ? 'Show Fewer'
-                  : `Show All ${chitOverdueItems.length} Chits Past-Month Due`}
-              </button>
-            )}
           </div>
         </section>
       )}
