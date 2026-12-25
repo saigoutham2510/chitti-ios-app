@@ -321,17 +321,14 @@ export function composePersonChitSummaryMessage(params: {
   const extraInterest = (params.interestLines ?? []).filter((l) => l.amount > 0);
 
   let grandPending = 0;
-  let grandMonthly = 0;
   let latestYM = '';
 
   const rowData = targetChits.map((chit) => {
-    const curState = getChitMonthState(chit, chit.currentMonth);
     const life = getChitLifetimeSummary(chit);
     const ym = getCalendarYearMonth(chit.startMonth, chit.currentMonth);
     if (ym > latestYM) latestYM = ym;
 
     grandPending += life.overdueTillCurrent;
-    grandMonthly += curState.due;
 
     let pendingMonths = 0;
     for (let m = 1; m <= chit.currentMonth; m++) {
@@ -345,7 +342,6 @@ export function composePersonChitSummaryMessage(params: {
     return {
       monthText,
       overdue: life.overdueTillCurrent,
-      monthlyDue: curState.due,
       pendingMonths,
     };
   });
@@ -356,18 +352,13 @@ export function composePersonChitSummaryMessage(params: {
   }
 
   const interestTotal = extraInterest.reduce((sum, l) => sum + l.amount, 0);
-  const hasPending = grandPending > 0;
-  const totalAmount = (hasPending ? grandPending : grandMonthly) + interestTotal;
-  const totalStr = formatPlainINR(totalAmount);
+  const totalPending = grandPending + interestTotal;
+  const totalStr = totalPending > 0 ? formatPlainINR(totalPending) : 'All Paid';
 
   const formattedRows = [
     ...rowData.map((r) => {
-      const amtCol = hasPending
-        ? r.overdue > 0
-          ? formatPlainINR(r.overdue)
-          : 'Paid'
-        : formatPlainINR(r.monthlyDue);
-      const extraMos = hasPending && r.pendingMonths > 1 ? ` (${r.pendingMonths} mos)` : '';
+      const amtCol = r.overdue > 0 ? formatPlainINR(r.overdue) : 'Paid';
+      const extraMos = r.pendingMonths > 1 ? ` (${r.pendingMonths} mos)` : '';
       return {
         amtCol,
         desc: `${r.monthText}${extraMos}`,
@@ -386,8 +377,7 @@ export function composePersonChitSummaryMessage(params: {
     formatMonthHeader(latestYM),
     ``,
     ...formattedRows.map((r) => `${r.amtCol.padStart(amtW)} - ${r.desc}`),
-    divider,
-    totalStr.padStart(amtW),
+    ...(totalPending > 0 ? [divider, totalStr.padStart(amtW)] : [divider, 'All Paid']),
   ];
 
   return ['```', ...blockLines, '```'].join('\n');

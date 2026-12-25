@@ -563,11 +563,6 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           label: mos > 1 ? `Interest (${mos} mos)` : 'Interest',
           amount: s.interestBalanceDue,
         });
-      } else if (totals.totalDue === 0 && s.monthlyInterestOnRemaining > 0) {
-        lines.push({
-          label: 'Interest',
-          amount: s.monthlyInterestOnRemaining,
-        });
       }
     }
     return lines;

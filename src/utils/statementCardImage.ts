@@ -47,16 +47,13 @@ export async function renderMemberStatementBlob({
   const activeLoans = includeInterest ? loans.filter((l) => l.status === 'active') : [];
 
   let totalDue = 0;
-  let totalPaid = 0;
   for (const c of displayChits) {
     const life = getChitLifetimeSummary(c);
     totalDue += life.overdueTillCurrent;
-    totalPaid += life.totalPaid;
   }
   for (const l of activeLoans) {
     const sum = getLoanLiveSummary(l);
     totalDue += sum.interestBalanceDue;
-    totalPaid += sum.interestPaid;
   }
 
   const W = 720;
@@ -127,20 +124,15 @@ export async function renderMemberStatementBlob({
   ctx.font = `800 26px ${fontSans}`;
   ctx.fillText(member.name, pad + 20, y + 64);
 
-  // 3 Header Metrics
+  // 2 Header Metrics (Pending Due / Status + Active Slots — Total Paid hidden)
   const mTop = y + 84;
-  const mGap = 10;
-  const mW = (W - pad * 2 - 40 - mGap * 2) / 3;
+  const mGap = 12;
+  const mW = (W - pad * 2 - 40 - mGap) / 2;
   const metrics = [
     {
       label: totalDue > 0 ? 'PENDING DUE' : 'STATUS',
       val: totalDue > 0 ? formatINR(totalDue) : 'All Paid Up ✓',
       color: totalDue > 0 ? '#fecaca' : '#a7f3d0',
-    },
-    {
-      label: 'TOTAL PAID',
-      val: formatINR(totalPaid),
-      color: '#ffffff',
     },
     {
       label: 'ACTIVE SLOTS',
@@ -159,10 +151,10 @@ export async function renderMemberStatementBlob({
     ctx.fill();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
     ctx.font = `700 10.5px ${fontSans}`;
-    ctx.fillText(m.label, mx + 12, mTop + 21);
+    ctx.fillText(m.label, mx + 14, mTop + 21);
     ctx.fillStyle = m.color;
-    ctx.font = `800 17px ${fontSans}`;
-    ctx.fillText(m.val, mx + 12, mTop + 46);
+    ctx.font = `800 18px ${fontSans}`;
+    ctx.fillText(m.val, mx + 14, mTop + 46);
   });
 
   y += headerH;
@@ -316,7 +308,7 @@ export async function renderMemberStatementBlob({
       ctx.fillText(
         sum.interestBalanceDue > 0
           ? `Interest Pending: ${formatINR(sum.interestBalanceDue)}`
-          : `Interest Paid Up ✓ (Total paid: ${formatINR(sum.interestPaid)})`,
+          : 'Interest Paid Up ✓',
         pad + 30,
         ly + 43
       );
