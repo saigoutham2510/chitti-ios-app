@@ -22,6 +22,7 @@ import {
   formatINR,
   generateId,
   getCalendarMonthLabel,
+  getCalendarYearMonth,
   getChitAdvanceStatus,
   getChitDeleteReadiness,
   getChitDisplayName,
@@ -104,8 +105,8 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
       let activeChitValue = 0;
       let goodForDeleteCount = 0;
       let periodCompletedCount = 0;
-      let hasLatePayment = false;
-      let maxLateDays = 0;
+      let hasPastMonthOverdue = false;
+      const pendingYMs = new Set<string>();
       let canPayAdvance = false;
       let maxAdvancePaidMonths = 0;
       const ledgerNums: string[] = [];
@@ -125,9 +126,9 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         }
         for (let mo = 1; mo <= c.currentMonth; mo++) {
           const st = getChitMonthState(c, mo);
-          if (st.isLate) {
-            hasLatePayment = true;
-            if (st.lateDays > maxLateDays) maxLateDays = st.lateDays;
+          if (st.remaining > 0) {
+            pendingYMs.add(getCalendarYearMonth(c.startMonth, mo));
+            if (mo < c.currentMonth) hasPastMonthOverdue = true;
           }
         }
       }
@@ -157,8 +158,8 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         combinedTotalAmount: activeChitValue + loanPrincipal,
         goodForDeleteCount,
         periodCompletedCount,
-        hasLatePayment,
-        maxLateDays,
+        hasPastMonthOverdue,
+        dueMonthsCount: pendingYMs.size,
         activeLoansCount: activeLoans.length,
         loanInterestDue,
         combinedPendingDue: totalDue + loanInterestDue,
@@ -172,7 +173,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   const filteredPeople = personRows
     .filter((row) => {
       if (personFilter === 'due' && row.combinedPendingDue <= 0) return false;
-      if (personFilter === 'late' && !row.hasLatePayment) return false;
+      if (personFilter === 'late' && !row.hasPastMonthOverdue) return false;
       if (personFilter === 'paid' && row.combinedPendingDue > 0) return false;
       const q = query.trim().toLowerCase();
       if (!q) return true;
@@ -294,7 +295,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
       `PENDING LIST - ${monthLabel} (${pendingPeople.length} ${pendingPeople.length === 1 ? 'person' : 'people'} | Total: ${formatINR(totalDue)})`,
       `-------------------------`,
       ...pendingPeople.map((r, i) => {
-        const tag = r.hasLatePayment ? ' (Late)' : '';
+        const tag = r.dueMonthsCount > 1 ? ` (${r.dueMonthsCount} mos due)` : '';
         return `${i + 1}. ${r.member.name} - ${formatINR(r.combinedPendingDue)}${tag}`;
       }),
     ];
@@ -563,7 +564,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                       style={{
                         fontSize: 11.5,
                         fontWeight: 700,
-                        color: row.hasLatePayment ? 'var(--status-pending)' : 'var(--status-partial)',
+                        color: row.hasPastMonthOverdue ? 'var(--status-pending)' : 'var(--status-partial)',
                         whiteSpace: 'nowrap',
                       }}
                     >
@@ -708,7 +709,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
               className={`segmented-btn ${personFilter === 'late' ? 'active' : ''}`}
               onClick={() => setPersonFilter('late')}
             >
-              Late ({personRows.filter((r) => r.hasLatePayment).length})
+              Past Mos ({personRows.filter((r) => r.hasPastMonthOverdue).length})
             </button>
             <button
               type="button"
@@ -737,9 +738,9 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                     >
                       <p className="row-title" style={{ fontSize: 15.5 }}>
                         {row.member.name}
-                        {row.hasLatePayment && (
+                        {row.dueMonthsCount > 1 && (
                           <span className="badge badge-pending num">
-                            Late{row.maxLateDays > 0 ? ` • ${row.maxLateDays}d` : ''}
+                            {row.dueMonthsCount} mos due
                           </span>
                         )}
                         {row.activeLoansCount > 0 && <span className="badge badge-gold">+Loan</span>}

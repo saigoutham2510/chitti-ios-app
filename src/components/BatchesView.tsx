@@ -671,7 +671,7 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
                                     <p className="row-meta num" style={{ fontSize: 11.5 }}>
                                       {c.label ? `${c.label} • ` : ''}
                                       {slot.dueThisMonth > 0
-                                        ? `${formatINR(slot.dueThisMonth)} due${slot.isLate ? ' (Late)' : ''}`
+                                        ? `${formatINR(slot.dueThisMonth)} due`
                                         : 'Current month paid ✓'}
                                     </p>
                                   </button>

@@ -188,19 +188,12 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
           </div>
           <span className={`badge badge-${state.status}`}>
             {state.status === 'paid'
-              ? state.wasPaidLate
-                ? `Paid Late (+${state.lateDays}d)`
-                : 'Paid'
-              : state.isLate
-              ? `Late (${state.lateDays}d)`
+              ? 'Paid'
               : state.status === 'partial'
               ? 'Partial'
-              : 'Pending'}
+              : 'Due'}
           </span>
         </div>
-        <p className="helper-text num" style={{ marginTop: 6 }}>
-          Payment window: <strong>1st–{state.dueDay}th</strong> of month (after {state.dueDay}th = Late Payment)
-        </p>
 
         <div className="divider" style={{ margin: '10px 0 12px' }} />
 
@@ -441,12 +434,6 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
             </div>
           </div>
 
-          {date > state.dueDateISO && (
-            <p className="helper-text num" style={{ color: 'var(--status-partial)', fontWeight: 600, marginTop: -4 }}>
-              Date is after the {state.dueDay}th — this entry will be tagged as Late Payment.
-            </p>
-          )}
-
           <button type="submit" className="btn btn-primary btn-full">
             <Check size={18} />
             {autoSplit && splitPreview.length > 1
@@ -463,7 +450,6 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
           </p>
           <div className="list-card">
             {entries.map((entry: PaymentEntry) => {
-              const isEntryLate = Boolean(entry.date && entry.date > state.dueDateISO);
               const showBankEdit =
                 editingBankEntryId === entry.id || (entry.mode === 'Bank' && !entry.bankAccount);
               return (
@@ -479,7 +465,6 @@ export const PaymentSheet: React.FC<PaymentSheetProps> = ({
                         <span className="badge badge-brand">
                           {formatPaymentMode(entry.mode, entry.bankAccount)}
                         </span>
-                        {isEntryLate && <span className="badge badge-partial">Late</span>}
                       </p>
                       <p className="row-meta">
                         {entry.date}

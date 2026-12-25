@@ -125,10 +125,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const items: UnifiedOverdueItem[] = [];
 
     for (const p of metrics.pendingByPerson) {
-      if (p.isLatePayment || p.hasPastMonthOverdue) {
-        const detail = p.hasPastMonthOverdue
-          ? `Chit • Past month overdue (${p.pendingChitsCount} ${p.pendingChitsCount === 1 ? 'chit' : 'chits'})`
-          : `Chit • Late ${p.maxLateDays > 0 ? `${p.maxLateDays}d past 10th` : 'past 10th'}`;
+      if (p.hasPastMonthOverdue) {
+        const sinceShort = p.dueSinceLabel.replace(' 20', ' ');
+        const chitTag = p.pendingChitsCount > 1 ? ` • ${p.pendingChitsCount} chits` : '';
+        const detail = `Chit • Due ${p.dueMonthsCount} mo${p.dueMonthsCount > 1 ? 's' : ''} (since ${sinceShort})${chitTag}`;
         items.push({
           id: `chit_${p.memberId}`,
           kind: 'chit',
@@ -136,7 +136,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           name: p.memberName,
           phone: p.memberPhone,
           amount: p.totalDue,
-          overdueDays: Math.max(p.maxLateDays, p.hasPastMonthOverdue ? 31 : 1),
+          overdueDays: p.dueMonthsCount * 30,
           detail,
         });
       }
@@ -887,7 +887,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </section>
 
-      {/* Unified Late & Overdue (Chits + Money Interest) */}
+      {/* Unified Past-Month Due (Chits + Money Interest) */}
       {unifiedOverdueItems.length > 0 && (
         <section>
           <div className="section-header">
@@ -901,7 +901,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               }}
             >
               <AlertCircle size={15} />
-              Late & Overdue ({unifiedOverdueItems.length})
+              Past-Month Due ({unifiedOverdueItems.length})
             </h2>
             <span
               className="badge badge-pending num"
@@ -1049,7 +1049,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               >
                 {showAllLateOverdue
                   ? 'Show Fewer'
-                  : `Show All ${unifiedOverdueItems.length} Late & Overdue`}
+                  : `Show All ${unifiedOverdueItems.length} Past-Month Due`}
               </button>
             )}
           </div>
@@ -1300,6 +1300,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="list-card">
               {visiblePending.map((entry) => {
                 const isMulti = entry.pendingMonthsCount > 1;
+                const sinceShort = entry.dueSinceLabel.replace(' 20', ' ');
                 return (
                   <div key={entry.memberId} className="list-row">
                     <button
@@ -1315,20 +1316,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             {entry.pendingChitsCount} chits
                           </span>
                         )}
-                        {entry.hasPastMonthOverdue ? (
-                          <span className="badge badge-pending">
-                            <AlertCircle size={11} /> Overdue
-                          </span>
-                        ) : entry.isLatePayment ? (
-                          <span className="badge badge-pending num">
-                            <AlertCircle size={11} /> Late{entry.maxLateDays > 0 ? ` • ${entry.maxLateDays}d` : ''}
-                          </span>
-                        ) : null}
+                        <span
+                          className={`badge ${
+                            entry.hasPastMonthOverdue ? 'badge-pending' : 'badge-partial'
+                          } num`}
+                        >
+                          {entry.dueMonthsCount} mo{entry.dueMonthsCount > 1 ? 's' : ''} due
+                        </span>
                       </p>
-                      <p className="row-meta">
-                        {isMulti
-                          ? `${entry.pendingMonthsCount} pending payments • Tap person`
-                          : `${entry.firstPending.chitName} • M${entry.firstPending.month} (${entry.firstPending.monthLabel})`}
+                      <p className="row-meta num">
+                        {entry.dueMonthsCount > 1
+                          ? `Due for ${entry.dueMonthsCount} months (since ${sinceShort})`
+                          : `Due 1 month (${sinceShort}) • ${entry.firstPending.chitName}`}
                       </p>
                     </button>
                     <div className="row-right">

@@ -1816,11 +1816,9 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         ).join(' + ');
                         return (
                           <>
-                            <span className={`badge badge-${cur.isLate ? 'pending' : cur.status} num`}>
+                            <span className={`badge badge-${cur.status} num`}>
                               {cur.status === 'paid'
                                 ? `Paid ${formatINR(cur.paid)}`
-                                : cur.isLate
-                                ? `Late • ${formatINR(cur.remaining)}`
                                 : cur.status === 'partial'
                                 ? `${formatINR(cur.remaining)} left`
                                 : `Due ${formatINR(cur.due)}`}
@@ -1840,16 +1838,6 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           </>
                         );
                       })()}
-                      {cur.isLate && cur.lateDays > 0 && (
-                        <div style={{ fontSize: 10.5, color: 'var(--status-pending)', fontWeight: 700, marginTop: 2 }}>
-                          Late ({cur.lateDays}d past {cur.dueDay}th)
-                        </div>
-                      )}
-                      {cur.wasPaidLate && cur.lateDays > 0 && (
-                        <div style={{ fontSize: 10.5, color: 'var(--status-partial)', fontWeight: 700, marginTop: 2 }}>
-                          Paid Late (+{cur.lateDays}d)
-                        </div>
-                      )}
                       {cur.remaining === 0 && adv.advancePaidMonths > 0 && adv.paidThroughMonth && (
                         <div style={{ fontSize: 10.5, color: 'var(--status-paid)', fontWeight: 700, marginTop: 2 }}>
                           +{adv.advancePaidMonths} mo ahead (thru {getCalendarMonthLabel(chit.startMonth, adv.paidThroughMonth)})
@@ -2532,11 +2520,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                                 {isPicked
                                   ? 'Pick'
                                   : st.status === 'paid'
-                                  ? st.wasPaidLate
-                                    ? 'Late✓'
-                                    : 'Paid'
-                                  : st.isLate
-                                  ? 'Late'
+                                  ? 'Paid'
                                   : st.status === 'partial'
                                   ? 'Part'
                                   : st.status === 'pending'
