@@ -169,67 +169,21 @@ export function composeChitPlanExplanationMessage(plan: {
   const lastMonth = plan.durationMonths;
   const isFixed = plan.postLiftExtra === 0;
 
-  const getTotalPaid = (liftMonth: number) =>
-    liftMonth * plan.baseInstallment + Math.max(0, lastMonth - liftMonth) * postLiftMonthly;
-
-  const month1Payout = getPayout(1);
-  const month1Paid = getTotalPaid(1);
-  const month1Net = month1Payout - month1Paid;
-
-  const lastPayout = getPayout(lastMonth);
-  const lastPaid = getTotalPaid(lastMonth);
-  const lastNet = lastPayout - lastPaid;
-
-  let breakEvenMonth: number | null = null;
-  for (let m = 1; m <= lastMonth; m++) {
-    if (getPayout(m) - getTotalPaid(m) >= 0) {
-      breakEvenMonth = m;
-      break;
-    }
-  }
-
-  const fmtNet = (net: number): string => {
-    if (net === 0) return '₹0 (Even)';
-    return `${net > 0 ? '+' : '-'}${formatINR(Math.abs(net))}`;
-  };
-
-  // Build narrow ASCII monospace table (zero broken glyphs, aligns on every iPhone/Android)
+  // Build narrow ASCII monospace payout table (zero emojis, aligns on every phone)
   const payoutStrs: string[] = [];
-  const netStrs: string[] = [];
   for (let m = 1; m <= lastMonth; m++) {
-    const p = getPayout(m);
-    const net = p - getTotalPaid(m);
-    payoutStrs.push(formatINR(p));
-    netStrs.push(fmtNet(net));
+    payoutStrs.push(formatINR(getPayout(m)));
   }
-  const colPayoutW = Math.max(6, ...payoutStrs.map((s) => s.length));
-  const colNetW = Math.max(11, ...netStrs.map((s) => s.length));
+  const colPayoutW = Math.max(11, ...payoutStrs.map((s) => s.length));
 
   const tableLines: string[] = [
-    `Mo | ${'Payout'.padEnd(colPayoutW)} | ${'Profit/Cost'.padEnd(colNetW)}`,
-    `---+-${'-'.repeat(colPayoutW)}-+-${'-'.repeat(colNetW)}`,
+    `Month | ${'You Receive'.padEnd(colPayoutW)}`,
+    `------+-${'-'.repeat(colPayoutW)}`,
   ];
   for (let m = 1; m <= lastMonth; m++) {
     const num = String(m).padStart(2, '0');
-    const pStr = payoutStrs[m - 1].padEnd(colPayoutW);
-    const nStr = netStrs[m - 1];
-    tableLines.push(`${num} | ${pStr} | ${nStr}`);
+    tableLines.push(`M${num}   | ${payoutStrs[m - 1]}`);
   }
-
-  const exampleLines: string[] = [
-    `- *Early Lift (Month 1):* Get *${formatINR(month1Payout)}* now. Total paid over ${lastMonth} mos: ${formatINR(month1Paid)} (${formatINR(Math.abs(month1Net))} early-cash cost).`,
-  ];
-  if (breakEvenMonth && breakEvenMonth > 1 && breakEvenMonth < lastMonth) {
-    const bePayout = getPayout(breakEvenMonth);
-    const bePaid = getTotalPaid(breakEvenMonth);
-    const beNet = bePayout - bePaid;
-    exampleLines.push(
-      `- *Break-Even (Month ${breakEvenMonth}):* Get *${formatINR(bePayout)}*. Total paid: ${formatINR(bePaid)} (${beNet === 0 ? '₹0 difference' : `+${formatINR(beNet)} profit`}).`
-    );
-  }
-  exampleLines.push(
-    `- *Wait till End (Month ${lastMonth}):* Get *${formatINR(lastPayout)}*. Total paid: ${formatINR(lastPaid)} (${lastNet > 0 ? `+${formatINR(lastNet)} profit bonus` : fmtNet(lastNet)}).`
-  );
 
   const lines = [
     `*${formatINR(plan.chitValue)} CHIT PLAN (${lastMonth} Months${isFixed ? ' - Fixed' : ''})*`,
@@ -254,11 +208,7 @@ export function composeChitPlanExplanationMessage(plan: {
       ? `3. Even after lifting, your payment stays *${formatINR(plan.baseInstallment)}/mo* till Month ${lastMonth}.`
       : `3. From the *next month after lifting*, pay *${formatINR(postLiftMonthly)}/mo* till Month ${lastMonth}.`,
     ``,
-    `*SIMPLE EXAMPLES*`,
-    ...exampleLines,
-    ``,
     `*MONTH-BY-MONTH PAYOUT*`,
-    `_(- = early cash cost, + = profit bonus)_`,
     '```',
     ...tableLines,
     '```',

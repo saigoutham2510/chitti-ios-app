@@ -1,4 +1,4 @@
-import { formatINR, getMonthPayout, simulateLift } from './chitMath';
+import { formatINR, getMonthPayout } from './chitMath';
 
 export interface ShareableChitPlan {
   chitValue: number;
@@ -32,21 +32,15 @@ export async function renderChitPlanCardBlob(plan: ShareableChitPlan): Promise<B
   const duration = Math.max(2, plan.durationMonths);
   const isFixed = plan.postLiftExtra === 0;
   const postLiftMonthly = plan.baseInstallment + plan.postLiftExtra;
-  const sims = Array.from({ length: duration }, (_, i) => simulateLift(plan, i + 1));
-
-  const earlySim = sims[0];
-  const breakEvenSim = sims.find((s) => s.netDifference >= 0) ?? null;
-  const finalSim = sims[sims.length - 1];
 
   const rowsPerCol = Math.ceil(duration / 2);
-  const rowH = 34;
+  const rowH = 38;
 
   const W = 720;
   const pad = 28;
   const headerH = 178;
   const stepsH = 114;
-  const cardsH = 112;
-  const tableHeaderH = 44;
+  const tableHeaderH = 48;
   const tableBodyH = rowsPerCol * rowH + 16;
   const footerH = 46;
   const gap = 16;
@@ -56,8 +50,6 @@ export async function renderChitPlanCardBlob(plan: ShareableChitPlan): Promise<B
     headerH +
     gap +
     stepsH +
-    gap +
-    cardsH +
     gap +
     tableHeaderH +
     tableBodyH +
@@ -92,7 +84,7 @@ export async function renderChitPlanCardBlob(plan: ShareableChitPlan): Promise<B
   // Title & Badge
   ctx.fillStyle = '#f5dfa2';
   ctx.font = `700 13px ${fontSans}`;
-  ctx.fillText('CHIT PLAN OVERVIEW', pad + 22, y + 32);
+  ctx.fillText('CHIT PLAN SCHEDULE', pad + 22, y + 32);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 30px ${fontSans}`;
@@ -161,7 +153,7 @@ export async function renderChitPlanCardBlob(plan: ShareableChitPlan): Promise<B
 
   const steps = [
     `1. Pay ${formatINR(plan.baseInstallment)}/month between the 1st and 10th of every month.`,
-    `2. Lift in any month you need cash — fixed payout amount, zero bidding.`,
+    `2. Lift in any month you need cash — fixed payout amount, no bidding.`,
     isFixed
       ? `3. Even after lifting, your payment stays fixed at ${formatINR(plan.baseInstallment)}/mo till Month ${duration}.`
       : `3. From the next month after lifting, pay ${formatINR(postLiftMonthly)}/mo (+${formatINR(plan.postLiftExtra)}) till Month ${duration}.`,
@@ -174,79 +166,7 @@ export async function renderChitPlanCardBlob(plan: ShareableChitPlan): Promise<B
 
   y += stepsH + gap;
 
-  // 3. Profit vs Early-Lift Example Cards
-  const scenarioItems = [
-    {
-      title: 'EARLY LIFT (MONTH 1)',
-      payout: earlySim.payout,
-      paid: earlySim.totalPaid,
-      net: earlySim.netDifference,
-      bg: '#fef2f2',
-      border: '#fecaca',
-      accent: '#dc2626',
-    },
-    ...(breakEvenSim && breakEvenSim.liftMonth !== 1 && breakEvenSim.liftMonth !== duration
-      ? [
-          {
-            title: `BREAK-EVEN (MONTH ${breakEvenSim.liftMonth})`,
-            payout: breakEvenSim.payout,
-            paid: breakEvenSim.totalPaid,
-            net: breakEvenSim.netDifference,
-            bg: '#fefce8',
-            border: '#fde68a',
-            accent: '#b45309',
-          },
-        ]
-      : []),
-    {
-      title: `WAIT TILL END (MONTH ${duration})`,
-      payout: finalSim.payout,
-      paid: finalSim.totalPaid,
-      net: finalSim.netDifference,
-      bg: '#ecfdf5',
-      border: '#a7f3d0',
-      accent: '#047857',
-    },
-  ];
-
-  const scGap = 12;
-  const scW = (W - pad * 2 - scGap * (scenarioItems.length - 1)) / scenarioItems.length;
-  scenarioItems.forEach((sc, idx) => {
-    const sx = pad + idx * (scW + scGap);
-    drawRoundedRect(ctx, sx, y, scW, cardsH, 15);
-    ctx.fillStyle = sc.bg;
-    ctx.fill();
-    ctx.strokeStyle = sc.border;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    ctx.fillStyle = sc.accent;
-    ctx.font = `800 11px ${fontSans}`;
-    ctx.fillText(sc.title, sx + 14, y + 24);
-
-    ctx.fillStyle = '#111827';
-    ctx.font = `800 20px ${fontSans}`;
-    ctx.fillText(`Get ${formatINR(sc.payout)}`, sx + 14, y + 54);
-
-    ctx.fillStyle = '#4b5563';
-    ctx.font = `600 12.5px ${fontSans}`;
-    ctx.fillText(`Total Paid: ${formatINR(sc.paid)}`, sx + 14, y + 76);
-
-    const pct = sc.paid > 0 ? ((sc.net / sc.paid) * 100).toFixed(1) : '0.0';
-    const netLabel =
-      sc.net === 0
-        ? '₹0 (Break-Even)'
-        : sc.net > 0
-        ? `+${formatINR(sc.net)} (+${pct}% Profit)`
-        : `${formatINR(sc.net)} (${pct}% Cost)`;
-    ctx.fillStyle = sc.accent;
-    ctx.font = `800 12.5px ${fontSans}`;
-    ctx.fillText(netLabel, sx + 14, y + 98);
-  });
-
-  y += cardsH + gap;
-
-  // 4. Clean 2-Column Month-by-Month Payout & Profit/Cost Chart
+  // 3. Clean 2-Column Month-by-Month Payout Schedule (Payout Amount Only)
   const totalTableH = tableHeaderH + tableBodyH;
   drawRoundedRect(ctx, pad, y, W - pad * 2, totalTableH, 16);
   ctx.fillStyle = '#ffffff';
@@ -256,14 +176,14 @@ export async function renderChitPlanCardBlob(plan: ShareableChitPlan): Promise<B
   ctx.stroke();
 
   ctx.fillStyle = '#0e4d3a';
-  ctx.font = `800 13.5px ${fontSans}`;
-  ctx.fillText('MONTH-BY-MONTH PAYOUT & PROFIT / COST', pad + 18, y + 28);
+  ctx.font = `800 14px ${fontSans}`;
+  ctx.fillText('MONTH-BY-MONTH PAYOUT (YOU RECEIVE)', pad + 18, y + 30);
 
   ctx.fillStyle = '#6b7280';
-  ctx.font = `600 11.5px ${fontSans}`;
-  const legendTxt = 'Red = Early-cash cost  •  Green = Profit bonus';
-  const legendW = ctx.measureText(legendTxt).width;
-  ctx.fillText(legendTxt, W - pad - 18 - legendW, y + 28);
+  ctx.font = `600 12px ${fontSans}`;
+  const subTxt = `+${formatINR(plan.monthlyIncrement)} every month`;
+  const subW = ctx.measureText(subTxt).width;
+  ctx.fillText(subTxt, W - pad - 18 - subW, y + 30);
 
   const colGap = 18;
   const colW = (W - pad * 2 - 36 - colGap) / 2;
@@ -272,49 +192,39 @@ export async function renderChitPlanCardBlob(plan: ShareableChitPlan): Promise<B
   for (let col = 0; col < 2; col++) {
     const cx = pad + 18 + col * (colW + colGap);
     for (let r = 0; r < rowsPerCol; r++) {
-      const mIndex = col * rowsPerCol + r;
-      if (mIndex >= duration) break;
-      const s = sims[mIndex];
+      const m = col * rowsPerCol + r + 1;
+      if (m > duration) break;
       const ry = startY + r * rowH;
 
       if (r % 2 === 0) {
-        drawRoundedRect(ctx, cx, ry, colW, rowH - 2, 7);
-        ctx.fillStyle = '#f8faf9';
+        drawRoundedRect(ctx, cx, ry, colW, rowH - 3, 8);
+        ctx.fillStyle = '#f6faf7';
         ctx.fill();
       }
 
-      // Month badge
+      // Month label
       ctx.fillStyle = '#374151';
-      ctx.font = `800 12.5px ${fontSans}`;
-      ctx.fillText(`M${String(s.liftMonth).padStart(2, '0')}`, cx + 10, ry + 21);
+      ctx.font = `700 14px ${fontSans}`;
+      ctx.fillText(`Month ${String(m).padStart(2, '0')}`, cx + 14, ry + 23);
 
-      // Payout amount
+      // Payout amount right-aligned in bold emerald
+      const payoutStr = formatINR(getMonthPayout(plan, m));
       ctx.fillStyle = '#0e4d3a';
-      ctx.font = `800 13.5px ${fontSans}`;
-      ctx.fillText(formatINR(getMonthPayout(plan, s.liftMonth)), cx + 60, ry + 21);
-
-      // Net Profit / Cost right-aligned
-      const netStr =
-        s.netDifference === 0
-          ? 'Break-Even'
-          : `${s.netDifference > 0 ? '+' : ''}${formatINR(s.netDifference)}`;
-      ctx.fillStyle =
-        s.netDifference < 0 ? '#dc2626' : s.netDifference > 0 ? '#047857' : '#b45309';
-      ctx.font = `700 12.5px ${fontSans}`;
-      const nw = ctx.measureText(netStr).width;
-      ctx.fillText(netStr, cx + colW - 10 - nw, ry + 21);
+      ctx.font = `800 16px ${fontSans}`;
+      const pw = ctx.measureText(payoutStr).width;
+      ctx.fillText(payoutStr, cx + colW - 14 - pw, ry + 23);
     }
   }
 
   y += totalTableH + gap;
 
-  // 5. Footer
+  // 4. Footer
   drawRoundedRect(ctx, pad, y, W - pad * 2, footerH, 12);
   ctx.fillStyle = '#eaf2ee';
   ctx.fill();
   ctx.fillStyle = '#0e4d3a';
   ctx.font = `700 13px ${fontSans}`;
-  const footerText = `Payout increases +${formatINR(plan.monthlyIncrement)} every month  •  Reply to confirm your slot`;
+  const footerText = `Pay via UPI, Bank Transfer, or Cash (1st–10th)  •  Reply to confirm your slot`;
   const fw = ctx.measureText(footerText).width;
   ctx.fillText(footerText, (W - fw) / 2, y + 28);
 

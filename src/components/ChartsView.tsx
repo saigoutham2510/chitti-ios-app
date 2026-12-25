@@ -256,7 +256,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
               Share {formatINR(plan.chitValue)} Chit Plan on WhatsApp
             </p>
             <p className="helper-text" style={{ color: 'var(--whatsapp-ink)' }}>
-              Clean summary, 3-step guide, profit/cost examples &amp; aligned {plan.durationMonths}-month payout chart.
+              Clean summary, 3-step guide &amp; {plan.durationMonths}-month payout schedule (admin profit/loss is not included).
             </p>
           </div>
           <button
@@ -735,11 +735,25 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
             {/* Card 1: Donut / Pie Ratio Breakdown */}
             <section className="card list-stack" style={{ gap: 13 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
                   <PieChart size={16} color="var(--brand-primary-text)" />
                   <h2 className="section-title" style={{ fontSize: 15.5, margin: 0 }}>
                     Profit / Loss Ratio (Month {safeSimMonth})
                   </h2>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      padding: '2px 7px',
+                      borderRadius: 999,
+                      background: 'var(--bg-subtle)',
+                      color: 'var(--ink-muted)',
+                      letterSpacing: '0.03em',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Admin Only
+                  </span>
                 </div>
                 <span
                   className={`badge num ${isLoss ? 'badge-pending' : isProfit ? 'badge-paid' : 'badge-gold'}`}
