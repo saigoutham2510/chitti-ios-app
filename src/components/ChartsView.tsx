@@ -9,10 +9,12 @@ import {
   Info,
   MessageCircle,
   PieChart,
+  ShieldCheck,
   Smartphone,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
+import type { PersonChit } from '../types';
 import { formatCompactINR, formatINR, getMonthPayout, simulateLift } from '../utils/chitMath';
 import { composeChitPlanExplanationMessage, openWhatsApp } from '../utils/whatsapp';
 import { shareOrDownloadChitPlanImage } from '../utils/planCardImage';
@@ -22,11 +24,72 @@ import stepPostLiftImg from '../assets/charts/step-postlift.webp';
 import paymentMethodsImg from '../assets/charts/payment-methods.webp';
 
 interface ChartsViewProps {
+  chits?: PersonChit[];
   onShowToast?: (msg: string) => void;
 }
 
 const LAKH_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 const FIXED_25_DEFAULT_MONTHLY = 15750;
+
+interface OrganizerPlanMetrics {
+  durationMonths: number;
+  batchTotalCollected: number;
+  batchTotalPaidOut: number;
+  batchProfit: number;
+  profitPerChit: number;
+  profitPerChitPerMonth: number;
+  batchProfitPerMonth: number;
+  marginPct: number;
+}
+
+function computeOrganizerPlanMetrics(planSpec: {
+  chitValue: number;
+  durationMonths: number;
+  baseInstallment: number;
+  postLiftExtra: number;
+  month1Payout: number;
+  monthlyIncrement: number;
+  customPayouts?: Record<number, number>;
+}): OrganizerPlanMetrics {
+  const dur = Math.max(1, planSpec.durationMonths);
+  let batchTotalCollected = 0;
+  let batchTotalPaidOut = 0;
+  for (let m = 1; m <= dur; m++) {
+    const s = simulateLift(planSpec, m);
+    batchTotalCollected += s.totalPaid;
+    batchTotalPaidOut += s.payout;
+  }
+  const batchProfit = batchTotalCollected - batchTotalPaidOut;
+  const profitPerChit = Math.round(batchProfit / dur);
+  const profitPerChitPerMonth = Math.round(batchProfit / (dur * dur));
+  const batchProfitPerMonth = Math.round(batchProfit / dur);
+  const marginPct = batchTotalCollected > 0 ? (batchProfit / batchTotalCollected) * 100 : 0;
+  return {
+    durationMonths: dur,
+    batchTotalCollected,
+    batchTotalPaidOut,
+    batchProfit,
+    profitPerChit,
+    profitPerChitPerMonth,
+    batchProfitPerMonth,
+    marginPct,
+  };
+}
+
+const REFERENCE_PLANS: Array<{
+  id: string;
+  label: string;
+  chitValue: number;
+  durationMonths: number;
+}> = [
+  { id: '1L-20', label: '₹1L (20m Regular)', chitValue: 100000, durationMonths: 20 },
+  { id: '2L-20', label: '₹2L (20m Regular)', chitValue: 200000, durationMonths: 20 },
+  { id: '3L-20', label: '₹3L (20m Regular)', chitValue: 300000, durationMonths: 20 },
+  { id: '3L-25', label: '₹3L Fixed (25m)', chitValue: 300000, durationMonths: 25 },
+  { id: '5L-20', label: '₹5L (20m Regular)', chitValue: 500000, durationMonths: 20 },
+  { id: '10L-20', label: '₹10L (20m Regular)', chitValue: 1000000, durationMonths: 20 },
+  { id: '15L-20', label: '₹15L (20m Regular)', chitValue: 1500000, durationMonths: 20 },
+];
 
 function parseCleanInt(raw: string): number {
   const n = Number(raw.replace(/,/g, '').trim());
@@ -44,7 +107,8 @@ function formatLakhLabel(val: number): string {
   return `${formatINR(val)} Chit`;
 }
 
-export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
+export const ChartsView: React.FC<ChartsViewProps> = ({ chits = [], onShowToast }) => {
+  const [chartTab, setChartTab] = useState<'plan' | 'organizer'>('plan');
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [chitValue, setChitValue] = useState(100000);
   const [durationMonths, setDurationMonths] = useState(20);
@@ -53,6 +117,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
   const [month1Payout, setMonth1Payout] = useState(95000);
   const [monthlyIncrement, setMonthlyIncrement] = useState(1000);
   const [simMonth, setSimMonth] = useState(1);
+  const [orgChitCountStr, setOrgChitCountStr] = useState('1');
   const [showSharePreview, setShowSharePreview] = useState(false);
   const [sharingImage, setSharingImage] = useState(false);
 
@@ -123,6 +188,88 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
       Array.from({ length: plan.durationMonths }, (_, i) => simulateLift(plan, i + 1)),
     [plan]
   );
+
+  const organizerMetrics = useMemo(() => computeOrganizerPlanMetrics(plan), [plan]);
+
+  const referencePlanRows = useMemo(
+    () =>
+      REFERENCE_PLANS.map((ref) => {
+        const isFixed = ref.durationMonths === 25;
+        const spec = {
+          chitValue: ref.chitValue,
+          durationMonths: ref.durationMonths,
+          baseInstallment: isFixed
+            ? FIXED_25_DEFAULT_MONTHLY
+            : Math.round(ref.chitValue / ref.durationMonths),
+          postLiftExtra: isFixed ? 0 : Math.round(ref.chitValue * 0.01),
+          month1Payout: Math.round(ref.chitValue * 0.95),
+          monthlyIncrement: Math.round(ref.chitValue * 0.01),
+        };
+        return {
+          ...ref,
+          metrics: computeOrganizerPlanMetrics(spec),
+        };
+      }),
+    []
+  );
+
+  // Live long-run organizer profit projection across user's actual active chits
+  const portfolioProfit = useMemo(() => {
+    const active = chits.filter((c) => c.status === 'active');
+    const byGroup = new Map<
+      string,
+      {
+        key: string;
+        label: string;
+        chitValue: number;
+        durationMonths: number;
+        count: number;
+        perChitProfit: number;
+        totalProfit: number;
+        monthlyProfit: number;
+      }
+    >();
+
+    let totalLongRunProfit = 0;
+    let totalMonthlyProfit = 0;
+
+    for (const c of active) {
+      const m = computeOrganizerPlanMetrics(c);
+      totalLongRunProfit += m.profitPerChit;
+      totalMonthlyProfit += m.profitPerChitPerMonth;
+
+      const isFixed = c.durationMonths === 25;
+      const key = `${c.chitValue}_${c.durationMonths}_${isFixed ? 'fix' : 'reg'}`;
+      const existing = byGroup.get(key);
+      if (existing) {
+        existing.count += 1;
+        existing.totalProfit += m.profitPerChit;
+        existing.monthlyProfit += m.profitPerChitPerMonth;
+      } else {
+        byGroup.set(key, {
+          key,
+          label: `${formatCompactINR(c.chitValue)} (${c.durationMonths}m${isFixed ? ' Fixed' : ''})`,
+          chitValue: c.chitValue,
+          durationMonths: c.durationMonths,
+          count: 1,
+          perChitProfit: m.profitPerChit,
+          totalProfit: m.profitPerChit,
+          monthlyProfit: m.profitPerChitPerMonth,
+        });
+      }
+    }
+
+    const groups = Array.from(byGroup.values()).sort(
+      (a, b) => b.totalProfit - a.totalProfit || b.chitValue - a.chitValue
+    );
+
+    return {
+      activeCount: active.length,
+      totalLongRunProfit,
+      totalMonthlyProfit,
+      groups,
+    };
+  }, [chits]);
 
   const breakEvenMonth = useMemo(() => {
     const found = allMonthsSim.find((s) => s.netDifference >= 0);
@@ -239,92 +386,6 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
         </div>
       </div>
 
-      {/* 1-Click Share Full Plan & Process on WhatsApp */}
-      <div
-        className="card"
-        style={{
-          background: 'var(--whatsapp-bg)',
-          borderColor: 'rgba(27, 143, 72, 0.22)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 10,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-          <div>
-            <p className="row-title" style={{ color: 'var(--whatsapp)', fontSize: 14.5 }}>
-              Share {formatINR(plan.chitValue)} Chit Plan on WhatsApp
-            </p>
-            <p className="helper-text" style={{ color: 'var(--whatsapp-ink)' }}>
-              Clean summary, 3-step guide &amp; {plan.durationMonths}-month payout schedule (admin profit/loss is not included).
-            </p>
-          </div>
-          <button
-            type="button"
-            className="section-action"
-            style={{ color: 'var(--whatsapp)', fontSize: 12, flexShrink: 0 }}
-            onClick={() => setShowSharePreview((v) => !v)}
-          >
-            {showSharePreview ? 'Hide' : 'Preview'}
-          </button>
-        </div>
-
-        {showSharePreview && (
-          <pre
-            style={{
-              margin: 0,
-              padding: '10px 11px',
-              borderRadius: 11,
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
-              color: 'var(--ink-primary)',
-              fontSize: 11.5,
-              lineHeight: 1.48,
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
-              maxHeight: 280,
-              overflowY: 'auto',
-            }}
-          >
-            {composeChitPlanExplanationMessage(plan)}
-          </pre>
-        )}
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8 }}>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            style={{ width: '100%', background: 'var(--whatsapp)', minHeight: 42 }}
-            disabled={sharingImage}
-            onClick={() => void handleSharePlanImage()}
-          >
-            <ImageIcon size={16} />
-            {sharingImage ? 'Creating Plan Card…' : 'Share Plan Image (Best for WhatsApp)'}
-          </button>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              style={{ flex: 1, background: 'var(--bg-surface)', minHeight: 38 }}
-              onClick={handleSharePlanWhatsApp}
-            >
-              <MessageCircle size={15} />
-              Share as Text
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              style={{ background: 'var(--bg-surface)', minHeight: 38 }}
-              onClick={handleCopyPlan}
-            >
-              <Copy size={15} />
-              Copy Text
-            </button>
-          </div>
-        </div>
-      </div>
-
       {isCustomOpen && (
         <div className="card list-stack" style={{ gap: 10 }}>
           <div className="field-row-2">
@@ -403,6 +464,118 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
           </div>
         </div>
       )}
+
+      {/* Member-Safe Plan & Share vs Private Organizer Profit View */}
+      <div className="segmented" role="tablist" aria-label="Charts view mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={chartTab === 'plan'}
+          className={`segmented-btn ${chartTab === 'plan' ? 'active' : ''}`}
+          onClick={() => setChartTab('plan')}
+        >
+          Plan &amp; Share
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={chartTab === 'organizer'}
+          className={`segmented-btn ${chartTab === 'organizer' ? 'active' : ''}`}
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+          onClick={() => setChartTab('organizer')}
+        >
+          <ShieldCheck size={14} />
+          Organizer Profit
+        </button>
+      </div>
+
+      {chartTab === 'plan' && (
+        <>
+          {/* 1-Click Share Full Plan & Process on WhatsApp */}
+          <div
+            className="card"
+            style={{
+              background: 'var(--whatsapp-bg)',
+              borderColor: 'rgba(27, 143, 72, 0.22)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+              <div>
+                <p className="row-title" style={{ color: 'var(--whatsapp)', fontSize: 14.5 }}>
+                  Share {formatINR(plan.chitValue)} Chit Plan on WhatsApp
+                </p>
+                <p className="helper-text" style={{ color: 'var(--whatsapp-ink)' }}>
+                  Clean summary, 3-step guide &amp; {plan.durationMonths}-month payout schedule (organizer profit is never shared).
+                </p>
+              </div>
+              <button
+                type="button"
+                className="section-action"
+                style={{ color: 'var(--whatsapp)', fontSize: 12, flexShrink: 0 }}
+                onClick={() => setShowSharePreview((v) => !v)}
+              >
+                {showSharePreview ? 'Hide' : 'Preview'}
+              </button>
+            </div>
+
+            {showSharePreview && (
+              <pre
+                style={{
+                  margin: 0,
+                  padding: '10px 11px',
+                  borderRadius: 11,
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--ink-primary)',
+                  fontSize: 11.5,
+                  lineHeight: 1.48,
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  maxHeight: 280,
+                  overflowY: 'auto',
+                }}
+              >
+                {composeChitPlanExplanationMessage(plan)}
+              </pre>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ width: '100%', background: 'var(--whatsapp)', minHeight: 42 }}
+                disabled={sharingImage}
+                onClick={() => void handleSharePlanImage()}
+              >
+                <ImageIcon size={16} />
+                {sharingImage ? 'Creating Plan Card…' : 'Share Plan Image (Best for WhatsApp)'}
+              </button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ flex: 1, background: 'var(--bg-surface)', minHeight: 38 }}
+                  onClick={handleSharePlanWhatsApp}
+                >
+                  <MessageCircle size={15} />
+                  Share as Text
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ background: 'var(--bg-surface)', minHeight: 38 }}
+                  onClick={handleCopyPlan}
+                >
+                  <Copy size={15} />
+                  Copy Text
+                </button>
+              </div>
+            </div>
+          </div>
 
       {/* Clear Step-by-Step Guide Card */}
       <section className="card list-stack" style={{ gap: 12 }}>
@@ -702,6 +875,459 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
             : ' • Final month (no extra installments)'}
         </p>
       </div>
+        </>
+      )}
+
+      {chartTab === 'organizer' && (
+        <>
+          {/* Card 1: Organizer Long-Run Profit Hero Card (Selected Plan) */}
+          {(() => {
+            const parsedCount = parseCleanInt(orgChitCountStr);
+            const activeChitCount = Math.max(1, parsedCount || 1);
+            const isPos = organizerMetrics.profitPerChit >= 0;
+            const multTotal = organizerMetrics.profitPerChit * activeChitCount;
+            const multMonthly = organizerMetrics.profitPerChitPerMonth * activeChitCount;
+            const quickCounts = Array.from(
+              new Set([1, 5, 10, organizerMetrics.durationMonths])
+            );
+
+            return (
+              <div className="hero-card" style={{ padding: 18 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    marginBottom: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span
+                    className="hero-eyebrow"
+                    style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <ShieldCheck size={13} /> Organizer Profit • Not Shared
+                  </span>
+                  <span
+                    className="num"
+                    style={{
+                      background: 'rgba(255, 255, 255, 0.14)',
+                      border: '1px solid rgba(255, 255, 255, 0.24)',
+                      borderRadius: 999,
+                      padding: '3px 9px',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      color: '#ffffff',
+                    }}
+                  >
+                    {plan.shortLabel} • {organizerMetrics.durationMonths}m
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+                  <span
+                    className="num"
+                    style={{
+                      fontSize: 30,
+                      fontWeight: 800,
+                      letterSpacing: '-0.02em',
+                      color: isPos ? '#f5dfa2' : '#fca5a5',
+                      lineHeight: 1.1,
+                    }}
+                  >
+                    {isPos ? '+' : ''}
+                    {formatINR(organizerMetrics.profitPerChit)}
+                  </span>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, color: 'rgba(255,255,255,0.88)' }}>
+                    per 1 chit ({organizerMetrics.durationMonths} mos)
+                  </span>
+                </div>
+
+                <p
+                  className="num"
+                  style={{
+                    margin: '4px 0 12px',
+                    fontSize: 12.2,
+                    color: 'rgba(255,255,255,0.8)',
+                  }}
+                >
+                  Avg {isPos ? '+' : ''}
+                  {formatINR(organizerMetrics.profitPerChitPerMonth)}/mo per chit slot in the long run
+                </p>
+
+                <div className="hero-metrics" style={{ paddingTop: 10 }}>
+                  <div>
+                    <p className="hero-metric-label">
+                      Full Batch ({organizerMetrics.durationMonths})
+                    </p>
+                    <p className="hero-metric-val num" style={{ color: '#f5dfa2' }}>
+                      {organizerMetrics.batchProfit >= 0 ? '+' : ''}
+                      {formatCompactINR(organizerMetrics.batchProfit)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="hero-metric-label">Avg / Mo (Batch)</p>
+                    <p className="hero-metric-val num">
+                      {organizerMetrics.batchProfitPerMonth >= 0 ? '+' : ''}
+                      {formatCompactINR(organizerMetrics.batchProfitPerMonth)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="hero-metric-label">Margin</p>
+                    <p className="hero-metric-val num">
+                      {organizerMetrics.marginPct.toFixed(1)}%
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  className="num"
+                  style={{
+                    marginTop: 11,
+                    padding: '8px 10px',
+                    borderRadius: 10,
+                    background: 'rgba(0, 0, 0, 0.22)',
+                    fontSize: 11.8,
+                    color: 'rgba(255,255,255,0.86)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 2,
+                  }}
+                >
+                  <div>
+                    Full {organizerMetrics.durationMonths}-chit batch: Collected{' '}
+                    <strong>{formatINR(organizerMetrics.batchTotalCollected)}</strong> − Paid Out{' '}
+                    <strong>{formatINR(organizerMetrics.batchTotalPaidOut)}</strong>
+                  </div>
+                  <div style={{ color: '#f5dfa2', fontWeight: 700 }}>
+                    Net Batch Profit: {organizerMetrics.batchProfit >= 0 ? '+' : ''}
+                    {formatINR(organizerMetrics.batchProfit)}
+                  </div>
+                </div>
+
+                {/* Quick × Chits Profit Calculator */}
+                <div
+                  style={{
+                    marginTop: 12,
+                    paddingTop: 11,
+                    borderTop: '1px solid rgba(255,255,255,0.16)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <label
+                      htmlFor="org-chit-count"
+                      style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.9)' }}
+                    >
+                      Calculate for # of {plan.shortLabel} chits:
+                    </label>
+                    <input
+                      id="org-chit-count"
+                      type="text"
+                      inputMode="numeric"
+                      className="num"
+                      value={orgChitCountStr}
+                      onChange={(e) => {
+                        const clean = e.target.value.replace(/[^\d]/g, '').slice(0, 4);
+                        setOrgChitCountStr(clean);
+                      }}
+                      placeholder="1"
+                      style={{
+                        width: 68,
+                        padding: '5px 8px',
+                        borderRadius: 8,
+                        border: '1px solid rgba(255,255,255,0.28)',
+                        background: 'rgba(255,255,255,0.14)',
+                        color: '#ffffff',
+                        fontSize: 13.5,
+                        fontWeight: 700,
+                        textAlign: 'center',
+                        outline: 'none',
+                      }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {quickCounts.map((cnt) => {
+                      const sel = activeChitCount === cnt;
+                      return (
+                        <button
+                          key={cnt}
+                          type="button"
+                          onClick={() => setOrgChitCountStr(String(cnt))}
+                          className="num"
+                          style={{
+                            flex: 1,
+                            minWidth: 56,
+                            padding: '5px 6px',
+                            borderRadius: 8,
+                            border: sel
+                              ? '1.5px solid #f5dfa2'
+                              : '1px solid rgba(255,255,255,0.22)',
+                            background: sel
+                              ? 'rgba(245, 223, 162, 0.22)'
+                              : 'rgba(255,255,255,0.08)',
+                            color: sel ? '#f5dfa2' : 'rgba(255,255,255,0.88)',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {cnt === organizerMetrics.durationMonths ? `${cnt} (Batch)` : `${cnt}×`}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div
+                    className="num"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                      background: 'rgba(255,255,255,0.12)',
+                      borderRadius: 9,
+                      padding: '8px 10px',
+                    }}
+                  >
+                    <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.88)' }}>
+                      {activeChitCount} {activeChitCount === 1 ? 'chit' : 'chits'} total:
+                    </span>
+                    <span style={{ fontSize: 14, fontWeight: 800, color: '#f5dfa2' }}>
+                      {multTotal >= 0 ? '+' : ''}
+                      {formatINR(multTotal)}{' '}
+                      <span style={{ fontSize: 11.5, fontWeight: 600, color: 'rgba(255,255,255,0.82)' }}>
+                        ({multMonthly >= 0 ? '+' : ''}
+                        {formatCompactINR(multMonthly)}/mo)
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Card 2: Your Active Chits — Long-Run Organizer Profit */}
+          <section className="card list-stack" style={{ gap: 11 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <div>
+                <h2 className="section-title" style={{ fontSize: 15.5, margin: 0 }}>
+                  Your Active Chits Profit
+                </h2>
+                <p className="helper-text" style={{ marginTop: 2 }}>
+                  Long-run organizer profit from your currently active chits
+                </p>
+              </div>
+              <span className="badge badge-brand num" style={{ fontSize: 11 }}>
+                {portfolioProfit.activeCount} active
+              </span>
+            </div>
+
+            {portfolioProfit.activeCount > 0 ? (
+              <>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, 1fr)',
+                    gap: 8,
+                    background: 'var(--bg-subtle)',
+                    borderRadius: 12,
+                    padding: '10px 12px',
+                  }}
+                >
+                  <div>
+                    <p className="kpi-label">Est. Long-Run Profit</p>
+                    <p
+                      className="num"
+                      style={{
+                        margin: 0,
+                        fontWeight: 800,
+                        fontSize: 16.5,
+                        color: 'var(--status-paid)',
+                      }}
+                    >
+                      {portfolioProfit.totalLongRunProfit >= 0 ? '+' : ''}
+                      {formatINR(portfolioProfit.totalLongRunProfit)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="kpi-label">Avg Profit / Month</p>
+                    <p
+                      className="num"
+                      style={{
+                        margin: 0,
+                        fontWeight: 800,
+                        fontSize: 16.5,
+                        color: 'var(--brand-primary-text)',
+                      }}
+                    >
+                      {portfolioProfit.totalMonthlyProfit >= 0 ? '+' : ''}
+                      {formatINR(portfolioProfit.totalMonthlyProfit)}/mo
+                    </p>
+                  </div>
+                </div>
+
+                <div className="list-stack" style={{ gap: 6 }}>
+                  {portfolioProfit.groups.map((grp) => (
+                    <button
+                      key={grp.key}
+                      type="button"
+                      onClick={() => applyValueAndDuration(grp.chitValue, grp.durationMonths)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 10,
+                        border: '1px solid var(--border-subtle)',
+                        background: 'var(--bg-surface)',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div>
+                        <p className="row-title num" style={{ fontSize: 13.2, margin: 0 }}>
+                          {grp.count}× {grp.label}
+                        </p>
+                        <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11.2 }}>
+                          {formatINR(grp.perChitProfit)} / chit • {formatCompactINR(grp.monthlyProfit)}/mo
+                        </p>
+                      </div>
+                      <strong
+                        className="num"
+                        style={{ fontSize: 13.5, color: 'var(--status-paid)', flexShrink: 0 }}
+                      >
+                        {grp.totalProfit >= 0 ? '+' : ''}
+                        {formatINR(grp.totalProfit)}
+                      </strong>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="helper-text" style={{ margin: 0 }}>
+                Add active chits in the People tab to automatically calculate your total long-run organizer profit here.
+              </p>
+            )}
+          </section>
+
+          {/* Card 3: Profit Per Chit Across All Standard Plans */}
+          <section className="card list-stack" style={{ gap: 10 }}>
+            <div>
+              <h2 className="section-title" style={{ fontSize: 15.5, margin: 0 }}>
+                Organizer Profit by Chit Size
+              </h2>
+              <p className="helper-text" style={{ marginTop: 2 }}>
+                Tap any plan to load it above (based on 1 full cycle of all members lifting)
+              </p>
+            </div>
+
+            <div
+              style={{
+                borderRadius: 11,
+                border: '1px solid var(--border-subtle)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1.35fr 0.9fr 1fr',
+                  gap: 6,
+                  padding: '8px 10px',
+                  background: 'var(--bg-subtle)',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: 'var(--ink-muted)',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.03em',
+                }}
+              >
+                <span>Chit Plan</span>
+                <span style={{ textAlign: 'right' }}>Per 1 Chit</span>
+                <span style={{ textAlign: 'right' }}>Full Batch</span>
+              </div>
+
+              {referencePlanRows.map((row, idx) => {
+                const isSelected =
+                  plan.chitValue === row.chitValue &&
+                  plan.durationMonths === row.durationMonths;
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    onClick={() => applyValueAndDuration(row.chitValue, row.durationMonths)}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1.35fr 0.9fr 1fr',
+                      gap: 6,
+                      width: '100%',
+                      padding: '9px 10px',
+                      border: 'none',
+                      borderTop: idx > 0 ? '1px solid var(--border-subtle)' : 'none',
+                      background: isSelected
+                        ? 'var(--brand-primary-soft)'
+                        : 'var(--bg-surface)',
+                      alignItems: 'center',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div>
+                      <span
+                        className="num"
+                        style={{
+                          fontSize: 12.8,
+                          fontWeight: isSelected ? 800 : 700,
+                          color: isSelected ? 'var(--brand-primary-text)' : 'var(--ink-primary)',
+                          display: 'block',
+                        }}
+                      >
+                        {row.label}
+                      </span>
+                      <span className="num" style={{ fontSize: 10.8, color: 'var(--ink-muted)' }}>
+                        +{formatINR(row.metrics.profitPerChitPerMonth)}/mo per slot
+                      </span>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <strong
+                        className="num"
+                        style={{ fontSize: 12.8, color: 'var(--status-paid)' }}
+                      >
+                        +{formatINR(row.metrics.profitPerChit)}
+                      </strong>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <strong
+                        className="num"
+                        style={{ fontSize: 12.8, color: 'var(--ink-primary)', display: 'block' }}
+                      >
+                        +{formatCompactINR(row.metrics.batchProfit)}
+                      </strong>
+                      <span className="num" style={{ fontSize: 10.6, color: 'var(--ink-muted)' }}>
+                        {row.durationMonths} chits
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
       {/* Interactive Pie / Donut Ratio Diagram + Month-by-Month Profit vs Loss Bar Chart */}
       {(() => {
@@ -732,13 +1358,13 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
 
         return (
           <>
-            {/* Card 1: Donut / Pie Ratio Breakdown */}
+            {/* Card 4: Donut / Pie Ratio Breakdown (Member Perspective — Admin Only) */}
             <section className="card list-stack" style={{ gap: 13 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
                   <PieChart size={16} color="var(--brand-primary-text)" />
                   <h2 className="section-title" style={{ fontSize: 15.5, margin: 0 }}>
-                    Profit / Loss Ratio (Month {safeSimMonth})
+                    Member Profit / Loss (Month {safeSimMonth})
                   </h2>
                   <span
                     style={{
@@ -770,6 +1396,21 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
                     ? `${centerPctText} Profit`
                     : 'Break-Even'}
                 </span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="num" style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)', flexShrink: 0 }}>
+                  Lift Mo {safeSimMonth}/{plan.durationMonths}
+                </span>
+                <input
+                  type="range"
+                  min={1}
+                  max={plan.durationMonths}
+                  value={safeSimMonth}
+                  onChange={(e) => setSimMonth(Number(e.target.value))}
+                  style={{ flex: 1, accentColor: 'var(--brand-primary)' }}
+                  aria-label="Simulate member lift month"
+                />
               </div>
 
               <div
@@ -1185,6 +1826,8 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
           </>
         );
       })()}
+        </>
+      )}
     </div>
   );
 };
