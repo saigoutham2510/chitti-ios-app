@@ -1132,6 +1132,62 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleMarkMonthsUnpaid = (chitId: string, months: number[]) => {
+    const target = data.chits.find((c) => c.id === chitId);
+    if (!target || months.length === 0) return;
+
+    const sorted = Array.from(new Set(months)).sort((a, b) => a - b);
+    const removedByMonth = new Map<number, PaymentEntry[]>();
+    let totalCleared = 0;
+
+    for (const m of sorted) {
+      const entries = target.payments[m] ?? [];
+      if (entries.length > 0) {
+        removedByMonth.set(m, entries);
+        totalCleared += entries.reduce((sum, e) => sum + e.amount, 0);
+      }
+    }
+
+    if (removedByMonth.size === 0) {
+      showToast('Selected months have no recorded payments.');
+      return;
+    }
+
+    updateData((prev) => ({
+      ...prev,
+      chits: prev.chits.map((c) => {
+        if (c.id !== chitId) return c;
+        const nextPayments = { ...c.payments };
+        for (const m of removedByMonth.keys()) {
+          delete nextPayments[m];
+        }
+        return { ...c, payments: nextPayments };
+      }),
+    }));
+
+    showToast(
+      `Marked ${removedByMonth.size} month${removedByMonth.size > 1 ? 's' : ''} unpaid (${formatINR(totalCleared)} cleared)`,
+      {
+        undoAction: () => {
+          updateData((prev) => ({
+            ...prev,
+            chits: prev.chits.map((c) => {
+              if (c.id !== chitId) return c;
+              const nextPayments = { ...c.payments };
+              for (const [m, entries] of removedByMonth.entries()) {
+                const cur = nextPayments[m] ?? [];
+                const existingIds = new Set(cur.map((e) => e.id));
+                nextPayments[m] = [...cur, ...entries.filter((e) => !existingIds.has(e.id))];
+              }
+              return { ...c, payments: nextPayments };
+            }),
+          }));
+          showToast('Restored cleared payments ✓');
+        },
+      }
+    );
+  };
+
   const buildPendingInterestPayments = (
     loan: MoneyLoan,
     payDate: string,
@@ -1905,6 +1961,7 @@ export const App: React.FC = () => {
             onOpenCollect={(chitId, month) => setCollectTarget({ chitId, month })}
             onQuickPayFull={handleQuickPayFull}
             onMarkMonthsPaid={handleMarkMonthsPaid}
+            onMarkMonthsUnpaid={handleMarkMonthsUnpaid}
             onQuickPayAllForPerson={(id) => handleQuickPayAllForPerson(id, true)}
             onSettlePersonDuesFromPayout={handleSettlePersonDuesFromPayout}
             onOpenInterestTab={() => {

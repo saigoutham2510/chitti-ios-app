@@ -79,6 +79,7 @@ interface PersonDetailViewProps {
     mode?: PaymentMode,
     bankAccount?: string
   ) => void;
+  onMarkMonthsUnpaid: (chitId: string, months: number[]) => void;
   onQuickPayAllForPerson: (memberId: string) => void;
   onSettlePersonDuesFromPayout: (
     memberId: string,
@@ -112,6 +113,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   onOpenCollect,
   onQuickPayFull,
   onMarkMonthsPaid,
+  onMarkMonthsUnpaid,
   onQuickPayAllForPerson,
   onSettlePersonDuesFromPayout,
   onShowToast,
@@ -1872,19 +1874,35 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   const isSelecting = multiSelectChitId === chit.id;
                   const dueMonthsList: number[] = [];
                   const unpaidMonthsList: number[] = [];
+                  const paidMonthsList: number[] = [];
                   for (let m = 1; m <= chit.durationMonths; m++) {
                     const st = getChitMonthState(chit, m);
+                    const hasEntries = (chit.payments[m]?.length ?? 0) > 0;
                     if (st.remaining > 0) {
                       unpaidMonthsList.push(m);
                       if (m <= chit.currentMonth) dueMonthsList.push(m);
                     }
+                    if (hasEntries) {
+                      paidMonthsList.push(m);
+                    }
                   }
-                  const selectedTotal = isSelecting
-                    ? selectedMonths.reduce(
-                        (sum, m) => sum + getChitMonthState(chit, m).remaining,
-                        0
-                      )
-                    : 0;
+
+                  const selectedUnpaidMonths = isSelecting
+                    ? selectedMonths.filter((m) => getChitMonthState(chit, m).remaining > 0)
+                    : [];
+                  const selectedPaidMonths = isSelecting
+                    ? selectedMonths.filter((m) => (chit.payments[m]?.length ?? 0) > 0)
+                    : [];
+
+                  const selectedUnpaidTotal = selectedUnpaidMonths.reduce(
+                    (sum, m) => sum + getChitMonthState(chit, m).remaining,
+                    0
+                  );
+                  const selectedPaidTotal = selectedPaidMonths.reduce(
+                    (sum, m) =>
+                      sum + (chit.payments[m] ?? []).reduce((acc, e) => acc + e.amount, 0),
+                    0
+                  );
 
                   const toggleMonthSelection = (m: number) => {
                     setSelectedMonths((prev) =>
@@ -1894,41 +1912,39 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
 
                   return (
                     <div className="list-stack" style={{ gap: 9 }}>
-                      {/* Multi-Month Bulk Mark Paid Controls */}
+                      {/* Multi-Month Bulk Mark Paid / Unpaid Controls */}
                       {!isSelecting ? (
-                        unpaidMonthsList.length > 0 && (
-                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            style={{ flex: 1, minHeight: 34, fontSize: 12 }}
+                            onClick={() => {
+                              setMultiSelectChitId(chit.id);
+                              setSelectedMonths([]);
+                            }}
+                          >
+                            <CheckCheck size={14} />
+                            Select Multiple Months
+                          </button>
+                          {dueMonthsList.length >= 2 && (
                             <button
                               type="button"
-                              className="btn btn-outline btn-sm"
-                              style={{ flex: 1, minHeight: 34, fontSize: 12 }}
-                              onClick={() => {
-                                setMultiSelectChitId(chit.id);
-                                setSelectedMonths(dueMonthsList.length > 0 ? dueMonthsList : []);
+                              className="btn btn-sm"
+                              style={{
+                                background: 'var(--status-paid-bg)',
+                                color: 'var(--status-paid)',
+                                fontWeight: 700,
+                                minHeight: 34,
+                                fontSize: 12,
                               }}
+                              onClick={() => onMarkMonthsPaid(chit.id, dueMonthsList)}
                             >
-                              <CheckCheck size={14} />
-                              Select Multiple Months
+                              <Check size={14} />
+                              Pay All Due ({dueMonthsList.length})
                             </button>
-                            {dueMonthsList.length >= 2 && (
-                              <button
-                                type="button"
-                                className="btn btn-sm"
-                                style={{
-                                  background: 'var(--status-paid-bg)',
-                                  color: 'var(--status-paid)',
-                                  fontWeight: 700,
-                                  minHeight: 34,
-                                  fontSize: 12,
-                                }}
-                                onClick={() => onMarkMonthsPaid(chit.id, dueMonthsList)}
-                              >
-                                <Check size={14} />
-                                Pay All Due ({dueMonthsList.length})
-                              </button>
-                            )}
-                          </div>
-                        )
+                          )}
+                        </div>
                       ) : (
                         <div
                           className="card list-stack"
@@ -1941,7 +1957,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                             <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--brand-primary-text)' }}>
-                              Tap months to select ({selectedMonths.length} picked)
+                              Tap any paid or unpaid months ({selectedMonths.length} picked)
                             </span>
                             <button
                               type="button"
@@ -1967,14 +1983,26 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                                 All Due ({dueMonthsList.length})
                               </button>
                             )}
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
-                              style={{ background: 'var(--bg-surface)', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
-                              onClick={() => setSelectedMonths(unpaidMonthsList)}
-                            >
-                              All Unpaid ({unpaidMonthsList.length})
-                            </button>
+                            {unpaidMonthsList.length > 0 && (
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                style={{ background: 'var(--bg-surface)', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
+                                onClick={() => setSelectedMonths(unpaidMonthsList)}
+                              >
+                                All Unpaid ({unpaidMonthsList.length})
+                              </button>
+                            )}
+                            {paidMonthsList.length > 0 && (
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                style={{ background: 'var(--bg-surface)', minHeight: 28, fontSize: 11.5, padding: '0 8px' }}
+                                onClick={() => setSelectedMonths(paidMonthsList)}
+                              >
+                                All Paid ({paidMonthsList.length})
+                              </button>
+                            )}
                             {selectedMonths.length > 0 && (
                               <button
                                 type="button"
@@ -1987,49 +2015,72 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                             )}
                           </div>
 
-                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                            <select
-                              className="field-select"
-                              style={{ width: 92, minHeight: 36, padding: '4px 8px', fontSize: 12.5, background: 'var(--bg-surface)' }}
-                              value={bulkMode}
-                              onChange={(e) => setBulkMode(e.target.value as PaymentMode)}
-                              aria-label="Bulk payment mode"
-                            >
-                              <option value="UPI">UPI</option>
-                              <option value="Cash">Cash</option>
-                              <option value="Bank">Bank</option>
-                            </select>
+                          {/* Mark Paid controls when unpaid months are selected (or nothing picked yet) */}
+                          {(selectedUnpaidMonths.length > 0 || selectedMonths.length === 0) && (
+                            <>
+                              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                <select
+                                  className="field-select"
+                                  style={{ width: 92, minHeight: 36, padding: '4px 8px', fontSize: 12.5, background: 'var(--bg-surface)' }}
+                                  value={bulkMode}
+                                  onChange={(e) => setBulkMode(e.target.value as PaymentMode)}
+                                  aria-label="Bulk payment mode"
+                                >
+                                  <option value="UPI">UPI</option>
+                                  <option value="Cash">Cash</option>
+                                  <option value="Bank">Bank</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  style={{ flex: 1, minHeight: 36 }}
+                                  disabled={selectedUnpaidMonths.length === 0}
+                                  onClick={() => {
+                                    onMarkMonthsPaid(
+                                      chit.id,
+                                      selectedUnpaidMonths,
+                                      bulkMode,
+                                      bulkMode === 'Bank' ? bulkBankAccount || effectiveBanks[0] : undefined
+                                    );
+                                    setMultiSelectChitId(null);
+                                    setSelectedMonths([]);
+                                  }}
+                                >
+                                  <Check size={14} />
+                                  Mark {selectedUnpaidMonths.length} Paid
+                                  {selectedUnpaidTotal > 0 ? ` (${formatINR(selectedUnpaidTotal)})` : ''}
+                                </button>
+                              </div>
+
+                              {bulkMode === 'Bank' && (
+                                <BankAccountPicker
+                                  bankAccounts={effectiveBanks}
+                                  selected={bulkBankAccount}
+                                  onSelect={setBulkBankAccount}
+                                  onAddBankAccount={onAddBankAccount}
+                                  label="Received in Bank Account"
+                                  compact
+                                />
+                              )}
+                            </>
+                          )}
+
+                          {/* Mark Unpaid action whenever any paid/partial months are selected */}
+                          {selectedPaidMonths.length > 0 && (
                             <button
                               type="button"
-                              className="btn btn-primary btn-sm"
-                              style={{ flex: 1, minHeight: 36 }}
-                              disabled={selectedMonths.length === 0}
+                              className="btn btn-danger btn-sm btn-full"
+                              style={{ minHeight: 36 }}
                               onClick={() => {
-                                onMarkMonthsPaid(
-                                  chit.id,
-                                  selectedMonths,
-                                  bulkMode,
-                                  bulkMode === 'Bank' ? bulkBankAccount || effectiveBanks[0] : undefined
-                                );
+                                onMarkMonthsUnpaid(chit.id, selectedPaidMonths);
                                 setMultiSelectChitId(null);
                                 setSelectedMonths([]);
                               }}
                             >
-                              <Check size={14} />
-                              Mark {selectedMonths.length} Paid
-                              {selectedTotal > 0 ? ` (${formatINR(selectedTotal)})` : ''}
+                              <Trash2 size={14} />
+                              Mark {selectedPaidMonths.length} Unpaid
+                              {selectedPaidTotal > 0 ? ` (Clear ${formatINR(selectedPaidTotal)})` : ''}
                             </button>
-                          </div>
-
-                          {bulkMode === 'Bank' && (
-                            <BankAccountPicker
-                              bankAccounts={effectiveBanks}
-                              selected={bulkBankAccount}
-                              onSelect={setBulkBankAccount}
-                              onAddBankAccount={onAddBankAccount}
-                              label="Received in Bank Account"
-                              compact
-                            />
                           )}
                         </div>
                       )}
@@ -2049,9 +2100,11 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           ).join('+');
                           const isLift = chit.liftMonth === m;
                           const isPicked = isSelecting && selectedMonths.includes(m);
-                          const canPick = st.remaining > 0;
+                          const isPaidTile = st.status === 'paid';
                           const bg = isPicked
-                            ? 'var(--brand-primary)'
+                            ? isPaidTile
+                              ? 'var(--status-pending)'
+                              : 'var(--brand-primary)'
                             : st.status === 'paid'
                             ? 'var(--status-paid-bg)'
                             : st.status === 'partial'
@@ -2075,7 +2128,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                               type="button"
                               onClick={() => {
                                 if (isSelecting) {
-                                  if (canPick) toggleMonthSelection(m);
+                                  toggleMonthSelection(m);
                                 } else {
                                   onOpenCollect(chit.id, m);
                                 }
@@ -2085,9 +2138,10 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                                 borderRadius: 10,
                                 background: bg,
                                 color,
-                                opacity: isSelecting && !canPick ? 0.5 : 1,
                                 border: isPicked
-                                  ? '1.5px solid var(--brand-primary)'
+                                  ? isPaidTile
+                                    ? '1.5px solid var(--status-pending)'
+                                    : '1.5px solid var(--brand-primary)'
                                   : isLift
                                   ? '1.5px solid var(--brand-gold)'
                                   : m === chit.currentMonth
