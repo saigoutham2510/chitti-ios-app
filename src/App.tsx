@@ -1997,6 +1997,7 @@ export const App: React.FC = () => {
             data={data}
             onOpenPerson={(id) => setSelectedPersonId(id)}
             onAddPerson={handleAddMember}
+            onUpdateMember={handleUpdateMember}
             onBulkUpdatePhones={handleBulkUpdatePhones}
             onQuickPayFull={handleQuickPayFull}
             onQuickPayAllForPerson={(id) => handleQuickPayAllForPerson(id, true)}

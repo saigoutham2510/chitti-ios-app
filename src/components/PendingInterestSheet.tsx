@@ -1,14 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calculator, Copy, MessageCircle, X } from 'lucide-react';
+import { Calculator, Check, Copy, MessageCircle, Trash2, X } from 'lucide-react';
 import type { Member, MoneyLoan, PersonChit } from '../types';
-import {
-  formatINR,
-  getCalendarMonthLabel,
-  getCalendarYearMonth,
-  getChitMonthState,
-  todayISO,
-} from '../utils/chitMath';
-import { getLoanLiveSummary } from '../utils/interestMath';
+import { formatINR, todayISO } from '../utils/chitMath';
+import { calculateMemberPendingInterest } from '../utils/pendingInterestMath';
 import { openWhatsApp } from '../utils/whatsapp';
 
 interface InlinePendingInterestBoxProps {
@@ -16,22 +10,9 @@ interface InlinePendingInterestBoxProps {
   chits: PersonChit[];
   loans: MoneyLoan[];
   organizerName: string;
+  onUpdateMember: (member: Member) => void;
   onClose: () => void;
   onShowToast?: (msg: string) => void;
-}
-
-function getOverdueInterestMonths(fromYM: string, tillYM: string, todayStr: string): number {
-  const [fy, fm] = fromYM.split('-').map(Number);
-  const [ty, tm] = tillYM.split('-').map(Number);
-  if (!fy || !fm || !ty || !tm) return 0;
-  const rawDiff = (ty - fy) * 12 + (tm - fm);
-  if (rawDiff < 0) return 0;
-  const curYM = todayStr.slice(0, 7);
-  const todayDay = Number(todayStr.slice(8, 10)) || 1;
-  // 10th of each month is the due cutoff: once past the 10th (or for any selected target month),
-  // the target month itself counts as 1 month overdue (e.g. Dec = 1m, Nov = 2m, ..., Jun = 7m).
-  const pastTenth = tillYM !== curYM || todayDay > 10;
-  return pastTenth ? rawDiff + 1 : rawDiff;
 }
 
 function parseNum(raw: string): number {
@@ -46,88 +27,95 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
   chits,
   loans,
   organizerName,
+  onUpdateMember,
   onClose,
   onShowToast,
 }) => {
   const todayStr = useMemo(() => todayISO(), []);
   const curYM = todayStr.slice(0, 7);
-  const [mode, setMode] = useState<'aging' | 'flat'>('aging');
-  const [rateStr, setRateStr] = useState('3');
-  const [flatInterestStr, setFlatInterestStr] = useState('');
-  const [tillYM, setTillYM] = useState(curYM);
+  const saved = member.pendingInterest;
+
+  const [mode, setMode] = useState<'pct' | 'flat'>(() => saved?.mode ?? 'pct');
+  const [rateStr, setRateStr] = useState(() =>
+    saved?.mode === 'pct' ? String(saved.value) : '3'
+  );
+  const [flatInterestStr, setFlatInterestStr] = useState(() =>
+    saved?.mode === 'flat' ? String(saved.value) : ''
+  );
+  const [tillYM, setTillYM] = useState(() => saved?.tillMonth || curYM);
 
   useEffect(() => {
-    setTillYM(curYM);
-    setRateStr('3');
-    setFlatInterestStr('');
-    setMode('aging');
-  }, [member.id, curYM]);
+    const s = member.pendingInterest;
+    setMode(s?.mode ?? 'pct');
+    setRateStr(s?.mode === 'pct' ? String(s.value) : '3');
+    setFlatInterestStr(s?.mode === 'flat' ? String(s.value) : '');
+    setTillYM(s?.tillMonth || curYM);
+  }, [member.id, member.pendingInterest?.updatedAt, curYM]);
 
   const rateNum = parseNum(rateStr);
+  const flatNum = parseNum(flatInterestStr);
+  const activeValue = mode === 'pct' ? rateNum : flatNum;
   const effectiveTillYM = tillYM || curYM;
-  const tillLabel = useMemo(() => getCalendarMonthLabel(effectiveTillYM, 1), [effectiveTillYM]);
-  const shortTill = tillLabel.replace(' 20', ' ');
 
-  // Group all unpaid active chit installments by calendar month with 10th-of-month due cutoff
-  const calc = useMemo(() => {
-    const byYM = new Map<string, number>();
-    let chitPending = 0;
+  const calc = useMemo(
+    () =>
+      calculateMemberPendingInterest({
+        chits,
+        loans,
+        mode,
+        value: activeValue,
+        tillYM: effectiveTillYM,
+        todayStr,
+      }),
+    [chits, loans, mode, activeValue, effectiveTillYM, todayStr]
+  );
 
-    for (const c of chits) {
-      if (c.status !== 'active') continue;
-      for (let m = 1; m <= c.currentMonth; m++) {
-        const st = getChitMonthState(c, m);
-        if (st.remaining > 0) {
-          const ym = getCalendarYearMonth(c.startMonth, m);
-          byYM.set(ym, (byYM.get(ym) ?? 0) + st.remaining);
-          chitPending += st.remaining;
-        }
-      }
+  const isSavedAndMatches = Boolean(
+    saved &&
+      saved.mode === mode &&
+      saved.value === activeValue &&
+      (saved.tillMonth || curYM) === effectiveTillYM
+  );
+
+  const handleSave = (
+    nextMode: 'pct' | 'flat' = mode,
+    nextVal: number = activeValue,
+    nextTill: string = effectiveTillYM,
+    quiet = false
+  ) => {
+    if (!(nextVal > 0)) {
+      if (!quiet) onShowToast?.('Enter an interest value first');
+      return;
     }
-
-    let loanInterestDue = 0;
-    for (const l of loans) {
-      if (l.status !== 'active') continue;
-      const sum = getLoanLiveSummary(l);
-      if (sum.interestBalanceDue > 0) loanInterestDue += sum.interestBalanceDue;
+    onUpdateMember({
+      ...member,
+      pendingInterest: {
+        mode: nextMode,
+        value: nextVal,
+        tillMonth: nextTill !== curYM ? nextTill : undefined,
+        updatedAt: new Date().toISOString(),
+      },
+    });
+    if (!quiet) {
+      onShowToast?.(
+        nextMode === 'pct'
+          ? `Saved ${nextVal}%/mo pending interest for ${member.name} ✓`
+          : `Saved ${formatINR(Math.round(nextVal))} flat interest for ${member.name} ✓`
+      );
     }
+  };
 
-    const totalPending = chitPending + loanInterestDue;
-    const rows = Array.from(byYM.entries())
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([ym, amount]) => {
-        const months = getOverdueInterestMonths(ym, effectiveTillYM, todayStr);
-        const interest = Math.round((amount * rateNum * months) / 100);
-        const label = getCalendarMonthLabel(ym, 1);
-        return {
-          ym,
-          label,
-          shortLabel: label.replace(' 20', ' '),
-          amount,
-          months,
-          interest,
-          total: amount + interest,
-        };
-      });
-
-    const agingInterest = rows.reduce((sum, r) => sum + r.interest, 0);
-    const interest =
-      mode === 'flat'
-        ? Math.round(parseNum(flatInterestStr))
-        : rows.length > 0
-        ? agingInterest
-        : Math.round((totalPending * rateNum) / 100);
-    const grandTotal = totalPending + interest;
-
-    return {
-      rows,
-      chitPending,
-      loanInterestDue,
-      totalPending,
-      interest,
-      grandTotal,
-    };
-  }, [chits, loans, effectiveTillYM, todayStr, rateNum, mode, flatInterestStr]);
+  const handleClearSaved = () => {
+    onUpdateMember({
+      ...member,
+      pendingInterest: undefined,
+    });
+    setMode('pct');
+    setRateStr('3');
+    setFlatInterestStr('');
+    setTillYM(curYM);
+    onShowToast?.(`Cleared saved interest for ${member.name}`);
+  };
 
   const buildShareText = (): string => {
     const lines: string[] = [
@@ -137,13 +125,13 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
       '------------------------------------',
     ];
 
-    if (mode === 'aging' && calc.rows.length > 0) {
+    if (mode === 'pct' && calc.rows.length > 0) {
       for (const r of calc.rows) {
         if (r.months > 0) {
           const rangeText =
-            r.ym === effectiveTillYM
+            r.ym === calc.effectiveTillYM
               ? `${r.shortLabel} (Past 10th, ${r.months}m)`
-              : `${r.shortLabel} to ${shortTill} (${r.months}m)`;
+              : `${r.shortLabel} to ${calc.shortTill} (${r.months}m)`;
           lines.push(
             `- ${rangeText}: ${formatINR(r.amount)} x ${rateNum}% x ${r.months}m = +${formatINR(r.interest)} (Total ${formatINR(r.total)})`
           );
@@ -206,6 +194,14 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
         >
           <Calculator size={13} />
           Interest Calculator ({member.name})
+          {isSavedAndMatches && (
+            <span
+              className="badge badge-paid"
+              style={{ fontSize: 10, padding: '1px 6px', fontWeight: 700 }}
+            >
+              Saved
+            </span>
+          )}
         </span>
         <button
           type="button"
@@ -222,9 +218,9 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
       <div className="segmented" style={{ background: 'rgba(255,255,255,0.55)' }}>
         <button
           type="button"
-          className={`segmented-btn ${mode === 'aging' ? 'active' : ''}`}
+          className={`segmented-btn ${mode === 'pct' ? 'active' : ''}`}
           style={{ minHeight: 30, fontSize: 12 }}
-          onClick={() => setMode('aging')}
+          onClick={() => setMode('pct')}
         >
           Month-by-Month ({calc.rows.length})
         </button>
@@ -239,7 +235,7 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
       </div>
 
       {/* Rate & Till Month Controls */}
-      {mode === 'aging' ? (
+      {mode === 'pct' ? (
         <div className="list-stack" style={{ gap: 7 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 11.2, fontWeight: 700, color: 'var(--brand-gold-ink)' }}>
@@ -301,7 +297,7 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
             ))}
           </div>
 
-          {/* Clear Month-by-Month Explanation Rows */}
+          {/* Clear Month-by-Month Explanation Rows (3 columns: Month | Interest | Total) */}
           {calc.rows.length > 0 && (
             <div
               className="list-stack"
@@ -358,11 +354,11 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
                       }}
                     >
                       <span>
-                        {r.ym === effectiveTillYM
+                        {r.ym === calc.effectiveTillYM
                           ? r.months > 0
                             ? `${r.shortLabel} (Past 10th)`
                             : r.shortLabel
-                          : `${r.shortLabel} → ${shortTill}`}
+                          : `${r.shortLabel} → ${calc.shortTill}`}
                       </span>
                       <span
                         className={`badge ${r.months > 0 ? 'badge-gold' : 'badge-upcoming'} num`}
@@ -500,7 +496,7 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
           <span style={{ color: 'var(--ink-secondary)' }}>
-            + Interest ({mode === 'aging' ? `${rateNum}%/mo till ${shortTill}` : 'Flat'})
+            + Interest ({mode === 'pct' ? `${rateNum}%/mo till ${calc.shortTill}` : 'Flat'})
           </span>
           <strong className="num" style={{ color: 'var(--brand-gold-ink-strong)' }}>
             +{formatINR(calc.interest)}
@@ -524,10 +520,40 @@ export const InlinePendingInterestBox: React.FC<InlinePendingInterestBoxProps> =
           </span>
         </div>
         <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
-          {mode === 'aging' && calc.rows.length > 0
-            ? `Installment-wise Simple Interest (10th due cutoff): each unpaid month earns ${rateNum}%/mo up to ${tillLabel} (${calc.rows[0].shortLabel} = ${calc.rows[0].months}m, each next month 1m less).`
+          {mode === 'pct' && calc.rows.length > 0
+            ? `Installment-wise Simple Interest (10th due cutoff): each unpaid month earns ${rateNum}%/mo up to ${calc.tillLabel} (${calc.rows[0].shortLabel} = ${calc.rows[0].months}m, each next month 1m less).`
             : `${formatINR(calc.totalPending)} pending + ${formatINR(calc.interest)} interest = ${formatINR(calc.grandTotal)}.`}
         </p>
+      </div>
+
+      {/* Save / Clear Row */}
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button
+          type="button"
+          className={`btn btn-sm ${isSavedAndMatches ? 'btn-secondary' : 'btn-primary'}`}
+          style={{ flex: 1, minHeight: 33 }}
+          disabled={!(activeValue > 0)}
+          onClick={() => handleSave()}
+        >
+          <Check size={14} />
+          {isSavedAndMatches ? 'Saved on Person ✓' : 'Save Interest'}
+        </button>
+        {saved && (
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            style={{
+              minHeight: 33,
+              background: 'var(--bg-surface)',
+              color: 'var(--status-pending)',
+              borderColor: 'rgba(220, 38, 38, 0.28)',
+            }}
+            onClick={handleClearSaved}
+          >
+            <Trash2 size={13} />
+            Clear
+          </button>
+        )}
       </div>
 
       {/* Share / Copy Buttons */}

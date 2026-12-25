@@ -48,12 +48,20 @@ export interface PersonChit {
   createdAt: string;
 }
 
+export interface MemberPendingInterest {
+  mode: 'pct' | 'flat';
+  value: number; // % per month (e.g. 3) or flat ₹ amount
+  tillMonth?: string; // Optional fixed YYYY-MM; omitted means auto current month
+  updatedAt: string; // ISO timestamp
+}
+
 export interface Member {
   id: string;
   name: string;
   phone: string;
   referredBy?: string;
   notes?: string;
+  pendingInterest?: MemberPendingInterest;
   createdAt: string;
 }
 

@@ -19,11 +19,22 @@ export interface MergeSummary {
 }
 
 function mergeMember(local: Member, incoming: Member): Member {
+  let pendingInterest = local.pendingInterest;
+  if (incoming.pendingInterest && local.pendingInterest) {
+    pendingInterest =
+      incoming.pendingInterest.updatedAt >= local.pendingInterest.updatedAt
+        ? incoming.pendingInterest
+        : local.pendingInterest;
+  } else if (incoming.pendingInterest) {
+    pendingInterest = incoming.pendingInterest;
+  }
   return {
     ...local,
     name: incoming.name || local.name,
     phone: incoming.phone || local.phone,
+    referredBy: incoming.referredBy || local.referredBy,
     notes: incoming.notes || local.notes,
+    pendingInterest,
   };
 }
 

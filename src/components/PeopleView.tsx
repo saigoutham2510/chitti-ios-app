@@ -33,6 +33,7 @@ import {
 import { loadSavedContacts, type ImportedPhoneContact } from '../utils/contacts';
 import { getLoanLiveSummary } from '../utils/interestMath';
 import { exportAllChitsCsv } from '../utils/storage';
+import { calculateSavedPendingInterest } from '../utils/pendingInterestMath';
 import { composeCombinedMemberReminderMessage, openWhatsApp } from '../utils/whatsapp';
 import { BottomSheet } from './BottomSheet';
 import { ImportContactsSheet } from './ImportContactsSheet';
@@ -42,6 +43,7 @@ interface PeopleViewProps {
   data: AppData;
   onOpenPerson: (memberId: string) => void;
   onAddPerson: (member: Member) => void;
+  onUpdateMember: (member: Member) => void;
   onBulkUpdatePhones: (phoneMap: Record<string, string>) => void;
   onQuickPayFull: (chitId: string, month: number) => void;
   onQuickPayAllForPerson: (memberId: string) => void;
@@ -58,6 +60,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   data,
   onOpenPerson,
   onAddPerson,
+  onUpdateMember,
   onBulkUpdatePhones,
   onQuickPayFull,
   onQuickPayAllForPerson,
@@ -159,6 +162,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         activeLoansCount: activeLoans.length,
         loanInterestDue,
         combinedPendingDue: totalDue + loanInterestDue,
+        savedPendingInterest: calculateSavedPendingInterest(m.pendingInterest, chits, activeLoans),
         canPayAdvance,
         maxAdvancePaidMonths,
       };
@@ -751,6 +755,20 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                       <p className="row-meta num">
                         {row.member.phone || 'No phone'} • Paid {formatINR(row.totalPaid)}
                       </p>
+                      {row.combinedPendingDue > 0 &&
+                        row.savedPendingInterest &&
+                        row.savedPendingInterest.interest > 0 && (
+                          <p
+                            className="row-meta num"
+                            style={{ color: 'var(--brand-gold-ink-strong)', fontWeight: 700, marginTop: 2 }}
+                          >
+                            +{formatINR(row.savedPendingInterest.interest)} int (
+                            {row.member.pendingInterest?.mode === 'pct'
+                              ? `${row.member.pendingInterest.value}%/mo`
+                              : 'Flat'}
+                            ) → Total {formatINR(row.savedPendingInterest.grandTotal)}
+                          </p>
+                        )}
                     </button>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
@@ -916,6 +934,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                       chits={row.chits}
                       loans={data.loans.filter((l) => l.memberId === row.member.id)}
                       organizerName={data.settings.organizerName}
+                      onUpdateMember={onUpdateMember}
                       onClose={() => setInterestCalcMemberId(null)}
                       onShowToast={onShowToast}
                     />

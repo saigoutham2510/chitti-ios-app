@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -123,9 +123,94 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   // Edit Person Modal
   const [showEditPerson, setShowEditPerson] = useState(false);
   const [showPendingInterest, setShowPendingInterest] = useState(false);
-  const [heroIntValue, setHeroIntValue] = useState('');
-  const [heroIntType, setHeroIntType] = useState<'pct' | 'flat'>('pct');
-  const [heroTillMonth, setHeroTillMonth] = useState<string>(() => todayISO().slice(0, 7));
+  const [heroIntValue, setHeroIntValue] = useState<string>(() =>
+    member.pendingInterest?.value ? String(member.pendingInterest.value) : ''
+  );
+  const [heroIntType, setHeroIntType] = useState<'pct' | 'flat'>(
+    () => member.pendingInterest?.mode ?? 'pct'
+  );
+  const [heroTillMonth, setHeroTillMonth] = useState<string>(
+    () => member.pendingInterest?.tillMonth || todayISO().slice(0, 7)
+  );
+
+  // Keep hero interest fields synced when switching members or after Vault sync
+  useEffect(() => {
+    const saved = member.pendingInterest;
+    setHeroIntValue(saved?.value ? String(saved.value) : '');
+    setHeroIntType(saved?.mode ?? 'pct');
+    setHeroTillMonth(saved?.tillMonth || todayISO().slice(0, 7));
+  }, [member.id, member.pendingInterest?.updatedAt]);
+
+  const saveHeroInterest = (
+    nextType: 'pct' | 'flat',
+    nextValNum: number,
+    nextTill: string,
+    showToastMsg = false
+  ) => {
+    if (!(nextValNum > 0)) return;
+    const curYMNow = todayISO().slice(0, 7);
+    const normalizedTill = nextTill && nextTill !== curYMNow ? nextTill : undefined;
+    onUpdateMember({
+      ...member,
+      pendingInterest: {
+        mode: nextType,
+        value: nextValNum,
+        tillMonth: normalizedTill,
+        updatedAt: new Date().toISOString(),
+      },
+    });
+    if (showToastMsg) {
+      onShowToast(
+        nextType === 'pct'
+          ? `Saved ${nextValNum}%/mo pending interest ✓`
+          : `Saved ${formatINR(Math.round(nextValNum))} flat interest ✓`
+      );
+    }
+  };
+
+  const clearHeroInterest = () => {
+    setHeroIntValue('');
+    setHeroIntType('pct');
+    setHeroTillMonth(todayISO().slice(0, 7));
+    if (member.pendingInterest) {
+      onUpdateMember({
+        ...member,
+        pendingInterest: undefined,
+      });
+      onShowToast('Cleared saved interest');
+    }
+  };
+
+  // Auto-save whenever user enters/edits a positive interest rate or flat amount
+  useEffect(() => {
+    const parsed = Number(heroIntValue.replace(/,/g, '').trim());
+    const validVal = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    if (!(validVal > 0)) return;
+    const curYMNow = todayISO().slice(0, 7);
+    const normalizedTill = heroTillMonth && heroTillMonth !== curYMNow ? heroTillMonth : undefined;
+    const saved = member.pendingInterest;
+    if (
+      saved &&
+      saved.mode === heroIntType &&
+      saved.value === validVal &&
+      saved.tillMonth === normalizedTill
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      onUpdateMember({
+        ...member,
+        pendingInterest: {
+          mode: heroIntType,
+          value: validVal,
+          tillMonth: normalizedTill,
+          updatedAt: new Date().toISOString(),
+        },
+      });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [heroIntValue, heroIntType, heroTillMonth, member, onUpdateMember]);
+
   const [editName, setEditName] = useState(member.name);
   const [editPhone, setEditPhone] = useState(member.phone);
   const [editRef, setEditRef] = useState(member.referredBy ?? '');
@@ -716,54 +801,57 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                 )}
 
                 {/* Live Total With Interest directly under the actual pending value */}
-                {showPendingInterest && totals.combinedPendingDue > 0 && heroIntNum > 0 && (
-                  <div
-                    style={{
-                      marginTop: 8,
-                      padding: '7px 10px',
-                      borderRadius: 10,
-                      background: 'rgba(245, 223, 162, 0.16)',
-                      border: '1px solid rgba(245, 223, 162, 0.36)',
-                    }}
-                  >
-                    <p
-                      className="num"
+                {(showPendingInterest || Boolean(member.pendingInterest)) &&
+                  totals.combinedPendingDue > 0 &&
+                  heroIntNum > 0 && (
+                    <div
                       style={{
-                        margin: 0,
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.03em',
-                        color: 'rgba(255,255,255,0.82)',
+                        marginTop: 8,
+                        padding: '7px 10px',
+                        borderRadius: 10,
+                        background: 'rgba(245, 223, 162, 0.16)',
+                        border: '1px solid rgba(245, 223, 162, 0.36)',
                       }}
                     >
-                      Total With Interest
-                    </p>
-                    <p
-                      className="num"
-                      style={{
-                        margin: '2px 0 0',
-                        fontFamily: 'var(--font-display)',
-                        fontSize: 19,
-                        fontWeight: 800,
-                        color: '#f5dfa2',
-                        lineHeight: 1.15,
-                      }}
-                    >
-                      {formatINR(totalWithInterest)}
-                    </p>
-                    <p
-                      className="num"
-                      style={{
-                        margin: '2px 0 0',
-                        fontSize: 11,
-                        color: 'rgba(255,255,255,0.88)',
-                      }}
-                    >
-                      {formatINR(totals.combinedPendingDue)} + {formatINR(computedInterest)} ({interestFormulaText})
-                    </p>
-                  </div>
-                )}
+                      <p
+                        className="num"
+                        style={{
+                          margin: 0,
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.03em',
+                          color: 'rgba(255,255,255,0.82)',
+                        }}
+                      >
+                        Total With Interest
+                        {member.pendingInterest ? ' • Saved' : ''}
+                      </p>
+                      <p
+                        className="num"
+                        style={{
+                          margin: '2px 0 0',
+                          fontFamily: 'var(--font-display)',
+                          fontSize: 19,
+                          fontWeight: 800,
+                          color: '#f5dfa2',
+                          lineHeight: 1.15,
+                        }}
+                      >
+                        {formatINR(totalWithInterest)}
+                      </p>
+                      <p
+                        className="num"
+                        style={{
+                          margin: '2px 0 0',
+                          fontSize: 11,
+                          color: 'rgba(255,255,255,0.88)',
+                        }}
+                      >
+                        {formatINR(totals.combinedPendingDue)} + {formatINR(computedInterest)} ({interestFormulaText})
+                      </p>
+                    </div>
+                  )}
               </div>
               {totals.combinedPendingDue > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flexShrink: 0 }}>
@@ -923,7 +1011,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     </div>
                   )}
 
-                  {heroIntValue && (
+                  {(heroIntValue || member.pendingInterest) && (
                     <button
                       type="button"
                       style={{
@@ -935,14 +1023,14 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         background: 'rgba(255,255,255,0.14)',
                         color: 'rgba(255,255,255,0.88)',
                       }}
-                      onClick={() => setHeroIntValue('')}
+                      onClick={clearHeroInterest}
                     >
                       Clear
                     </button>
                   )}
                 </div>
 
-                {/* Quick % chips + Send WhatsApp when calculated */}
+                {/* Quick % chips + Save / Send WhatsApp when calculated */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                     {['1', '1.5', '2', '2.5', '3'].map((r) => (
@@ -967,6 +1055,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                         onClick={() => {
                           setHeroIntType('pct');
                           setHeroIntValue(r);
+                          saveHeroInterest('pct', Number(r), tillYM, false);
                         }}
                       >
                         {r}%
@@ -975,7 +1064,37 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                   </div>
 
                   {heroIntNum > 0 && (
-                    <div style={{ display: 'flex', gap: 5 }}>
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                      {(() => {
+                        const normalizedTill = tillYM !== curYM ? tillYM : undefined;
+                        const isSavedNow = Boolean(
+                          member.pendingInterest &&
+                            member.pendingInterest.mode === heroIntType &&
+                            member.pendingInterest.value === heroIntNum &&
+                            member.pendingInterest.tillMonth === normalizedTill
+                        );
+                        return (
+                          <button
+                            type="button"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 3,
+                              padding: '3px 8px',
+                              borderRadius: 7,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              background: isSavedNow ? 'rgba(245, 223, 162, 0.24)' : '#f5dfa2',
+                              color: isSavedNow ? '#f5dfa2' : '#1d2d25',
+                              border: '1px solid rgba(245, 223, 162, 0.45)',
+                            }}
+                            onClick={() => saveHeroInterest(heroIntType, heroIntNum, tillYM, true)}
+                          >
+                            <Check size={11} />
+                            {isSavedNow ? 'Saved' : 'Save'}
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         style={{
