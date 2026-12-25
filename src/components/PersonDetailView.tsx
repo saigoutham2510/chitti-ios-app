@@ -1892,7 +1892,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', gap: 6 }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {cur.remaining > 0 ? (
                       <button
                         type="button"
@@ -1901,12 +1901,14 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           background: 'var(--status-paid-bg)',
                           color: 'var(--status-paid)',
                           fontWeight: 700,
+                          padding: '0 10px',
+                          whiteSpace: 'nowrap',
                         }}
                         title={`1-Tap Mark ${getCalendarMonthLabel(chit.startMonth, chit.currentMonth)} Paid`}
                         onClick={() => onQuickPayFull(chit.id, chit.currentMonth)}
                       >
                         <Check size={14} />
-                        Paid
+                        {getCalendarMonthLabel(chit.startMonth, chit.currentMonth).replace(' 20', ' ')} Paid
                       </button>
                     ) : adv.nextAdvanceMonth !== null ? (
                       <button
@@ -1916,18 +1918,20 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           background: 'var(--status-paid-bg)',
                           color: 'var(--status-paid)',
                           fontWeight: 700,
+                          padding: '0 10px',
+                          whiteSpace: 'nowrap',
                         }}
                         title={`Pay ${getCalendarMonthLabel(chit.startMonth, adv.nextAdvanceMonth)} (M${adv.nextAdvanceMonth}) in advance`}
                         onClick={() => onQuickPayFull(chit.id, adv.nextAdvanceMonth!)}
                       >
                         <Check size={14} />
-                        {getCalendarMonthLabel(chit.startMonth, adv.nextAdvanceMonth).replace(' 20', ' ')}
+                        {getCalendarMonthLabel(chit.startMonth, adv.nextAdvanceMonth).replace(' 20', ' ')} Paid
                       </button>
                     ) : null}
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      style={{ flex: 1 }}
+                      style={{ flex: 1, minWidth: 100 }}
                       onClick={() => onOpenCollect(chit.id, chit.currentMonth)}
                     >
                       {cur.status === 'paid'
