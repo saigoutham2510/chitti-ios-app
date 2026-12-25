@@ -2058,7 +2058,7 @@ export const App: React.FC = () => {
             onShowToast={showToast}
           />
         ) : activeTab === 'charts' ? (
-          <ChartsView chits={data.chits} onShowToast={showToast} />
+          <ChartsView chits={data.chits} members={data.members} onShowToast={showToast} />
         ) : (
           <SettingsView
             data={data}
