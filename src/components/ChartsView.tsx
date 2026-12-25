@@ -228,182 +228,172 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     []
   );
 
-  // Live long-run organizer profit, ₹1L unit conversion, and per-person margin breakdown
+  // Live long-run organizer profit — Regular (20m, ₹1L units) & Fixed (₹3L, 25m) calculated separately
   const portfolioProfit = useMemo(() => {
     const active = chits.filter((c) => c.status === 'active');
     const memberNameById = new Map(members.map((m) => [m.id, m.name]));
-    const activePeopleSet = new Set<string>();
 
-    const byGroup = new Map<
-      string,
-      {
-        key: string;
-        label: string;
-        chitValue: number;
-        durationMonths: number;
-        isFixed: boolean;
-        count: number;
-        memberIds: Set<string>;
-        units: number;
-        expectedCollected: number;
-        perChitProfit: number;
-        totalProfit: number;
-        monthlyProfit: number;
-        marginPct: number;
-      }
-    >();
-
-    const byPerson = new Map<
-      string,
-      {
-        memberId: string;
-        name: string;
-        chitCount: number;
-        regularUnits: number;
-        fixedCount: number;
-        totalChitValue: number;
-        expectedCollected: number;
-        totalProfit: number;
-        monthlyProfit: number;
-        liftedCount: number;
-        liftedActualNet: number;
-      }
-    >();
-
-    let totalLongRunProfit = 0;
-    let totalMonthlyProfit = 0;
-    let totalExpectedCollected = 0;
-    let regularUnits = 0;
-    let regularChitCount = 0;
-    let fixedChitCount = 0;
-    let totalChitValue = 0;
-
-    for (const c of active) {
-      const m = computeOrganizerPlanMetrics(c);
-      const isFixed = c.durationMonths === 25;
-      const unitsForChit = c.chitValue / 100000;
-
-      activePeopleSet.add(c.memberId);
-      totalLongRunProfit += m.profitPerChit;
-      totalMonthlyProfit += m.profitPerChitPerMonth;
-      totalExpectedCollected += m.collectedPerChit;
-      totalChitValue += c.chitValue;
-
-      if (isFixed) {
-        fixedChitCount += 1;
-      } else {
-        regularChitCount += 1;
-        regularUnits += unitsForChit;
-      }
-
-      // Group by chit size & type
-      const key = `${c.chitValue}_${c.durationMonths}_${isFixed ? 'fix' : 'reg'}`;
-      const existing = byGroup.get(key);
-      if (existing) {
-        existing.count += 1;
-        existing.memberIds.add(c.memberId);
-        existing.units += unitsForChit;
-        existing.expectedCollected += m.collectedPerChit;
-        existing.totalProfit += m.profitPerChit;
-        existing.monthlyProfit += m.profitPerChitPerMonth;
-        existing.marginPct =
-          existing.expectedCollected > 0
-            ? (existing.totalProfit / existing.expectedCollected) * 100
-            : 0;
-      } else {
-        byGroup.set(key, {
-          key,
-          label: `${formatCompactINR(c.chitValue)} (${c.durationMonths}m${isFixed ? ' Fixed' : ''})`,
-          chitValue: c.chitValue,
-          durationMonths: c.durationMonths,
-          isFixed,
-          count: 1,
-          memberIds: new Set([c.memberId]),
-          units: unitsForChit,
-          expectedCollected: m.collectedPerChit,
-          perChitProfit: m.profitPerChit,
-          totalProfit: m.profitPerChit,
-          monthlyProfit: m.profitPerChitPerMonth,
-          marginPct: m.marginPct,
-        });
-      }
-
-      // Group by person
-      const liftedNet =
-        c.liftMonth !== null && c.liftMonth >= 1
-          ? (() => {
-              const s = simulateLift(c, c.liftMonth);
-              return s.totalPaid - s.payout; // Organizer net for this lifted chit
-            })()
-          : null;
-
-      const personEntry = byPerson.get(c.memberId);
-      if (personEntry) {
-        personEntry.chitCount += 1;
-        if (isFixed) personEntry.fixedCount += 1;
-        else personEntry.regularUnits += unitsForChit;
-        personEntry.totalChitValue += c.chitValue;
-        personEntry.expectedCollected += m.collectedPerChit;
-        personEntry.totalProfit += m.profitPerChit;
-        personEntry.monthlyProfit += m.profitPerChitPerMonth;
-        if (liftedNet !== null) {
-          personEntry.liftedCount += 1;
-          personEntry.liftedActualNet += liftedNet;
+    const buildPool = (poolChits: PersonChit[], isFixedPool: boolean) => {
+      const peopleSet = new Set<string>();
+      const byGroup = new Map<
+        string,
+        {
+          key: string;
+          label: string;
+          chitValue: number;
+          durationMonths: number;
+          count: number;
+          memberIds: Set<string>;
+          units: number;
+          expectedCollected: number;
+          perChitProfit: number;
+          totalProfit: number;
+          monthlyProfit: number;
+          marginPct: number;
         }
-      } else {
-        byPerson.set(c.memberId, {
-          memberId: c.memberId,
-          name: memberNameById.get(c.memberId) || 'Member',
-          chitCount: 1,
-          regularUnits: isFixed ? 0 : unitsForChit,
-          fixedCount: isFixed ? 1 : 0,
-          totalChitValue: c.chitValue,
-          expectedCollected: m.collectedPerChit,
-          totalProfit: m.profitPerChit,
-          monthlyProfit: m.profitPerChitPerMonth,
-          liftedCount: liftedNet !== null ? 1 : 0,
-          liftedActualNet: liftedNet !== null ? liftedNet : 0,
-        });
+      >();
+
+      const byPerson = new Map<
+        string,
+        {
+          memberId: string;
+          name: string;
+          chitCount: number;
+          units: number;
+          expectedCollected: number;
+          totalProfit: number;
+          monthlyProfit: number;
+          liftedCount: number;
+          liftedActualNet: number;
+        }
+      >();
+
+      let totalLongRunProfit = 0;
+      let totalMonthlyProfit = 0;
+      let totalExpectedCollected = 0;
+      let totalUnits = 0;
+
+      for (const c of poolChits) {
+        const m = computeOrganizerPlanMetrics(c);
+        const unitsForChit = c.chitValue / 100000;
+
+        peopleSet.add(c.memberId);
+        totalLongRunProfit += m.profitPerChit;
+        totalMonthlyProfit += m.profitPerChitPerMonth;
+        totalExpectedCollected += m.collectedPerChit;
+        totalUnits += unitsForChit;
+
+        const key = `${c.chitValue}_${c.durationMonths}`;
+        const existing = byGroup.get(key);
+        if (existing) {
+          existing.count += 1;
+          existing.memberIds.add(c.memberId);
+          existing.units += unitsForChit;
+          existing.expectedCollected += m.collectedPerChit;
+          existing.totalProfit += m.profitPerChit;
+          existing.monthlyProfit += m.profitPerChitPerMonth;
+          existing.marginPct =
+            existing.expectedCollected > 0
+              ? (existing.totalProfit / existing.expectedCollected) * 100
+              : 0;
+        } else {
+          byGroup.set(key, {
+            key,
+            label: `${formatCompactINR(c.chitValue)} (${c.durationMonths}m${isFixedPool ? ' Fixed' : ''})`,
+            chitValue: c.chitValue,
+            durationMonths: c.durationMonths,
+            count: 1,
+            memberIds: new Set([c.memberId]),
+            units: unitsForChit,
+            expectedCollected: m.collectedPerChit,
+            perChitProfit: m.profitPerChit,
+            totalProfit: m.profitPerChit,
+            monthlyProfit: m.profitPerChitPerMonth,
+            marginPct: m.marginPct,
+          });
+        }
+
+        const liftedNet =
+          c.liftMonth !== null && c.liftMonth >= 1
+            ? (() => {
+                const s = simulateLift(c, c.liftMonth);
+                return s.totalPaid - s.payout;
+              })()
+            : null;
+
+        const personEntry = byPerson.get(c.memberId);
+        if (personEntry) {
+          personEntry.chitCount += 1;
+          personEntry.units += unitsForChit;
+          personEntry.expectedCollected += m.collectedPerChit;
+          personEntry.totalProfit += m.profitPerChit;
+          personEntry.monthlyProfit += m.profitPerChitPerMonth;
+          if (liftedNet !== null) {
+            personEntry.liftedCount += 1;
+            personEntry.liftedActualNet += liftedNet;
+          }
+        } else {
+          byPerson.set(c.memberId, {
+            memberId: c.memberId,
+            name: memberNameById.get(c.memberId) || 'Member',
+            chitCount: 1,
+            units: unitsForChit,
+            expectedCollected: m.collectedPerChit,
+            totalProfit: m.profitPerChit,
+            monthlyProfit: m.profitPerChitPerMonth,
+            liftedCount: liftedNet !== null ? 1 : 0,
+            liftedActualNet: liftedNet !== null ? liftedNet : 0,
+          });
+        }
       }
-    }
 
-    const groups = Array.from(byGroup.values())
-      .map((g) => ({
-        ...g,
-        peopleCount: g.memberIds.size,
-        batches: g.isFixed ? g.count / 25 : g.units / 20,
-      }))
-      .sort((a, b) => b.totalProfit - a.totalProfit || b.chitValue - a.chitValue);
+      const groups = Array.from(byGroup.values())
+        .map((g) => ({
+          ...g,
+          peopleCount: g.memberIds.size,
+          batches: isFixedPool ? g.count / 25 : g.units / 20,
+        }))
+        .sort((a, b) => b.totalProfit - a.totalProfit || b.chitValue - a.chitValue);
 
-    const people = Array.from(byPerson.values())
-      .map((p) => ({
-        ...p,
-        marginPct: p.expectedCollected > 0 ? (p.totalProfit / p.expectedCollected) * 100 : 0,
-      }))
-      .sort((a, b) => b.totalProfit - a.totalProfit || b.chitCount - a.chitCount);
+      const people = Array.from(byPerson.values())
+        .map((p) => ({
+          ...p,
+          marginPct: p.expectedCollected > 0 ? (p.totalProfit / p.expectedCollected) * 100 : 0,
+        }))
+        .sort((a, b) => b.totalProfit - a.totalProfit || b.chitCount - a.chitCount);
 
-    const activePeopleCount = activePeopleSet.size;
-    const blendedMarginPct =
-      totalExpectedCollected > 0 ? (totalLongRunProfit / totalExpectedCollected) * 100 : 0;
+      const activePeopleCount = peopleSet.size;
+      const marginPct =
+        totalExpectedCollected > 0 ? (totalLongRunProfit / totalExpectedCollected) * 100 : 0;
 
-    return {
-      activeCount: active.length,
-      activePeopleCount,
-      regularUnits,
-      regularChitCount,
-      regularBatches: regularUnits / 20,
-      fixedChitCount,
-      fixedBatches: fixedChitCount / 25,
-      totalChitValue,
-      totalExpectedCollected,
-      totalLongRunProfit,
-      totalMonthlyProfit,
-      blendedMarginPct,
-      avgProfitPerPerson: activePeopleCount > 0 ? Math.round(totalLongRunProfit / activePeopleCount) : 0,
-      avgProfitPerChit: active.length > 0 ? Math.round(totalLongRunProfit / active.length) : 0,
-      groups,
-      people,
+      return {
+        activeCount: poolChits.length,
+        activePeopleCount,
+        totalUnits,
+        batches: isFixedPool ? poolChits.length / 25 : totalUnits / 20,
+        totalExpectedCollected,
+        totalLongRunProfit,
+        totalMonthlyProfit,
+        marginPct,
+        avgProfitPerPerson:
+          activePeopleCount > 0 ? Math.round(totalLongRunProfit / activePeopleCount) : 0,
+        avgProfitPerChit:
+          poolChits.length > 0 ? Math.round(totalLongRunProfit / poolChits.length) : 0,
+        groups,
+        people,
+      };
     };
+
+    const regular = buildPool(
+      active.filter((c) => c.durationMonths !== 25),
+      false
+    );
+    const fixed = buildPool(
+      active.filter((c) => c.durationMonths === 25),
+      true
+    );
+
+    return { regular, fixed };
   }, [chits, members]);
 
   const breakEvenMonth = useMemo(() => {
@@ -1317,28 +1307,27 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
             );
           })()}
 
-          {/* Card 2: Your Current Chits — Converted to ₹1L Units & Margin by People / Chits */}
+          {/* Card 2A: Regular Chits (20m) — Converted to ₹1L Units & Margin */}
           <section className="card list-stack" style={{ gap: 11 }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
               <div>
                 <h2 className="section-title" style={{ fontSize: 15.5, margin: 0 }}>
-                  Your Current Chits — Units &amp; Margin
+                  Regular Chits (20m) — ₹1L Units
                 </h2>
                 <p className="helper-text" style={{ marginTop: 2 }}>
-                  Converts active 20m chits into ₹1L units (20 units = 1 full batch)
+                  Converts active 20m regular chits into ₹1L units (20 units = 1 full batch)
                 </p>
               </div>
               <span className="badge badge-brand num" style={{ fontSize: 11, flexShrink: 0 }}>
-                {portfolioProfit.activePeopleCount}{' '}
-                {portfolioProfit.activePeopleCount === 1 ? 'person' : 'people'} •{' '}
-                {portfolioProfit.activeCount}{' '}
-                {portfolioProfit.activeCount === 1 ? 'chit' : 'chits'}
+                {portfolioProfit.regular.activePeopleCount}{' '}
+                {portfolioProfit.regular.activePeopleCount === 1 ? 'person' : 'people'} •{' '}
+                {portfolioProfit.regular.activeCount}{' '}
+                {portfolioProfit.regular.activeCount === 1 ? 'chit' : 'chits'}
               </span>
             </div>
 
-            {portfolioProfit.activeCount > 0 ? (
+            {portfolioProfit.regular.activeCount > 0 ? (
               <>
-                {/* 4-Tile Portfolio Summary Grid */}
                 <div
                   style={{
                     display: 'grid',
@@ -1360,12 +1349,12 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                         color: 'var(--status-paid)',
                       }}
                     >
-                      {portfolioProfit.totalLongRunProfit >= 0 ? '+' : ''}
-                      {formatINR(portfolioProfit.totalLongRunProfit)}
+                      {portfolioProfit.regular.totalLongRunProfit >= 0 ? '+' : ''}
+                      {formatINR(portfolioProfit.regular.totalLongRunProfit)}
                     </p>
                     <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
-                      Avg {portfolioProfit.totalMonthlyProfit >= 0 ? '+' : ''}
-                      {formatCompactINR(portfolioProfit.totalMonthlyProfit)}/mo
+                      Avg {portfolioProfit.regular.totalMonthlyProfit >= 0 ? '+' : ''}
+                      {formatCompactINR(portfolioProfit.regular.totalMonthlyProfit)}/mo
                     </p>
                   </div>
 
@@ -1380,15 +1369,15 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                         color: 'var(--brand-primary-text)',
                       }}
                     >
-                      {portfolioProfit.blendedMarginPct.toFixed(1)}%
+                      {portfolioProfit.regular.marginPct.toFixed(1)}%
                     </p>
                     <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
-                      on {formatCompactINR(portfolioProfit.totalExpectedCollected)} pool
+                      on {formatCompactINR(portfolioProfit.regular.totalExpectedCollected)} pool
                     </p>
                   </div>
 
                   <div>
-                    <p className="kpi-label">₹1L Units (20m Reg)</p>
+                    <p className="kpi-label">Total ₹1L Units</p>
                     <p
                       className="num"
                       style={{
@@ -1398,10 +1387,10 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                         color: 'var(--ink-primary)',
                       }}
                     >
-                      {formatUnits(portfolioProfit.regularUnits)} units
+                      {formatUnits(portfolioProfit.regular.totalUnits)} units
                     </p>
                     <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
-                      {portfolioProfit.regularBatches.toFixed(2)} batches (of 20u)
+                      {portfolioProfit.regular.batches.toFixed(2)} batches (of 20u)
                     </p>
                   </div>
 
@@ -1416,35 +1405,16 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                         color: 'var(--ink-primary)',
                       }}
                     >
-                      +{formatCompactINR(portfolioProfit.avgProfitPerPerson)}
+                      +{formatCompactINR(portfolioProfit.regular.avgProfitPerPerson)}
                     </p>
                     <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
-                      +{formatCompactINR(portfolioProfit.avgProfitPerChit)} / chit
+                      +{formatCompactINR(portfolioProfit.regular.avgProfitPerChit)} / chit
                     </p>
                   </div>
                 </div>
 
-                {portfolioProfit.fixedChitCount > 0 && (
-                  <div
-                    className="num"
-                    style={{
-                      padding: '7px 10px',
-                      borderRadius: 10,
-                      background: 'var(--brand-gold-soft)',
-                      border: '1px solid rgba(184, 134, 45, 0.24)',
-                      color: 'var(--brand-gold-ink)',
-                      fontSize: 11.8,
-                      fontWeight: 600,
-                    }}
-                  >
-                    <strong>₹3L Fixed (25m):</strong> {portfolioProfit.fixedChitCount}{' '}
-                    {portfolioProfit.fixedChitCount === 1 ? 'chit' : 'chits'} (
-                    {portfolioProfit.fixedBatches.toFixed(2)} of 25-chit batch) • 18.5% margin
-                  </div>
-                )}
-
-                {/* Sub-tabs: By Chit Size & Units vs By Person */}
-                <div className="segmented" role="tablist" aria-label="Portfolio breakdown view">
+                {/* Sub-tabs for Regular: By Units & Chits vs By Person */}
+                <div className="segmented" role="tablist" aria-label="Regular chits breakdown">
                   <button
                     type="button"
                     role="tab"
@@ -1452,7 +1422,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                     className={`segmented-btn ${portfolioSubTab === 'units' ? 'active' : ''}`}
                     onClick={() => setPortfolioSubTab('units')}
                   >
-                    By Units &amp; Chits ({portfolioProfit.groups.length})
+                    By Units &amp; Chits ({portfolioProfit.regular.groups.length})
                   </button>
                   <button
                     type="button"
@@ -1461,13 +1431,13 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                     className={`segmented-btn ${portfolioSubTab === 'people' ? 'active' : ''}`}
                     onClick={() => setPortfolioSubTab('people')}
                   >
-                    By Person ({portfolioProfit.activePeopleCount})
+                    By Person ({portfolioProfit.regular.activePeopleCount})
                   </button>
                 </div>
 
                 {portfolioSubTab === 'units' ? (
                   <div className="list-stack" style={{ gap: 6 }}>
-                    {portfolioProfit.groups.map((grp) => (
+                    {portfolioProfit.regular.groups.map((grp) => (
                       <button
                         key={grp.key}
                         type="button"
@@ -1496,10 +1466,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                                 color: 'var(--brand-primary-text)',
                               }}
                             >
-                              •{' '}
-                              {grp.isFixed
-                                ? `${grp.batches.toFixed(2)} batch`
-                                : `${formatUnits(grp.units)}u (${grp.batches.toFixed(2)} batch)`}
+                              • {formatUnits(grp.units)}u ({grp.batches.toFixed(2)} batch)
                             </span>
                           </p>
                           <p className="helper-text num" style={{ margin: '2px 0 0', fontSize: 11.2 }}>
@@ -1524,194 +1491,386 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                   </div>
                 ) : (
                   <div className="list-stack" style={{ gap: 6 }}>
-                    {portfolioProfit.people.map((person) => {
-                      const unitParts: string[] = [];
-                      if (person.regularUnits > 0) {
-                        unitParts.push(`${formatUnits(person.regularUnits)}u`);
-                      }
-                      if (person.fixedCount > 0) {
-                        unitParts.push(`${person.fixedCount}× Fixed`);
-                      }
-                      return (
-                        <div
-                          key={person.memberId}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 8,
-                            padding: '9px 10px',
-                            borderRadius: 10,
-                            border: '1px solid var(--border-subtle)',
-                            background: 'var(--bg-surface)',
-                          }}
-                        >
-                          <div style={{ minWidth: 0 }}>
+                    {portfolioProfit.regular.people.map((person) => (
+                      <div
+                        key={person.memberId}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          padding: '9px 10px',
+                          borderRadius: 10,
+                          border: '1px solid var(--border-subtle)',
+                          background: 'var(--bg-surface)',
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <p
+                            className="row-title"
+                            style={{
+                              fontSize: 13.2,
+                              margin: 0,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {person.name}
+                          </p>
+                          <p className="helper-text num" style={{ margin: '2px 0 0', fontSize: 11.2 }}>
+                            {person.chitCount} {person.chitCount === 1 ? 'chit' : 'chits'} •{' '}
+                            {formatUnits(person.units)}u • {person.marginPct.toFixed(1)}% margin
+                          </p>
+                          {person.liftedCount > 0 && (
                             <p
-                              className="row-title"
+                              className="num"
                               style={{
-                                fontSize: 13.2,
-                                margin: 0,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
+                                margin: '2px 0 0',
+                                fontSize: 10.8,
+                                fontWeight: 600,
+                                color:
+                                  person.liftedActualNet >= 0
+                                    ? 'var(--status-paid)'
+                                    : 'var(--status-overdue)',
                               }}
                             >
-                              {person.name}
+                              Lifted ({person.liftedCount}): actual pool net{' '}
+                              {person.liftedActualNet >= 0 ? '+' : ''}
+                              {formatINR(person.liftedActualNet)}
                             </p>
-                            <p className="helper-text num" style={{ margin: '2px 0 0', fontSize: 11.2 }}>
-                              {person.chitCount} {person.chitCount === 1 ? 'chit' : 'chits'} •{' '}
-                              {unitParts.join(' + ')} • {person.marginPct.toFixed(1)}% margin
-                            </p>
-                            {person.liftedCount > 0 && (
-                              <p
-                                className="num"
-                                style={{
-                                  margin: '2px 0 0',
-                                  fontSize: 10.8,
-                                  fontWeight: 600,
-                                  color:
-                                    person.liftedActualNet >= 0
-                                      ? 'var(--status-paid)'
-                                      : 'var(--status-overdue)',
-                                }}
-                              >
-                                Lifted ({person.liftedCount}): actual pool net{' '}
-                                {person.liftedActualNet >= 0 ? '+' : ''}
-                                {formatINR(person.liftedActualNet)}
-                              </p>
-                            )}
-                          </div>
-                          <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                            <strong
-                              className="num"
-                              style={{ fontSize: 13.5, color: 'var(--status-paid)', display: 'block' }}
-                            >
-                              {person.totalProfit >= 0 ? '+' : ''}
-                              {formatINR(person.totalProfit)}
-                            </strong>
-                            <span className="num" style={{ fontSize: 10.8, color: 'var(--ink-muted)' }}>
-                              +{formatCompactINR(person.monthlyProfit)}/mo
-                            </span>
-                          </div>
+                          )}
                         </div>
-                      );
-                    })}
+                        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                          <strong
+                            className="num"
+                            style={{ fontSize: 13.5, color: 'var(--status-paid)', display: 'block' }}
+                          >
+                            {person.totalProfit >= 0 ? '+' : ''}
+                            {formatINR(person.totalProfit)}
+                          </strong>
+                          <span className="num" style={{ fontSize: 10.8, color: 'var(--ink-muted)' }}>
+                            +{formatCompactINR(person.monthlyProfit)}/mo
+                          </span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </>
             ) : (
               <p className="helper-text" style={{ margin: 0 }}>
-                Add active chits in the People tab to automatically convert them into ₹1L units and calculate organizer profit margin by people &amp; chits.
+                No active 20-month regular chits yet. Active regular chits automatically convert to ₹1L units here.
               </p>
             )}
           </section>
 
-          {/* Card 3: Profit Per Chit Across All Standard Plans */}
-          <section className="card list-stack" style={{ gap: 10 }}>
+          {/* Card 2B: Fixed Chits (₹3L • 25m) — Separate Calculation */}
+          <section className="card list-stack" style={{ gap: 11 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div>
+                <h2 className="section-title" style={{ fontSize: 15.5, margin: 0 }}>
+                  Fixed Chits (₹3L • 25m)
+                </h2>
+                <p className="helper-text" style={{ marginTop: 2 }}>
+                  Calculated separately from 20m chits (25 chits = 1 full fixed batch)
+                </p>
+              </div>
+              <span className="badge badge-gold num" style={{ fontSize: 11, flexShrink: 0 }}>
+                {portfolioProfit.fixed.activePeopleCount}{' '}
+                {portfolioProfit.fixed.activePeopleCount === 1 ? 'person' : 'people'} •{' '}
+                {portfolioProfit.fixed.activeCount}{' '}
+                {portfolioProfit.fixed.activeCount === 1 ? 'chit' : 'chits'}
+              </span>
+            </div>
+
+            {portfolioProfit.fixed.activeCount > 0 ? (
+              <>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, 1fr)',
+                    gap: 8,
+                    background: 'var(--bg-subtle)',
+                    borderRadius: 12,
+                    padding: '10px 12px',
+                  }}
+                >
+                  <div>
+                    <p className="kpi-label">Est. Long-Run Profit</p>
+                    <p
+                      className="num"
+                      style={{
+                        margin: 0,
+                        fontWeight: 800,
+                        fontSize: 16,
+                        color: 'var(--status-paid)',
+                      }}
+                    >
+                      {portfolioProfit.fixed.totalLongRunProfit >= 0 ? '+' : ''}
+                      {formatINR(portfolioProfit.fixed.totalLongRunProfit)}
+                    </p>
+                    <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
+                      Avg {portfolioProfit.fixed.totalMonthlyProfit >= 0 ? '+' : ''}
+                      {formatCompactINR(portfolioProfit.fixed.totalMonthlyProfit)}/mo
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="kpi-label">Profit Margin</p>
+                    <p
+                      className="num"
+                      style={{
+                        margin: 0,
+                        fontWeight: 800,
+                        fontSize: 16,
+                        color: 'var(--brand-gold-ink)',
+                      }}
+                    >
+                      {portfolioProfit.fixed.marginPct.toFixed(1)}%
+                    </p>
+                    <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
+                      on {formatCompactINR(portfolioProfit.fixed.totalExpectedCollected)} pool
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="kpi-label">Fixed Batch Progress</p>
+                    <p
+                      className="num"
+                      style={{
+                        margin: 0,
+                        fontWeight: 800,
+                        fontSize: 15.5,
+                        color: 'var(--ink-primary)',
+                      }}
+                    >
+                      {portfolioProfit.fixed.activeCount} / 25 chits
+                    </p>
+                    <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
+                      {portfolioProfit.fixed.batches.toFixed(2)} batches (of 25)
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="kpi-label">Avg Profit / Person</p>
+                    <p
+                      className="num"
+                      style={{
+                        margin: 0,
+                        fontWeight: 800,
+                        fontSize: 15.5,
+                        color: 'var(--ink-primary)',
+                      }}
+                    >
+                      +{formatCompactINR(portfolioProfit.fixed.avgProfitPerPerson)}
+                    </p>
+                    <p className="helper-text num" style={{ margin: '1px 0 0', fontSize: 11 }}>
+                      +{formatCompactINR(portfolioProfit.fixed.avgProfitPerChit)} / chit
+                    </p>
+                  </div>
+                </div>
+
+                <div className="list-stack" style={{ gap: 6 }}>
+                  {portfolioProfit.fixed.people.map((person) => (
+                    <div
+                      key={person.memberId}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        padding: '9px 10px',
+                        borderRadius: 10,
+                        border: '1px solid var(--border-subtle)',
+                        background: 'var(--bg-surface)',
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <p
+                          className="row-title"
+                          style={{
+                            fontSize: 13.2,
+                            margin: 0,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {person.name}
+                        </p>
+                        <p className="helper-text num" style={{ margin: '2px 0 0', fontSize: 11.2 }}>
+                          {person.chitCount} {person.chitCount === 1 ? 'fixed chit' : 'fixed chits'} •{' '}
+                          {person.marginPct.toFixed(1)}% margin
+                        </p>
+                        {person.liftedCount > 0 && (
+                          <p
+                            className="num"
+                            style={{
+                              margin: '2px 0 0',
+                              fontSize: 10.8,
+                              fontWeight: 600,
+                              color:
+                                person.liftedActualNet >= 0
+                                  ? 'var(--status-paid)'
+                                  : 'var(--status-overdue)',
+                            }}
+                          >
+                            Lifted ({person.liftedCount}): actual pool net{' '}
+                            {person.liftedActualNet >= 0 ? '+' : ''}
+                            {formatINR(person.liftedActualNet)}
+                          </p>
+                        )}
+                      </div>
+                      <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                        <strong
+                          className="num"
+                          style={{ fontSize: 13.5, color: 'var(--status-paid)', display: 'block' }}
+                        >
+                          {person.totalProfit >= 0 ? '+' : ''}
+                          {formatINR(person.totalProfit)}
+                        </strong>
+                        <span className="num" style={{ fontSize: 10.8, color: 'var(--ink-muted)' }}>
+                          +{formatCompactINR(person.monthlyProfit)}/mo
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="helper-text" style={{ margin: 0 }}>
+                No active ₹3L Fixed (25m) chits yet. Fixed chits will appear here separately at +₹72,750/chit (18.5% margin).
+              </p>
+            )}
+          </section>
+
+          {/* Card 3: Profit Per Chit Across All Standard Plans (Regular & Fixed Separated) */}
+          <section className="card list-stack" style={{ gap: 11 }}>
             <div>
               <h2 className="section-title" style={{ fontSize: 15.5, margin: 0 }}>
                 Organizer Profit by Chit Size
               </h2>
               <p className="helper-text" style={{ marginTop: 2 }}>
-                Tap any plan to load it above (based on 1 full cycle of all members lifting)
+                Tap any plan to load it above (20m Regular &amp; 25m Fixed shown separately)
               </p>
             </div>
 
-            <div
-              style={{
-                borderRadius: 11,
-                border: '1px solid var(--border-subtle)',
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1.35fr 0.9fr 1fr',
-                  gap: 6,
-                  padding: '8px 10px',
-                  background: 'var(--bg-subtle)',
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: 'var(--ink-muted)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.03em',
-                }}
-              >
-                <span>Chit Plan</span>
-                <span style={{ textAlign: 'right' }}>Per 1 Chit</span>
-                <span style={{ textAlign: 'right' }}>Full Batch</span>
-              </div>
-
-              {referencePlanRows.map((row, idx) => {
-                const isSelected =
-                  plan.chitValue === row.chitValue &&
-                  plan.durationMonths === row.durationMonths;
-                return (
-                  <button
-                    key={row.id}
-                    type="button"
-                    onClick={() => applyValueAndDuration(row.chitValue, row.durationMonths)}
+            {[
+              {
+                title: '20-Month Regular Chits (4.6% Margin)',
+                rows: referencePlanRows.filter((r) => r.durationMonths === 20),
+              },
+              {
+                title: '25-Month Fixed Chit (18.5% Margin)',
+                rows: referencePlanRows.filter((r) => r.durationMonths === 25),
+              },
+            ].map((section) => (
+              <div key={section.title} className="list-stack" style={{ gap: 5 }}>
+                <p
+                  className="kpi-label"
+                  style={{ margin: 0, fontSize: 11, fontWeight: 700, color: 'var(--ink-secondary)' }}
+                >
+                  {section.title}
+                </p>
+                <div
+                  style={{
+                    borderRadius: 11,
+                    border: '1px solid var(--border-subtle)',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
                     style={{
                       display: 'grid',
                       gridTemplateColumns: '1.35fr 0.9fr 1fr',
                       gap: 6,
-                      width: '100%',
-                      padding: '9px 10px',
-                      border: 'none',
-                      borderTop: idx > 0 ? '1px solid var(--border-subtle)' : 'none',
-                      background: isSelected
-                        ? 'var(--brand-primary-soft)'
-                        : 'var(--bg-surface)',
-                      alignItems: 'center',
-                      textAlign: 'left',
-                      cursor: 'pointer',
+                      padding: '7px 10px',
+                      background: 'var(--bg-subtle)',
+                      fontSize: 10.8,
+                      fontWeight: 700,
+                      color: 'var(--ink-muted)',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.03em',
                     }}
                   >
-                    <div>
-                      <span
-                        className="num"
+                    <span>Chit Plan</span>
+                    <span style={{ textAlign: 'right' }}>Per 1 Chit</span>
+                    <span style={{ textAlign: 'right' }}>Full Batch</span>
+                  </div>
+
+                  {section.rows.map((row, idx) => {
+                    const isSelected =
+                      plan.chitValue === row.chitValue &&
+                      plan.durationMonths === row.durationMonths;
+                    return (
+                      <button
+                        key={row.id}
+                        type="button"
+                        onClick={() => applyValueAndDuration(row.chitValue, row.durationMonths)}
                         style={{
-                          fontSize: 12.8,
-                          fontWeight: isSelected ? 800 : 700,
-                          color: isSelected ? 'var(--brand-primary-text)' : 'var(--ink-primary)',
-                          display: 'block',
+                          display: 'grid',
+                          gridTemplateColumns: '1.35fr 0.9fr 1fr',
+                          gap: 6,
+                          width: '100%',
+                          padding: '9px 10px',
+                          border: 'none',
+                          borderTop: idx > 0 ? '1px solid var(--border-subtle)' : 'none',
+                          background: isSelected
+                            ? 'var(--brand-primary-soft)'
+                            : 'var(--bg-surface)',
+                          alignItems: 'center',
+                          textAlign: 'left',
+                          cursor: 'pointer',
                         }}
                       >
-                        {row.label}
-                      </span>
-                      <span className="num" style={{ fontSize: 10.8, color: 'var(--ink-muted)' }}>
-                        +{formatINR(row.metrics.profitPerChitPerMonth)}/mo per slot
-                      </span>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <strong
-                        className="num"
-                        style={{ fontSize: 12.8, color: 'var(--status-paid)' }}
-                      >
-                        +{formatINR(row.metrics.profitPerChit)}
-                      </strong>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <strong
-                        className="num"
-                        style={{ fontSize: 12.8, color: 'var(--ink-primary)', display: 'block' }}
-                      >
-                        +{formatCompactINR(row.metrics.batchProfit)}
-                      </strong>
-                      <span className="num" style={{ fontSize: 10.6, color: 'var(--ink-muted)' }}>
-                        {row.durationMonths} chits
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                        <div>
+                          <span
+                            className="num"
+                            style={{
+                              fontSize: 12.8,
+                              fontWeight: isSelected ? 800 : 700,
+                              color: isSelected ? 'var(--brand-primary-text)' : 'var(--ink-primary)',
+                              display: 'block',
+                            }}
+                          >
+                            {row.label}
+                          </span>
+                          <span className="num" style={{ fontSize: 10.8, color: 'var(--ink-muted)' }}>
+                            +{formatINR(row.metrics.profitPerChitPerMonth)}/mo per slot
+                          </span>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <strong
+                            className="num"
+                            style={{ fontSize: 12.8, color: 'var(--status-paid)' }}
+                          >
+                            +{formatINR(row.metrics.profitPerChit)}
+                          </strong>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <strong
+                            className="num"
+                            style={{ fontSize: 12.8, color: 'var(--ink-primary)', display: 'block' }}
+                          >
+                            +{formatCompactINR(row.metrics.batchProfit)}
+                          </strong>
+                          <span className="num" style={{ fontSize: 10.6, color: 'var(--ink-muted)' }}>
+                            {row.durationMonths} chits
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </section>
+        </>
+      )}
 
-      {/* Interactive Pie / Donut Ratio Diagram + Month-by-Month Profit vs Loss Bar Chart */}
-      {(() => {
+      {/* Member Profit / Loss Ratio (Pie + Bar Chart) — Shown in Plan & Share (Admin Only, never included in WhatsApp shares) */}
+      {chartTab === 'plan' && (() => {
         const isProfit = sim.netDifference > 0;
         const isBreakEven = sim.netDifference === 0;
         const isLoss = sim.netDifference < 0;
@@ -1739,7 +1898,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
 
         return (
           <>
-            {/* Card 4: Donut / Pie Ratio Breakdown (Member Perspective — Admin Only) */}
+            {/* Donut / Pie Ratio Breakdown (Member Perspective — Admin Only) */}
             <section className="card list-stack" style={{ gap: 13 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
@@ -1777,21 +1936,6 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                     ? `${centerPctText} Profit`
                     : 'Break-Even'}
                 </span>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="num" style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)', flexShrink: 0 }}>
-                  Lift Mo {safeSimMonth}/{plan.durationMonths}
-                </span>
-                <input
-                  type="range"
-                  min={1}
-                  max={plan.durationMonths}
-                  value={safeSimMonth}
-                  onChange={(e) => setSimMonth(Number(e.target.value))}
-                  style={{ flex: 1, accentColor: 'var(--brand-primary)' }}
-                  aria-label="Simulate member lift month"
-                />
               </div>
 
               <div
@@ -2207,8 +2351,6 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
           </>
         );
       })()}
-        </>
-      )}
     </div>
   );
 };
