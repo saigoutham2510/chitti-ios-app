@@ -110,22 +110,12 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
 
   const memberMap = useMemo(() => new Map(data.members.map((m) => [m.id, m])), [data.members]);
 
-  // All active start months sorted oldest first
-  const allStartMonths = useMemo(() => {
-    const set = new Set<string>();
-    for (const c of data.chits) {
-      if (c.status === 'active' && c.startMonth) set.add(c.startMonth);
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [data.chits]);
-
-  // Club active chits strictly by Amount (e.g. ₹10L together, ₹5L together, ₹1L together) + Start Month
-  const amountBuckets = useMemo<AmountBucket[]>(() => {
+  // Club all active chits by Amount + Start Month (unfiltered so Amount pills stay stable)
+  const allAmountBuckets = useMemo<AmountBucket[]>(() => {
     const clubMap = new Map<string, AmountStartClub>();
 
     for (const c of data.chits) {
       if (c.status !== 'active') continue;
-      if (selectedStartMonth !== 'all' && c.startMonth !== selectedStartMonth) continue;
 
       const isFixed = c.durationMonths === 25 && (c.postLiftExtra <= 0 || c.chitValue === 300000);
       const clubKey = `${c.chitValue}|${isFixed ? 'fixed' : c.durationMonths}|${c.startMonth}`;
@@ -242,21 +232,73 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
     return result.sort(
       (a, b) => b.chitValue - a.chitValue || Number(a.isFixed) - Number(b.isFixed)
     );
-  }, [data.chits, memberMap, selectedStartMonth]);
+  }, [data.chits, memberMap]);
+
+  // Only show Start Dates that actually exist for the currently selected Amount (oldest -> newest)
+  const availableStartMonths = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const bucket of allAmountBuckets) {
+      if (selectedAmountKey !== 'all' && bucket.bucketKey !== selectedAmountKey) continue;
+      for (const club of bucket.clubs) {
+        if (!club.startMonth) continue;
+        counts.set(club.startMonth, (counts.get(club.startMonth) ?? 0) + club.slots.length);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([ym, count]) => ({ ym, count }));
+  }, [allAmountBuckets, selectedAmountKey]);
+
+  const effectiveStartMonth =
+    selectedStartMonth !== 'all' && availableStartMonths.some((m) => m.ym === selectedStartMonth)
+      ? selectedStartMonth
+      : 'all';
+
+  const handleSelectAmount = (nextKey: string) => {
+    setSelectedAmountKey(nextKey);
+    if (selectedStartMonth !== 'all') {
+      const stillValid =
+        nextKey === 'all' ||
+        allAmountBuckets.some(
+          (b) =>
+            b.bucketKey === nextKey &&
+            b.clubs.some((c) => c.startMonth === selectedStartMonth)
+        );
+      if (!stillValid) setSelectedStartMonth('all');
+    }
+  };
 
   const q = query.trim().toLowerCase();
-  const visibleBuckets = amountBuckets.filter((b) => {
-    if (selectedAmountKey !== 'all' && b.bucketKey !== selectedAmountKey) return false;
-    if (!q) return true;
-    return (
-      b.amountLabel.toLowerCase().includes(q) ||
-      b.clubs.some(
-        (c) =>
+  const visibleBuckets = useMemo(() => {
+    const out: AmountBucket[] = [];
+    for (const b of allAmountBuckets) {
+      if (selectedAmountKey !== 'all' && b.bucketKey !== selectedAmountKey) continue;
+      const matchingClubs = b.clubs.filter((c) => {
+        if (effectiveStartMonth !== 'all' && c.startMonth !== effectiveStartMonth) return false;
+        if (!q) return true;
+        return (
+          b.amountLabel.toLowerCase().includes(q) ||
           c.startLabel.toLowerCase().includes(q) ||
           c.slots.some((s) => s.member?.name.toLowerCase().includes(q))
-      )
-    );
-  });
+        );
+      });
+      if (matchingClubs.length === 0) continue;
+      const totalSlots = matchingClubs.reduce((acc, c) => acc + c.slots.length, 0);
+      const totalUnits =
+        Math.round(matchingClubs.reduce((acc, c) => acc + c.totalUnits, 0) * 100) / 100;
+      const totalNotLifted = matchingClubs.reduce((acc, c) => acc + c.notLiftedCount, 0);
+      const totalPending = matchingClubs.reduce((acc, c) => acc + c.pendingTotal, 0);
+      out.push({
+        ...b,
+        clubs: matchingClubs,
+        totalSlots,
+        totalUnits,
+        totalNotLifted,
+        totalPending,
+      });
+    }
+    return out;
+  }, [allAmountBuckets, selectedAmountKey, effectiveStartMonth, q]);
 
   const totalClubsCount = visibleBuckets.reduce((acc, b) => acc + b.clubs.length, 0);
 
@@ -292,7 +334,7 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
           style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
         >
           <Layers size={13} />
-          By Amount ({amountBuckets.length})
+          By Amount ({allAmountBuckets.length})
         </button>
         <button
           type="button"
@@ -377,26 +419,26 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
             </div>
           </div>
 
-          {/* Filter Pills: Amount Club + Start Month */}
-          {(amountBuckets.length > 1 || allStartMonths.length > 1) && (
+          {/* Filter Pills: Amount Club + Available Start Dates for selected amount */}
+          {(allAmountBuckets.length > 1 || availableStartMonths.length > 1) && (
             <div className="list-stack" style={{ gap: 7 }}>
-              {amountBuckets.length > 1 && (
-                <div style={{ display: 'flex', gap: 5, overflowX: 'auto', paddingBottom: 2 }}>
+              {allAmountBuckets.length > 1 && (
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className={`btn btn-sm ${selectedAmountKey === 'all' ? 'btn-primary' : 'btn-outline'}`}
                     style={{ minHeight: 29, padding: '0 10px', fontSize: 11.8, whiteSpace: 'nowrap' }}
-                    onClick={() => setSelectedAmountKey('all')}
+                    onClick={() => handleSelectAmount('all')}
                   >
                     All Amounts
                   </button>
-                  {amountBuckets.map((b) => (
+                  {allAmountBuckets.map((b) => (
                     <button
                       key={b.bucketKey}
                       type="button"
                       className={`btn btn-sm num ${selectedAmountKey === b.bucketKey ? 'btn-primary' : 'btn-outline'}`}
                       style={{ minHeight: 29, padding: '0 10px', fontSize: 11.8, whiteSpace: 'nowrap' }}
-                      onClick={() => setSelectedAmountKey(b.bucketKey)}
+                      onClick={() => handleSelectAmount(b.bucketKey)}
                     >
                       {b.amountLabel} ({b.totalSlots})
                     </button>
@@ -404,25 +446,25 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
                 </div>
               )}
 
-              {allStartMonths.length > 1 && (
-                <div style={{ display: 'flex', gap: 5, overflowX: 'auto', paddingBottom: 2 }}>
+              {availableStartMonths.length > 1 && (
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    className={`btn btn-sm ${selectedStartMonth === 'all' ? 'btn-secondary' : 'btn-outline'}`}
+                    className={`btn btn-sm ${effectiveStartMonth === 'all' ? 'btn-secondary' : 'btn-outline'}`}
                     style={{ minHeight: 27, padding: '0 9px', fontSize: 11.5, whiteSpace: 'nowrap' }}
                     onClick={() => setSelectedStartMonth('all')}
                   >
                     All Start Dates
                   </button>
-                  {allStartMonths.map((ym) => (
+                  {availableStartMonths.map(({ ym, count }) => (
                     <button
                       key={ym}
                       type="button"
-                      className={`btn btn-sm num ${selectedStartMonth === ym ? 'btn-secondary' : 'btn-outline'}`}
+                      className={`btn btn-sm num ${effectiveStartMonth === ym ? 'btn-secondary' : 'btn-outline'}`}
                       style={{ minHeight: 27, padding: '0 9px', fontSize: 11.5, whiteSpace: 'nowrap' }}
                       onClick={() => setSelectedStartMonth(ym)}
                     >
-                      {getCalendarMonthLabel(ym, 1)}
+                      {getCalendarMonthLabel(ym, 1)} ({count})
                     </button>
                   ))}
                 </div>
