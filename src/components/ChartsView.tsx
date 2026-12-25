@@ -9,7 +9,7 @@ import {
   MessageCircle,
   Smartphone,
 } from 'lucide-react';
-import { PRESET_PLANS, formatINR, getMonthPayout, simulateLift } from '../utils/chitMath';
+import { formatINR, getMonthPayout, simulateLift } from '../utils/chitMath';
 import { composeChitPlanExplanationMessage, openWhatsApp } from '../utils/whatsapp';
 import stepSavingImg from '../assets/charts/step-saving.webp';
 import stepPayoutImg from '../assets/charts/step-payout.webp';
@@ -20,32 +20,96 @@ interface ChartsViewProps {
   onShowToast?: (msg: string) => void;
 }
 
+const LAKH_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+const FIXED_25_DEFAULT_MONTHLY = 15750;
+
+function parseCleanInt(raw: string): number {
+  const n = Number(raw.replace(/,/g, '').trim());
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+}
+
+function formatLakhLabel(val: number): string {
+  const lakhs = val / 100000;
+  if (Number.isInteger(lakhs) && lakhs >= 1) {
+    return `₹${lakhs} ${lakhs === 1 ? 'Lakh' : 'Lakhs'} Chit`;
+  }
+  if (Number.isInteger(lakhs * 2) && lakhs >= 0.5) {
+    return `₹${lakhs} Lakhs Chit`;
+  }
+  return `${formatINR(val)} Chit`;
+}
+
 export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
-  const [selectedKey, setSelectedKey] = useState<'1L' | '2L' | '5L' | '10L' | 'custom'>('1L');
-  const [customValue, setCustomValue] = useState(300000);
-  const [customDuration, setCustomDuration] = useState(20);
-  const [customBase, setCustomBase] = useState(15000);
-  const [customExtra, setCustomExtra] = useState(3000);
-  const [customM1, setCustomM1] = useState(285000);
-  const [customStep, setCustomStep] = useState(3000);
-  const [simMonth, setSimMonth] = useState(6);
+  const [isCustomOpen, setIsCustomOpen] = useState(false);
+  const [chitValue, setChitValue] = useState(100000);
+  const [durationMonths, setDurationMonths] = useState(20);
+  const [baseInstallment, setBaseInstallment] = useState(5000);
+  const [postLiftExtra, setPostLiftExtra] = useState(1000);
+  const [month1Payout, setMonth1Payout] = useState(95000);
+  const [monthlyIncrement, setMonthlyIncrement] = useState(1000);
+  const [simMonth, setSimMonth] = useState(1);
+
+  const applyValueAndDuration = (val: number, dur: number) => {
+    const safeVal = Math.max(0, Math.round(val));
+    const safeDur = Math.max(2, Math.min(60, Math.round(dur) || 20));
+    setChitValue(safeVal);
+    setDurationMonths(safeDur);
+    if (safeVal > 0) {
+      const nextBase =
+        safeDur === 25
+          ? safeVal === 300000
+            ? FIXED_25_DEFAULT_MONTHLY
+            : Math.round(safeVal * 0.0525)
+          : Math.round(safeVal / safeDur);
+      setBaseInstallment(nextBase);
+      setPostLiftExtra(safeDur === 25 ? 0 : Math.round(safeVal * 0.01));
+      setMonth1Payout(Math.round(safeVal * 0.95));
+      setMonthlyIncrement(Math.round(safeVal * 0.01));
+    }
+  };
+
+  const matchedLakh = LAKH_OPTIONS.find((l) => l * 100000 === chitValue);
+  const dropdownSelectValue = isCustomOpen
+    ? 'custom'
+    : matchedLakh
+    ? String(matchedLakh)
+    : 'custom';
+
+  const handleSelectDropdown = (val: string) => {
+    if (val === 'custom') {
+      setIsCustomOpen(true);
+      return;
+    }
+    const l = Number(val);
+    if (l >= 1 && l <= 15) {
+      setIsCustomOpen(false);
+      applyValueAndDuration(l * 100000, durationMonths);
+    }
+  };
 
   const plan = useMemo(() => {
-    if (selectedKey !== 'custom') {
-      return PRESET_PLANS.find((p) => p.key === selectedKey) ?? PRESET_PLANS[0];
-    }
+    const label = formatLakhLabel(chitValue);
+    const shortLabel = matchedLakh ? `₹${matchedLakh}L` : formatINR(chitValue);
     return {
       key: 'custom' as const,
-      label: `Custom (${formatINR(customValue)})`,
-      shortLabel: 'Custom',
-      chitValue: customValue,
-      durationMonths: Math.max(2, Math.min(60, customDuration)),
-      baseInstallment: customBase,
-      postLiftExtra: customExtra,
-      month1Payout: customM1,
-      monthlyIncrement: customStep,
+      label,
+      shortLabel,
+      chitValue,
+      durationMonths: Math.max(2, Math.min(60, durationMonths)),
+      baseInstallment,
+      postLiftExtra,
+      month1Payout,
+      monthlyIncrement,
     };
-  }, [selectedKey, customValue, customDuration, customBase, customExtra, customM1, customStep]);
+  }, [
+    chitValue,
+    durationMonths,
+    baseInstallment,
+    postLiftExtra,
+    month1Payout,
+    monthlyIncrement,
+    matchedLakh,
+  ]);
 
   const safeSimMonth = Math.min(simMonth, plan.durationMonths);
   const sim = useMemo(() => simulateLift(plan, safeSimMonth), [plan, safeSimMonth]);
@@ -78,29 +142,63 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
           Payout Charts & Process
         </h1>
         <p className="helper-text">
-          Pick any chit amount to view the exact monthly payout chart or share a simple step-by-step explanation on WhatsApp in 1 click.
+          Pick any chit amount (₹1L–₹15L) to view the exact monthly payout chart or share a simple step-by-step explanation on WhatsApp in 1 click.
         </p>
       </div>
 
-      {/* Plan Switcher */}
-      <div className="segmented">
-        {PRESET_PLANS.map((p) => (
+      {/* Plan Switcher: 1–15 Lakhs Dropdown + "+ ₹50k" + 20/25 Months Switch */}
+      <div className="card list-stack" style={{ gap: 10 }}>
+        <div className="field-group">
+          <label className="field-label" htmlFor="chart-lakh-select">
+            Select Chit Amount (1–15 Lakhs)
+          </label>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <select
+              id="chart-lakh-select"
+              className="field-select num"
+              style={{ flex: 1 }}
+              value={dropdownSelectValue}
+              onChange={(e) => handleSelectDropdown(e.target.value)}
+            >
+              {LAKH_OPTIONS.map((l) => (
+                <option key={l} value={String(l)}>
+                  ₹{l} {l === 1 ? 'Lakh' : 'Lakhs'} ({formatINR(l * 100000)})
+                </option>
+              ))}
+              <option value="custom">
+                {!matchedLakh
+                  ? `Custom (${formatINR(chitValue)})`
+                  : 'Custom Amount...'}
+              </option>
+            </select>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm num"
+              style={{ minHeight: 44, padding: '0 12px', flexShrink: 0, fontWeight: 700 }}
+              onClick={() => applyValueAndDuration(chitValue + 50000, durationMonths)}
+              title="Add ₹50,000 to chit amount"
+            >
+              + ₹50k
+            </button>
+          </div>
+        </div>
+
+        <div className="segmented">
           <button
-            key={p.key}
             type="button"
-            className={`segmented-btn ${selectedKey === p.key ? 'active' : ''}`}
-            onClick={() => setSelectedKey(p.key)}
+            className={`segmented-btn ${durationMonths === 20 ? 'active' : ''}`}
+            onClick={() => applyValueAndDuration(chitValue, 20)}
           >
-            {p.shortLabel}
+            20 Months (Regular)
           </button>
-        ))}
-        <button
-          type="button"
-          className={`segmented-btn ${selectedKey === 'custom' ? 'active' : ''}`}
-          onClick={() => setSelectedKey('custom')}
-        >
-          Custom
-        </button>
+          <button
+            type="button"
+            className={`segmented-btn ${durationMonths === 25 ? 'active' : ''}`}
+            onClick={() => applyValueAndDuration(chitValue, 25)}
+          >
+            25 Months (Fixed)
+          </button>
+        </div>
       </div>
 
       {/* 1-Click Share Full Plan & Process on WhatsApp */}
@@ -144,78 +242,57 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
         </div>
       </div>
 
-      {selectedKey === 'custom' && (
+      {isCustomOpen && (
         <div className="card list-stack" style={{ gap: 10 }}>
           <div className="field-row-2">
             <div className="field-group">
               <label className="field-label">Chit Value (₹)</label>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
                 className="field-input num"
-                value={customValue}
+                value={String(chitValue)}
                 onChange={(e) => {
-                  const v = Number(e.target.value);
-                  setCustomValue(v);
-                  setCustomBase(Math.round(v / customDuration));
-                  setCustomExtra(Math.round(v * 0.01));
-                  setCustomM1(Math.round(v * 0.95));
-                  setCustomStep(Math.round(v * 0.01));
+                  const v = parseCleanInt(e.target.value);
+                  applyValueAndDuration(v, durationMonths);
                 }}
               />
             </div>
             <div className="field-group">
               <label className="field-label">Months</label>
               <input
-                type="number"
-                min={2}
-                max={60}
+                type="text"
+                inputMode="numeric"
                 className="field-input num"
-                value={customDuration}
+                value={String(durationMonths)}
                 onChange={(e) => {
-                  const d = Math.max(2, Math.min(60, Number(e.target.value) || 20));
-                  setCustomDuration(d);
-                  setCustomBase(d === 25 ? 15750 : Math.round(customValue / d));
-                  if (d === 25) setCustomExtra(0);
+                  const d = Math.max(2, Math.min(60, parseCleanInt(e.target.value) || 20));
+                  applyValueAndDuration(chitValue, d);
                 }}
               />
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {[20, 25].map((m) => (
-              <button
-                key={m}
-                type="button"
-                className={`btn btn-sm ${customDuration === m ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => {
-                  setCustomDuration(m);
-                  setCustomBase(m === 25 ? 15750 : Math.round(customValue / m));
-                  setCustomExtra(m === 25 ? 0 : Math.round(customValue * 0.01));
-                }}
-              >
-                {m} Months{m === 25 ? ' (Fixed)' : ''}
-              </button>
-            ))}
-          </div>
           <div className="field-row-2">
             <div className="field-group">
               <label className="field-label">
-                {customExtra === 0 ? 'Fixed / Month (₹)' : 'Base / Month (₹)'}
+                {postLiftExtra === 0 ? 'Fixed / Month (₹)' : 'Base / Month (₹)'}
               </label>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
                 className="field-input num"
-                value={customBase}
-                onChange={(e) => setCustomBase(Number(e.target.value))}
+                value={String(baseInstallment)}
+                onChange={(e) => setBaseInstallment(parseCleanInt(e.target.value))}
               />
             </div>
             <div className="field-group">
               <label className="field-label">Extra After Lift (₹)</label>
               <input
-                type="number"
-                min={0}
+                type="text"
+                inputMode="numeric"
                 className="field-input num"
-                value={customExtra}
-                onChange={(e) => setCustomExtra(Number(e.target.value))}
+                value={String(postLiftExtra)}
+                onChange={(e) => setPostLiftExtra(parseCleanInt(e.target.value))}
               />
             </div>
           </div>
@@ -223,19 +300,21 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
             <div className="field-group">
               <label className="field-label">Month 1 Payout</label>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
                 className="field-input num"
-                value={customM1}
-                onChange={(e) => setCustomM1(Number(e.target.value))}
+                value={String(month1Payout)}
+                onChange={(e) => setMonth1Payout(parseCleanInt(e.target.value))}
               />
             </div>
             <div className="field-group">
               <label className="field-label">Step / Month</label>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
                 className="field-input num"
-                value={customStep}
-                onChange={(e) => setCustomStep(Number(e.target.value))}
+                value={String(monthlyIncrement)}
+                onChange={(e) => setMonthlyIncrement(parseCleanInt(e.target.value))}
               />
             </div>
           </div>
@@ -472,13 +551,36 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
 
       {/* Interactive Lift Estimator (Clean — No Net column) */}
       <div className="hero-card" style={{ padding: 18 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
           <span className="hero-eyebrow" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Calculator size={13} /> If lifted in Month {safeSimMonth}
           </span>
-          <span className="badge" style={{ background: 'rgba(255,255,255,0.16)', color: '#fff' }}>
-            {plan.label}
-          </span>
+          <select
+            aria-label="Select chit amount (1 to 15 Lakhs)"
+            className="num"
+            value={dropdownSelectValue}
+            onChange={(e) => handleSelectDropdown(e.target.value)}
+            style={{
+              background: 'rgba(255, 255, 255, 0.16)',
+              color: '#ffffff',
+              border: '1px solid rgba(255, 255, 255, 0.28)',
+              borderRadius: 999,
+              padding: '4px 10px',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              outline: 'none',
+            }}
+          >
+            {LAKH_OPTIONS.map((l) => (
+              <option key={l} value={String(l)} style={{ color: '#141c18', background: '#ffffff' }}>
+                ₹{l} {l === 1 ? 'Lakh' : 'Lakhs'} Chit
+              </option>
+            ))}
+            <option value="custom" style={{ color: '#141c18', background: '#ffffff' }}>
+              {!matchedLakh ? plan.label : 'Custom...'}
+            </option>
+          </select>
         </div>
 
         <input
