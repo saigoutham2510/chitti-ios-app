@@ -1828,7 +1828,6 @@ export const App: React.FC = () => {
           <img src={appIcon} alt="Jade icon" className="top-bar-logo" />
           <div style={{ minWidth: 0 }}>
             <p className="top-bar-title">{data.settings.organizerName || 'Jade'}</p>
-            <p className="top-bar-subtitle">By Person</p>
           </div>
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
