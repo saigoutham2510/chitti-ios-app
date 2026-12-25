@@ -1863,111 +1863,135 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                     </div>
                   </div>
 
-                  {life.overdueTillCurrent > cur.remaining && (
-                    <div
-                      style={{
-                        background: 'var(--status-pending-bg)',
-                        color: 'var(--status-pending)',
-                        borderRadius: 9,
-                        padding: '6px 10px',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <span className="num">
-                        Total Due (incl. earlier months): {formatINR(life.overdueTillCurrent)}
-                      </span>
-                      {life.firstPendingMonth && life.firstPendingMonth !== chit.currentMonth && (
-                        <button
-                          type="button"
-                          style={{ color: 'var(--status-pending)', textDecoration: 'underline', fontWeight: 700 }}
-                          onClick={() => onOpenCollect(chit.id, life.firstPendingMonth!)}
-                        >
-                          Pay {getCalendarMonthLabel(chit.startMonth, life.firstPendingMonth).replace(' 20', ' ')}
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  {(() => {
+                    const unpaidDueMonths: number[] = [];
+                    for (let m = 1; m <= chit.currentMonth; m++) {
+                      if (getChitMonthState(chit, m).remaining > 0) unpaidDueMonths.push(m);
+                    }
+                    const curMoShort = getCalendarMonthLabel(chit.startMonth, chit.currentMonth).replace(' 20', ' ');
 
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {cur.remaining > 0 ? (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        style={{
-                          background: 'var(--status-paid-bg)',
-                          color: 'var(--status-paid)',
-                          fontWeight: 700,
-                          padding: '0 10px',
-                          whiteSpace: 'nowrap',
-                        }}
-                        title={`1-Tap Mark ${getCalendarMonthLabel(chit.startMonth, chit.currentMonth)} Paid`}
-                        onClick={() => onQuickPayFull(chit.id, chit.currentMonth)}
-                      >
-                        <Check size={14} />
-                        {getCalendarMonthLabel(chit.startMonth, chit.currentMonth).replace(' 20', ' ')} Paid
-                      </button>
-                    ) : adv.nextAdvanceMonth !== null ? (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        style={{
-                          background: 'var(--status-paid-bg)',
-                          color: 'var(--status-paid)',
-                          fontWeight: 700,
-                          padding: '0 10px',
-                          whiteSpace: 'nowrap',
-                        }}
-                        title={`Pay ${getCalendarMonthLabel(chit.startMonth, adv.nextAdvanceMonth)} (M${adv.nextAdvanceMonth}) in advance`}
-                        onClick={() => onQuickPayFull(chit.id, adv.nextAdvanceMonth!)}
-                      >
-                        <Check size={14} />
-                        {getCalendarMonthLabel(chit.startMonth, adv.nextAdvanceMonth).replace(' 20', ' ')} Paid
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      style={{ flex: 1, minWidth: 100 }}
-                      onClick={() => onOpenCollect(chit.id, chit.currentMonth)}
-                    >
-                      {cur.status === 'paid'
-                        ? `View ${getCalendarMonthLabel(chit.startMonth, chit.currentMonth).replace(' 20', ' ')}`
-                        : `Collect ${getCalendarMonthLabel(chit.startMonth, chit.currentMonth).replace(' 20', ' ')}`}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      disabled={chit.payoutDisbursed}
-                      style={{
-                        background: chit.payoutDisbursed
-                          ? 'var(--status-paid-bg)'
-                          : 'var(--bg-surface)',
-                        color: chit.payoutDisbursed ? 'var(--status-paid)' : undefined,
-                        borderColor: chit.payoutDisbursed
-                          ? 'rgba(21, 115, 71, 0.28)'
-                          : undefined,
-                      }}
-                      title={
-                        chit.payoutDisbursed
-                          ? 'Already paid out'
-                          : chit.liftMonth
-                          ? 'Mark payout disbursed'
-                          : 'Record lift and payout'
-                      }
-                      onClick={() => openLiftModal(chit)}
-                    >
-                      <Award size={14} />
-                      {chit.payoutDisbursed
-                        ? 'Paid Out'
-                        : chit.liftMonth
-                        ? 'Payout'
-                        : 'Lift / Pay'}
-                    </button>
-                  </div>
+                    return (
+                      <>
+                        {life.overdueTillCurrent > cur.remaining && unpaidDueMonths.length > 0 && (
+                          <div
+                            style={{
+                              background: 'var(--status-pending-bg)',
+                              color: 'var(--status-pending)',
+                              borderRadius: 10,
+                              padding: '8px 10px',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 7,
+                            }}
+                          >
+                            <span className="num">
+                              Total Due ({unpaidDueMonths.length} unpaid month{unpaidDueMonths.length > 1 ? 's' : ''}):{' '}
+                              <strong>{formatINR(life.overdueTillCurrent)}</strong>
+                            </span>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                              {unpaidDueMonths.map((m) => {
+                                const moShort = getCalendarMonthLabel(chit.startMonth, m).replace(' 20', ' ');
+                                return (
+                                  <button
+                                    key={m}
+                                    type="button"
+                                    className="num"
+                                    style={{
+                                      padding: '4px 9px',
+                                      borderRadius: 8,
+                                      fontSize: 11.5,
+                                      fontWeight: 700,
+                                      background: 'rgba(220, 38, 38, 0.16)',
+                                      color: 'var(--status-pending)',
+                                      border: '1px solid rgba(220, 38, 38, 0.34)',
+                                    }}
+                                    onClick={() => onOpenCollect(chit.id, m)}
+                                  >
+                                    Pay {moShort}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {cur.remaining > 0 ? (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              style={{ flex: 1, minWidth: 110 }}
+                              onClick={() => onOpenCollect(chit.id, chit.currentMonth)}
+                            >
+                              Pay {curMoShort}
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                style={{
+                                  flex: adv.nextAdvanceMonth === null ? 1 : undefined,
+                                  background: 'var(--status-paid-bg)',
+                                  color: 'var(--status-paid)',
+                                  fontWeight: 700,
+                                  padding: '0 10px',
+                                  whiteSpace: 'nowrap',
+                                }}
+                                title={`View ${getCalendarMonthLabel(chit.startMonth, chit.currentMonth)} payment`}
+                                onClick={() => onOpenCollect(chit.id, chit.currentMonth)}
+                              >
+                                <Check size={14} />
+                                {curMoShort} Paid
+                              </button>
+                              {adv.nextAdvanceMonth !== null && (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  style={{ flex: 1, minWidth: 100 }}
+                                  title={`Pay ${getCalendarMonthLabel(chit.startMonth, adv.nextAdvanceMonth)} (M${adv.nextAdvanceMonth}) in advance`}
+                                  onClick={() => onQuickPayFull(chit.id, adv.nextAdvanceMonth!)}
+                                >
+                                  Pay {getCalendarMonthLabel(chit.startMonth, adv.nextAdvanceMonth).replace(' 20', ' ')}
+                                </button>
+                              )}
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            disabled={chit.payoutDisbursed}
+                            style={{
+                              background: chit.payoutDisbursed
+                                ? 'var(--status-paid-bg)'
+                                : 'var(--bg-surface)',
+                              color: chit.payoutDisbursed ? 'var(--status-paid)' : undefined,
+                              borderColor: chit.payoutDisbursed
+                                ? 'rgba(21, 115, 71, 0.28)'
+                                : undefined,
+                            }}
+                            title={
+                              chit.payoutDisbursed
+                                ? 'Already paid out'
+                                : chit.liftMonth
+                                ? 'Mark payout disbursed'
+                                : 'Record lift and payout'
+                            }
+                            onClick={() => openLiftModal(chit)}
+                          >
+                            <Award size={14} />
+                            {chit.payoutDisbursed
+                              ? 'Paid Out'
+                              : chit.liftMonth
+                              ? 'Payout'
+                              : 'Lift / Pay'}
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {/* Inline Future Payout Month Planner + Cash-Flow Signal */}
