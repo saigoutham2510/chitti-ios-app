@@ -11,7 +11,6 @@ import {
   Download,
   Flag,
   MessageCircle,
-  Percent,
   Plus,
   RefreshCw,
   Search,
@@ -239,13 +238,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const netCashThisMonth = combinedExpected - payouts.thisMonthTotal;
 
+  const currentMonthPendingPeople = useMemo(
+    () => metrics.pendingByPerson.filter((p) => !p.hasPastMonthOverdue),
+    [metrics.pendingByPerson]
+  );
+
   const filteredPending = useMemo(() => {
     const q = pendingSearch.trim().toLowerCase();
-    if (!q) return metrics.pendingByPerson;
-    return metrics.pendingByPerson.filter(
+    if (!q) return currentMonthPendingPeople;
+    return currentMonthPendingPeople.filter(
       (p) => p.memberName.toLowerCase().includes(q) || p.memberPhone.includes(q)
     );
-  }, [metrics.pendingByPerson, pendingSearch]);
+  }, [currentMonthPendingPeople, pendingSearch]);
 
   const visiblePending =
     showAllPending || pendingSearch.trim().length > 0
@@ -898,346 +902,172 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </section>
 
-      {/* Past-Month Due — Chits (Separate from Interest) */}
-      {chitOverdueItems.length > 0 && (
-        <section>
-          <div className="section-header">
-            <h2
-              className="section-title"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                color: 'var(--status-pending)',
-              }}
-            >
-              <AlertCircle size={15} />
-              Chits Past-Month Due ({chitOverdueItems.length})
-            </h2>
-            <span
-              className="badge badge-pending num"
-              style={{ fontWeight: 700 }}
-            >
-              {formatCompactINR(chitOverdueTotal)}
-            </span>
-          </div>
-
-          <div
-            className="list-card"
-            style={{ borderColor: 'rgba(220, 38, 38, 0.28)' }}
-          >
-            {(showAllChitOverdue
-              ? chitOverdueItems
-              : chitOverdueItems.slice(0, 5)
-            ).map((item) => (
-              <div
-                key={item.id}
-                className="list-row"
-                style={{ padding: '10px 12px', gap: 10 }}
-              >
-                <button
-                  type="button"
-                  className="row-main"
-                  style={{ textAlign: 'left', cursor: 'pointer' }}
-                  onClick={() => {
-                    if (item.memberId) {
-                      onOpenPerson(item.memberId);
-                    }
-                  }}
-                >
-                  <p className="row-title">{item.name}</p>
-                  <p className="row-meta num">{item.detail}</p>
-                </button>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    flexShrink: 0,
-                  }}
-                >
-                  <span
-                    className="num"
-                    style={{
-                      fontWeight: 700,
-                      fontSize: 13.5,
-                      color: 'var(--status-pending)',
-                    }}
-                  >
-                    {formatINR(item.amount)}
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      background: 'var(--status-paid-bg)',
-                      color: 'var(--status-paid)',
-                      border: '1px solid rgba(21, 128, 61, 0.25)',
-                    }}
-                    title={`Mark ${formatINR(item.amount)} paid`}
-                    aria-label={`Mark ${item.name} overdue chit amount paid`}
-                    onClick={() => {
-                      if (item.memberId) {
-                        onQuickPayAllForPerson(item.memberId);
-                      }
-                    }}
-                  >
-                    <Check size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      background: 'rgba(37, 211, 102, 0.14)',
-                      color: '#15803d',
-                      border: '1px solid rgba(37, 211, 102, 0.3)',
-                    }}
-                    title={`Send WhatsApp reminder to ${item.name}`}
-                    aria-label={`WhatsApp remind ${item.name}`}
-                    onClick={() => {
-                      const msg = composeCombinedMemberReminderMessage({
-                        memberName: item.name,
-                        totalDue: item.amount,
-                        organizerName: data.settings.organizerName,
-                      });
-                      openWhatsApp(item.phone, msg);
-                    }}
-                  >
-                    <MessageCircle size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
-
-            {chitOverdueItems.length > 5 && (
+      {/* 1. Current Month Due (Strictly Current Month — Past-Month People Listed Below) */}
+      <section>
+        <div className="section-header" style={{ flexWrap: 'wrap', gap: 6 }}>
+          <h2 className="section-title">
+            {currentMonthReport.label} Due ({currentMonthPendingPeople.length}{' '}
+            {currentMonthPendingPeople.length === 1 ? 'person' : 'people'})
+          </h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {metrics.pendingByPerson.length > 0 && (
               <button
                 type="button"
-                className="btn btn-outline btn-sm"
-                style={{
-                  width: '100%',
-                  borderRadius: 0,
-                  borderLeft: 'none',
-                  borderRight: 'none',
-                  borderBottom: 'none',
-                }}
-                onClick={() => setShowAllChitOverdue((v) => !v)}
+                className="btn btn-whatsapp btn-sm"
+                style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+                onClick={() => setShowReminderQueue(true)}
               >
-                {showAllChitOverdue
+                <MessageCircle size={13} />
+                Remind Queue
+              </button>
+            )}
+            <button type="button" className="section-action" onClick={onOpenAddChit}>
+              <Plus size={15} />
+              Add
+            </button>
+          </div>
+        </div>
+
+        {currentMonthPendingPeople.length > 8 && (
+          <div className="search-box" style={{ marginBottom: 8 }}>
+            <Search size={15} />
+            <input
+              type="search"
+              value={pendingSearch}
+              onChange={(e) => setPendingSearch(e.target.value)}
+              placeholder="Filter current month due..."
+            />
+          </div>
+        )}
+
+        {currentMonthPendingPeople.length === 0 ? (
+          <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <CheckCircle2 size={24} color="var(--status-paid)" />
+            <div>
+              <p className="row-title">All caught up for {currentMonthReport.label}!</p>
+              <p className="row-meta">
+                {chitOverdueItems.length > 0
+                  ? `${chitOverdueItems.length} past-month chit ${chitOverdueItems.length === 1 ? 'due is' : 'dues are'} listed below.`
+                  : 'No pending chit payments this month.'}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="list-stack" style={{ gap: 8 }}>
+            <div className="list-card">
+              {visiblePending.map((entry) => {
+                const isMulti = entry.pendingMonthsCount > 1;
+                const sinceShort = entry.dueSinceLabel.replace(' 20', ' ');
+                return (
+                  <div key={entry.memberId} className="list-row">
+                    <button
+                      type="button"
+                      className="row-main"
+                      style={{ textAlign: 'left' }}
+                      onClick={() => onOpenPerson(entry.memberId)}
+                    >
+                      <p className="row-title">
+                        {entry.memberName}
+                        {entry.pendingChitsCount > 1 && (
+                          <span className="badge badge-brand">
+                            {entry.pendingChitsCount} chits
+                          </span>
+                        )}
+                      </p>
+                      <p className="row-meta num">
+                        Due {sinceShort} • {entry.firstPending.chitName}
+                      </p>
+                    </button>
+                    <div className="row-right">
+                      <span
+                        className="num"
+                        style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--ink-primary)' }}
+                      >
+                        {formatINR(entry.totalDue)}
+                      </span>
+                      <div style={{ display: 'flex', gap: 5 }}>
+                        <button
+                          type="button"
+                          className="btn btn-whatsapp btn-sm"
+                          aria-label={`Remind ${entry.memberName}`}
+                          onClick={() => {
+                            const msg = composeCombinedMemberReminderMessage({
+                              memberName: entry.memberName,
+                              totalDue: entry.totalDue,
+                              organizerName: data.settings.organizerName,
+                            });
+                            openWhatsApp(entry.memberPhone, msg);
+                          }}
+                        >
+                          <MessageCircle size={14} />
+                        </button>
+                        {isMulti ? (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{
+                              background: 'var(--status-paid-bg)',
+                              color: 'var(--status-paid)',
+                              padding: '0 9px',
+                              fontWeight: 700,
+                            }}
+                            title={`1-Tap Pay All (${formatINR(entry.totalDue)})`}
+                            aria-label={`Mark all dues paid for ${entry.memberName}`}
+                            onClick={() => onQuickPayAllForPerson(entry.memberId)}
+                          >
+                            <CheckCheck size={14} />
+                            All
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{
+                              background: 'var(--status-paid-bg)',
+                              color: 'var(--status-paid)',
+                              padding: '0 9px',
+                            }}
+                            title="1-Tap Mark Paid in Full"
+                            aria-label={`Mark ${entry.memberName} paid in full`}
+                            onClick={() =>
+                              onQuickPayFull(entry.firstPending.chitId, entry.firstPending.month)
+                            }
+                          >
+                            <Check size={14} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() =>
+                            onQuickCollect(entry.firstPending.chitId, entry.firstPending.month)
+                          }
+                        >
+                          Collect
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {filteredPending.length > 12 && !pendingSearch.trim() && (
+              <button
+                type="button"
+                className="btn btn-outline btn-full btn-sm"
+                onClick={() => setShowAllPending((v) => !v)}
+              >
+                {showAllPending
                   ? 'Show Fewer'
-                  : `Show All ${chitOverdueItems.length} Chits Past-Month Due`}
+                  : `Show All ${filteredPending.length} Due This Month`}
               </button>
             )}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
-      {/* Past-Month Due — Money Interest (Separate from Chits) */}
-      {interestOverdueItems.length > 0 && (
-        <section>
-          <div className="section-header">
-            <h2
-              className="section-title"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                color: 'var(--brand-gold-ink-strong)',
-              }}
-            >
-              <Percent size={15} />
-              Interest Past-Month Due ({interestOverdueItems.length})
-            </h2>
-            <span
-              className="badge badge-gold num"
-              style={{ fontWeight: 700 }}
-            >
-              {formatCompactINR(interestOverdueTotal)}
-            </span>
-          </div>
-
-          <div
-            className="list-card"
-            style={{ borderColor: 'rgba(184, 134, 45, 0.32)' }}
-          >
-            {(showAllInterestOverdue
-              ? interestOverdueItems
-              : interestOverdueItems.slice(0, 5)
-            ).map((item) => (
-              <div
-                key={item.id}
-                className="list-row"
-                style={{ padding: '10px 12px', gap: 10 }}
-              >
-                <button
-                  type="button"
-                  className="row-main"
-                  style={{ textAlign: 'left', cursor: 'pointer' }}
-                  onClick={() => {
-                    if (item.memberId) {
-                      onOpenPerson(item.memberId);
-                    } else {
-                      onOpenInterest();
-                    }
-                  }}
-                >
-                  <p className="row-title">{item.name}</p>
-                  <p className="row-meta num">{item.detail}</p>
-                </button>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    flexShrink: 0,
-                  }}
-                >
-                  <span
-                    className="num"
-                    style={{
-                      fontWeight: 700,
-                      fontSize: 13.5,
-                      color: 'var(--status-pending)',
-                    }}
-                  >
-                    {formatINR(item.amount)}
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      background: 'var(--status-paid-bg)',
-                      color: 'var(--status-paid)',
-                      border: '1px solid rgba(21, 128, 61, 0.25)',
-                    }}
-                    title={`Mark ${formatINR(item.amount)} interest paid`}
-                    aria-label={`Mark ${item.name} overdue interest paid`}
-                    onClick={() => {
-                      if (item.loanId) {
-                        onQuickPayLoanInterest(item.loanId);
-                      }
-                    }}
-                  >
-                    <Check size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      background: 'rgba(37, 211, 102, 0.14)',
-                      color: '#15803d',
-                      border: '1px solid rgba(37, 211, 102, 0.3)',
-                    }}
-                    title={`Send WhatsApp reminder to ${item.name}`}
-                    aria-label={`WhatsApp remind ${item.name}`}
-                    onClick={() => {
-                      const msg = composeCombinedMemberReminderMessage({
-                        memberName: item.name,
-                        totalDue: item.amount,
-                        organizerName: data.settings.organizerName,
-                      });
-                      openWhatsApp(item.phone, msg);
-                    }}
-                  >
-                    <MessageCircle size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
-
-            {interestOverdueItems.length > 5 && (
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                style={{
-                  width: '100%',
-                  borderRadius: 0,
-                  borderLeft: 'none',
-                  borderRight: 'none',
-                  borderBottom: 'none',
-                }}
-                onClick={() => setShowAllInterestOverdue((v) => !v)}
-              >
-                {showAllInterestOverdue
-                  ? 'Show Fewer'
-                  : `Show All ${interestOverdueItems.length} Interest Past-Month Due`}
-              </button>
-            )}
-          </div>
-        </section>
-      )}
-
-      {/* Finishing Final Month (1-Tap Mark Settled) */}
-      {finishingChits.length > 0 && (
-        <section>
-          <div className="section-header">
-            <h2 className="section-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Flag size={15} color="var(--brand-primary-text)" />
-              Finishing This Month ({finishingChits.length})
-            </h2>
-            {finishingChits.length > 4 && (
-              <button
-                type="button"
-                className="section-action"
-                onClick={() => setShowAllFinishing((v) => !v)}
-              >
-                {showAllFinishing ? 'Show Less' : `Show All (${finishingChits.length})`}
-              </button>
-            )}
-          </div>
-
-          <div className="list-card">
-            {visibleFinishing.map((item) => (
-              <div key={item.chitId} className="list-row" style={{ padding: '11px 13px' }}>
-                <button
-                  type="button"
-                  className="row-main"
-                  style={{ textAlign: 'left' }}
-                  onClick={() => onOpenPerson(item.memberId)}
-                >
-                  <p className="row-title" style={{ fontSize: 14 }}>
-                    {item.memberName}
-                    <span className="badge badge-gold num">
-                      M{item.currentMonth}/{item.durationMonths}
-                    </span>
-                  </p>
-                  <p className="row-meta num">
-                    {item.chitName} • Ends {item.endLabel} •{' '}
-                    {item.isFullyPaid ? (
-                      <strong style={{ color: 'var(--status-paid)' }}>
-                        All {item.durationMonths} paid
-                      </strong>
-                    ) : (
-                      <strong style={{ color: 'var(--status-pending)' }}>
-                        {formatINR(item.remainingDue)} left
-                      </strong>
-                    )}
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${item.isFullyPaid ? 'btn-primary' : 'btn-outline'}`}
-                  onClick={() => onMarkChitSettled(item.chitId)}
-                >
-                  <CheckCircle2 size={14} />
-                  Settle
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Upcoming Payouts Calendar & Monthly Cash-Flow Check */}
+      {/* 2. Scheduled Payouts & Monthly Cash-Flow Check */}
       {payouts.items.length > 0 && (
         <section>
           <div className="section-header">
@@ -1324,175 +1154,328 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
       )}
 
-      {/* Pending Dues — Strictly By Person (with 1-tap Pay All + Reminder Queue + Show All) */}
-      <section>
-        <div className="section-header" style={{ flexWrap: 'wrap', gap: 6 }}>
-          <h2 className="section-title">
-            Pending Dues ({metrics.pendingByPerson.length}{' '}
-            {metrics.pendingByPerson.length === 1 ? 'person' : 'people'})
-          </h2>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            {metrics.pendingByPerson.length > 0 && (
+      {/* 3. Past-Month Due — Chits (Normal Text, No ! Icon) */}
+      {chitOverdueItems.length > 0 && (
+        <section>
+          <div className="section-header">
+            <h2 className="section-title">
+              Chits Past-Month Due ({chitOverdueItems.length})
+            </h2>
+            <span
+              className="badge num"
+              style={{
+                background: 'var(--bg-subtle)',
+                color: 'var(--ink-primary)',
+                fontWeight: 700,
+              }}
+            >
+              {formatCompactINR(chitOverdueTotal)}
+            </span>
+          </div>
+
+          <div className="list-card">
+            {(showAllChitOverdue
+              ? chitOverdueItems
+              : chitOverdueItems.slice(0, 5)
+            ).map((item) => (
+              <div
+                key={item.id}
+                className="list-row"
+                style={{ padding: '10px 12px', gap: 10 }}
+              >
+                <button
+                  type="button"
+                  className="row-main"
+                  style={{ textAlign: 'left', cursor: 'pointer' }}
+                  onClick={() => {
+                    if (item.memberId) {
+                      onOpenPerson(item.memberId);
+                    }
+                  }}
+                >
+                  <p className="row-title">{item.name}</p>
+                  <p className="row-meta num">{item.detail}</p>
+                </button>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    flexShrink: 0,
+                  }}
+                >
+                  <span
+                    className="num"
+                    style={{
+                      fontWeight: 700,
+                      fontSize: 13.5,
+                      color: 'var(--ink-primary)',
+                    }}
+                  >
+                    {formatINR(item.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      background: 'var(--status-paid-bg)',
+                      color: 'var(--status-paid)',
+                      border: '1px solid rgba(21, 128, 61, 0.25)',
+                    }}
+                    title={`Mark ${formatINR(item.amount)} paid`}
+                    aria-label={`Mark ${item.name} overdue chit amount paid`}
+                    onClick={() => {
+                      if (item.memberId) {
+                        onQuickPayAllForPerson(item.memberId);
+                      }
+                    }}
+                  >
+                    <Check size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      background: 'rgba(37, 211, 102, 0.14)',
+                      color: '#15803d',
+                      border: '1px solid rgba(37, 211, 102, 0.3)',
+                    }}
+                    title={`Send WhatsApp reminder to ${item.name}`}
+                    aria-label={`WhatsApp remind ${item.name}`}
+                    onClick={() => {
+                      const msg = composeCombinedMemberReminderMessage({
+                        memberName: item.name,
+                        totalDue: item.amount,
+                        organizerName: data.settings.organizerName,
+                      });
+                      openWhatsApp(item.phone, msg);
+                    }}
+                  >
+                    <MessageCircle size={15} />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {chitOverdueItems.length > 5 && (
               <button
                 type="button"
-                className="btn btn-whatsapp btn-sm"
-                style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
-                onClick={() => setShowReminderQueue(true)}
+                className="btn btn-outline btn-sm"
+                style={{
+                  width: '100%',
+                  borderRadius: 0,
+                  borderLeft: 'none',
+                  borderRight: 'none',
+                  borderBottom: 'none',
+                }}
+                onClick={() => setShowAllChitOverdue((v) => !v)}
               >
-                <MessageCircle size={13} />
-                Remind Queue
-              </button>
-            )}
-            <button type="button" className="section-action" onClick={onOpenAddChit}>
-              <Plus size={15} />
-              Add
-            </button>
-          </div>
-        </div>
-
-        {metrics.pendingByPerson.length > 8 && (
-          <div className="search-box" style={{ marginBottom: 8 }}>
-            <Search size={15} />
-            <input
-              type="search"
-              value={pendingSearch}
-              onChange={(e) => setPendingSearch(e.target.value)}
-              placeholder="Filter pending people..."
-            />
-          </div>
-        )}
-
-        {metrics.pendingByPerson.length === 0 ? (
-          <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <CheckCircle2 size={24} color="var(--status-paid)" />
-            <div>
-              <p className="row-title">All caught up!</p>
-              <p className="row-meta">No pending chit payments right now.</p>
-            </div>
-          </div>
-        ) : (
-          <div className="list-stack" style={{ gap: 8 }}>
-            <div className="list-card">
-              {visiblePending.map((entry) => {
-                const isMulti = entry.pendingMonthsCount > 1;
-                const sinceShort = entry.dueSinceLabel.replace(' 20', ' ');
-                return (
-                  <div key={entry.memberId} className="list-row">
-                    <button
-                      type="button"
-                      className="row-main"
-                      style={{ textAlign: 'left' }}
-                      onClick={() => onOpenPerson(entry.memberId)}
-                    >
-                      <p className="row-title">
-                        {entry.memberName}
-                        {entry.pendingChitsCount > 1 && (
-                          <span className="badge badge-brand">
-                            {entry.pendingChitsCount} chits
-                          </span>
-                        )}
-                        <span
-                          className={`badge ${
-                            entry.hasPastMonthOverdue ? 'badge-pending' : 'badge-partial'
-                          } num`}
-                        >
-                          {entry.dueMonthsCount} mo{entry.dueMonthsCount > 1 ? 's' : ''} due
-                        </span>
-                      </p>
-                      <p className="row-meta num">
-                        {entry.dueMonthsCount > 1
-                          ? `Due for ${entry.dueMonthsCount} months (since ${sinceShort})`
-                          : `Due 1 month (${sinceShort}) • ${entry.firstPending.chitName}`}
-                      </p>
-                    </button>
-                    <div className="row-right">
-                      <span
-                        className="num"
-                        style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--status-pending)' }}
-                      >
-                        {formatINR(entry.totalDue)}
-                      </span>
-                      <div style={{ display: 'flex', gap: 5 }}>
-                        <button
-                          type="button"
-                          className="btn btn-whatsapp btn-sm"
-                          aria-label={`Remind ${entry.memberName}`}
-                          onClick={() => {
-                            const msg = composeCombinedMemberReminderMessage({
-                              memberName: entry.memberName,
-                              totalDue: entry.totalDue,
-                              organizerName: data.settings.organizerName,
-                            });
-                            openWhatsApp(entry.memberPhone, msg);
-                          }}
-                        >
-                          <MessageCircle size={14} />
-                        </button>
-                        {isMulti ? (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{
-                              background: 'var(--status-paid-bg)',
-                              color: 'var(--status-paid)',
-                              padding: '0 9px',
-                              fontWeight: 700,
-                            }}
-                            title={`1-Tap Pay All (${formatINR(entry.totalDue)})`}
-                            aria-label={`Mark all dues paid for ${entry.memberName}`}
-                            onClick={() => onQuickPayAllForPerson(entry.memberId)}
-                          >
-                            <CheckCheck size={14} />
-                            All
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{
-                              background: 'var(--status-paid-bg)',
-                              color: 'var(--status-paid)',
-                              padding: '0 9px',
-                            }}
-                            title="1-Tap Mark Paid in Full"
-                            aria-label={`Mark ${entry.memberName} paid in full`}
-                            onClick={() =>
-                              onQuickPayFull(entry.firstPending.chitId, entry.firstPending.month)
-                            }
-                          >
-                            <Check size={14} />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() =>
-                            onQuickCollect(entry.firstPending.chitId, entry.firstPending.month)
-                          }
-                        >
-                          Collect
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {filteredPending.length > 12 && !pendingSearch.trim() && (
-              <button
-                type="button"
-                className="btn btn-outline btn-full btn-sm"
-                onClick={() => setShowAllPending((v) => !v)}
-              >
-                {showAllPending
-                  ? 'Show Fewer Pending'
-                  : `Show All ${filteredPending.length} Pending People`}
+                {showAllChitOverdue
+                  ? 'Show Fewer'
+                  : `Show All ${chitOverdueItems.length} Chits Past-Month Due`}
               </button>
             )}
           </div>
-        )}
-      </section>
+        </section>
+      )}
+
+      {/* 4. Past-Month Due — Money Interest (Normal Text) */}
+      {interestOverdueItems.length > 0 && (
+        <section>
+          <div className="section-header">
+            <h2 className="section-title">
+              Interest Past-Month Due ({interestOverdueItems.length})
+            </h2>
+            <span
+              className="badge num"
+              style={{
+                background: 'var(--bg-subtle)',
+                color: 'var(--ink-primary)',
+                fontWeight: 700,
+              }}
+            >
+              {formatCompactINR(interestOverdueTotal)}
+            </span>
+          </div>
+
+          <div className="list-card">
+            {(showAllInterestOverdue
+              ? interestOverdueItems
+              : interestOverdueItems.slice(0, 5)
+            ).map((item) => (
+              <div
+                key={item.id}
+                className="list-row"
+                style={{ padding: '10px 12px', gap: 10 }}
+              >
+                <button
+                  type="button"
+                  className="row-main"
+                  style={{ textAlign: 'left', cursor: 'pointer' }}
+                  onClick={() => {
+                    if (item.memberId) {
+                      onOpenPerson(item.memberId);
+                    } else {
+                      onOpenInterest();
+                    }
+                  }}
+                >
+                  <p className="row-title">{item.name}</p>
+                  <p className="row-meta num">{item.detail}</p>
+                </button>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    flexShrink: 0,
+                  }}
+                >
+                  <span
+                    className="num"
+                    style={{
+                      fontWeight: 700,
+                      fontSize: 13.5,
+                      color: 'var(--ink-primary)',
+                    }}
+                  >
+                    {formatINR(item.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      background: 'var(--status-paid-bg)',
+                      color: 'var(--status-paid)',
+                      border: '1px solid rgba(21, 128, 61, 0.25)',
+                    }}
+                    title={`Mark ${formatINR(item.amount)} interest paid`}
+                    aria-label={`Mark ${item.name} overdue interest paid`}
+                    onClick={() => {
+                      if (item.loanId) {
+                        onQuickPayLoanInterest(item.loanId);
+                      }
+                    }}
+                  >
+                    <Check size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      background: 'rgba(37, 211, 102, 0.14)',
+                      color: '#15803d',
+                      border: '1px solid rgba(37, 211, 102, 0.3)',
+                    }}
+                    title={`Send WhatsApp reminder to ${item.name}`}
+                    aria-label={`WhatsApp remind ${item.name}`}
+                    onClick={() => {
+                      const msg = composeCombinedMemberReminderMessage({
+                        memberName: item.name,
+                        totalDue: item.amount,
+                        organizerName: data.settings.organizerName,
+                      });
+                      openWhatsApp(item.phone, msg);
+                    }}
+                  >
+                    <MessageCircle size={15} />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {interestOverdueItems.length > 5 && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{
+                  width: '100%',
+                  borderRadius: 0,
+                  borderLeft: 'none',
+                  borderRight: 'none',
+                  borderBottom: 'none',
+                }}
+                onClick={() => setShowAllInterestOverdue((v) => !v)}
+              >
+                {showAllInterestOverdue
+                  ? 'Show Fewer'
+                  : `Show All ${interestOverdueItems.length} Interest Past-Month Due`}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 5. Finishing Final Month (1-Tap Mark Settled) */}
+      {finishingChits.length > 0 && (
+        <section>
+          <div className="section-header">
+            <h2 className="section-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Flag size={15} color="var(--brand-primary-text)" />
+              Finishing This Month ({finishingChits.length})
+            </h2>
+            {finishingChits.length > 4 && (
+              <button
+                type="button"
+                className="section-action"
+                onClick={() => setShowAllFinishing((v) => !v)}
+              >
+                {showAllFinishing ? 'Show Less' : `Show All (${finishingChits.length})`}
+              </button>
+            )}
+          </div>
+
+          <div className="list-card">
+            {visibleFinishing.map((item) => (
+              <div key={item.chitId} className="list-row" style={{ padding: '11px 13px' }}>
+                <button
+                  type="button"
+                  className="row-main"
+                  style={{ textAlign: 'left' }}
+                  onClick={() => onOpenPerson(item.memberId)}
+                >
+                  <p className="row-title" style={{ fontSize: 14 }}>
+                    {item.memberName}
+                    <span className="badge badge-gold num">
+                      M{item.currentMonth}/{item.durationMonths}
+                    </span>
+                  </p>
+                  <p className="row-meta num">
+                    {item.chitName} • Ends {item.endLabel} •{' '}
+                    {item.isFullyPaid ? (
+                      <strong style={{ color: 'var(--status-paid)' }}>
+                        All {item.durationMonths} paid
+                      </strong>
+                    ) : (
+                      <strong style={{ color: 'var(--status-pending)' }}>
+                        {formatINR(item.remainingDue)} left
+                      </strong>
+                    )}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${item.isFullyPaid ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => onMarkChitSettled(item.chitId)}
+                >
+                  <CheckCircle2 size={14} />
+                  Settle
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* First-run Empty State when no people have been added yet */}
       {data.members.length === 0 && (
