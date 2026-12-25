@@ -116,16 +116,31 @@ export function encodeVaultPairCode(cfg: VaultSyncConfig): string {
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return `JADE-SYNC:${btoa(bin)}`;
+  // URL-safe base64 (no +, /, or = so WhatsApp, iMessage, Email & Notes never mangle it)
+  const b64Url = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `JADE-SYNC:${b64Url}`;
 }
 
-export function decodeVaultPairCode(
-  code: string
+function tryDecodeBase64Pair(
+  raw: string
 ): Pick<VaultSyncConfig, 'owner' | 'repo' | 'path' | 'token' | 'passphrase'> | null {
   try {
-    const trimmed = code.trim();
-    const b64 = trimmed.startsWith('JADE-SYNC:') ? trimmed.slice('JADE-SYNC:'.length) : trimmed;
-    const bin = atob(b64.replace(/\s+/g, ''));
+    let rawPayload = raw.replace(/\s+/g, '').replace(/[^A-Za-z0-9+/=_\-%]+$/g, '');
+    if (!rawPayload) return null;
+    if (rawPayload.includes('%')) {
+      try {
+        rawPayload = decodeURIComponent(rawPayload);
+      } catch {
+        // ignore invalid percent sequences
+      }
+    }
+    let stdB64 = rawPayload.replace(/-/g, '+').replace(/_/g, '/');
+    const mod = stdB64.length % 4;
+    if (mod === 2) stdB64 += '==';
+    else if (mod === 3) stdB64 += '=';
+    else if (mod === 1) return null;
+
+    const bin = atob(stdB64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const parsed = JSON.parse(new TextDecoder().decode(bytes)) as {
@@ -146,6 +161,32 @@ export function decodeVaultPairCode(
   } catch {
     return null;
   }
+}
+
+export function decodeVaultPairCode(
+  code: string
+): Pick<VaultSyncConfig, 'owner' | 'repo' | 'path' | 'token' | 'passphrase'> | null {
+  // Strip zero-width & soft-hyphen characters often injected by chat/notes apps
+  const cleaned = code.replace(/[\u200B-\u200F\u2028\u2029\uFEFF\u00AD]/g, '').trim();
+  if (!cleaned) return null;
+
+  const candidates: string[] = [];
+  // 1. Single continuous token right after JADE-SYNC: (ignores trailing notes/text)
+  const singleMatch = cleaned.match(/JADE\s*[-–—]\s*SYNC\s*:\s*([A-Za-z0-9+/=_\-%]+)/i);
+  if (singleMatch) candidates.push(singleMatch[1]);
+
+  // 2. Multiline wrapped token after JADE-SYNC: (handles email line-wrapping)
+  const multiMatch = cleaned.match(/JADE\s*[-–—]\s*SYNC\s*:\s*([A-Za-z0-9+/=_\-%\s]+)/i);
+  if (multiMatch) candidates.push(multiMatch[1]);
+
+  // 3. Raw base64 without prefix
+  candidates.push(cleaned);
+
+  for (const cand of candidates) {
+    const decoded = tryDecodeBase64Pair(cand);
+    if (decoded) return decoded;
+  }
+  return null;
 }
 
 function utf8ToBase64(text: string): string {

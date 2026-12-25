@@ -81,6 +81,7 @@ export const SyncSheet: React.FC<SyncSheetProps> = ({
   const [showTokenGuide, setShowTokenGuide] = useState(false);
   const [showPairPaste, setShowPairPaste] = useState(false);
   const [pairCodeInput, setPairCodeInput] = useState('');
+  const [revealedPairCode, setRevealedPairCode] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [fileBusy, setFileBusy] = useState(false);
@@ -98,14 +99,28 @@ export const SyncSheet: React.FC<SyncSheetProps> = ({
     setLocalError(null);
     setShowPairPaste(false);
     setPairCodeInput('');
+    setRevealedPairCode(null);
   }, [open, syncConfig]);
 
   const isBusy = syncStatus === 'syncing' || testing;
 
   const handleApplyPairCode = () => {
-    const decoded = decodeVaultPairCode(pairCodeInput);
+    const raw = pairCodeInput.trim();
+    // If user pasted their GitHub token instead of the JADE-SYNC setup key, move it cleanly into GitHub Token
+    if (/^(github_pat_|ghp_|gho_)/i.test(raw)) {
+      setToken(raw);
+      setShowPairPaste(false);
+      setPairCodeInput('');
+      setLocalError(null);
+      onShowToast('Moved GitHub token into GitHub Token below — enter your passphrase & tap Save ✓');
+      return;
+    }
+
+    const decoded = decodeVaultPairCode(raw);
     if (!decoded) {
-      setLocalError('Invalid setup key. Copy the full "JADE-SYNC:..." text from your first phone.');
+      setLocalError(
+        'Could not read Setup Key. Tap "Copy Key for 2nd Phone" on your connected device and paste the full JADE-SYNC:... text (or paste your github_pat_ token directly in GitHub Token below).'
+      );
       return;
     }
     setOwner(decoded.owner);
@@ -115,17 +130,41 @@ export const SyncSheet: React.FC<SyncSheetProps> = ({
     setShowPairPaste(false);
     setPairCodeInput('');
     setLocalError(null);
-    onShowToast('Setup key pasted — tap Connect & Sync below ✓');
+    onShowToast('Setup key applied — tap Save & Connect Vault below ✓');
   };
 
   const handleCopyPairCode = async () => {
     const code = encodeVaultPairCode(syncConfig);
+    setRevealedPairCode(code);
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(code);
-      onShowToast('Copied 2nd-phone setup key! Keep it private & paste in Jade on your other phone.');
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(code);
+        copied = true;
+      }
     } catch {
-      window.prompt('Copy this private setup key to your 2nd phone:', code);
+      copied = false;
     }
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+    onShowToast(
+      copied
+        ? 'Copied 2nd-phone setup key! Paste it in Jade on your other device.'
+        : 'Key shown below — tap inside the box to select & copy it.'
+    );
   };
 
   const handleConnectAndSync = async (e: React.FormEvent) => {
@@ -505,6 +544,49 @@ export const SyncSheet: React.FC<SyncSheetProps> = ({
                   Edit
                 </button>
               </div>
+
+              {revealedPairCode && (
+                <div
+                  className="list-stack"
+                  style={{
+                    gap: 6,
+                    padding: 10,
+                    borderRadius: 11,
+                    background: 'var(--bg-subtle)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span className="field-label" style={{ margin: 0 }}>
+                      Your Private 2nd-Phone Setup Key
+                    </span>
+                    <button
+                      type="button"
+                      className="section-action"
+                      style={{ fontSize: 11.5 }}
+                      onClick={() => setRevealedPairCode(null)}
+                    >
+                      Hide
+                    </button>
+                  </div>
+                  <textarea
+                    readOnly
+                    rows={3}
+                    className="field-input"
+                    value={revealedPairCode}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onClick={(e) => e.currentTarget.select()}
+                    style={{
+                      fontSize: 11.5,
+                      fontFamily: 'monospace',
+                      wordBreak: 'break-all',
+                    }}
+                  />
+                  <p className="helper-text" style={{ margin: 0 }}>
+                    Keep this private. Send the full text above to your phone and paste it under “Paste Setup Key”.
+                  </p>
+                </div>
+              )}
             </>
           ) : (
             <form onSubmit={handleConnectAndSync} className="list-stack" style={{ gap: 10 }}>
