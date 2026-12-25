@@ -4,20 +4,16 @@ import {
   Award,
   Calculator,
   Check,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
   Contact,
   Copy,
   Download,
   GitMerge,
-  Layers,
   MessageCircle,
   Phone,
   Plus,
   Search,
   User,
-  UserPlus,
   X,
 } from 'lucide-react';
 import type { AppData, Member } from '../types';
@@ -38,7 +34,6 @@ import { loadSavedContacts, type ImportedPhoneContact } from '../utils/contacts'
 import { getLoanLiveSummary } from '../utils/interestMath';
 import { exportAllChitsCsv } from '../utils/storage';
 import { composeCombinedMemberReminderMessage, openWhatsApp } from '../utils/whatsapp';
-import type { BatchPrefillTemplate } from './AddChitSheet';
 import { BottomSheet } from './BottomSheet';
 import { ImportContactsSheet } from './ImportContactsSheet';
 import { InlinePendingInterestBox } from './PendingInterestSheet';
@@ -50,15 +45,13 @@ interface PeopleViewProps {
   onBulkUpdatePhones: (phoneMap: Record<string, string>) => void;
   onQuickPayFull: (chitId: string, month: number) => void;
   onQuickPayAllForPerson: (memberId: string) => void;
-  onAddToBatch: (template: BatchPrefillTemplate) => void;
   onOpenMerge: () => void;
   onShowToast: (msg: string) => void;
 }
 
-type ViewMode = 'people' | 'batches' | 'all_chits';
+type ViewMode = 'people' | 'all_chits';
 type PersonFilter = 'all' | 'due' | 'late' | 'paid';
 type PersonSort = 'due_desc' | 'name_asc' | 'value_desc';
-type BatchSlotFilter = 'all' | 'not_lifted' | 'pending' | 'lifted';
 type ChitFilter = 'all' | 'paid_out' | 'not_paid_out' | 'settled';
 
 export const PeopleView: React.FC<PeopleViewProps> = ({
@@ -68,7 +61,6 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   onBulkUpdatePhones,
   onQuickPayFull,
   onQuickPayAllForPerson,
-  onAddToBatch,
   onOpenMerge,
   onShowToast,
 }) => {
@@ -80,8 +72,6 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   const [personFilter, setPersonFilter] = useState<PersonFilter>('all');
   const [personSort, setPersonSort] = useState<PersonSort>('due_desc');
   const [chitFilter, setChitFilter] = useState<ChitFilter>('all');
-  const [expandedBatchKey, setExpandedBatchKey] = useState<string | null>(null);
-  const [batchSlotFilter, setBatchSlotFilter] = useState<BatchSlotFilter>('all');
 
   // Add Person modal
   const [showAdd, setShowAdd] = useState(false);
@@ -277,115 +267,6 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   const notPaidOutCount = data.chits.filter((c) => c.status === 'active' && !c.payoutDisbursed).length;
   const settledCount = data.chits.filter((c) => c.status === 'completed').length;
 
-  // Auto-group active chits into Batches (by Chit Value + Duration + Start Month + Batch Label)
-  const batchGroups = useMemo(() => {
-    const cleanBatchLabel = (raw?: string): string => {
-      if (!raw) return '';
-      const stripped = raw.replace(/\s*#\d+\s*$/, '').trim();
-      if (/^chit$/i.test(stripped)) return '';
-      return stripped;
-    };
-
-    const map = new Map<
-      string,
-      {
-        key: string;
-        title: string;
-        batchLabel: string;
-        chitValue: number;
-        durationMonths: number;
-        startMonth: string;
-        currentMonth: number;
-        template: BatchPrefillTemplate;
-        slots: Array<{
-          chit: AppData['chits'][number];
-          member?: Member;
-          dueThisMonth: number;
-          isLate: boolean;
-          isLifted: boolean;
-        }>;
-      }
-    >();
-
-    for (const c of data.chits) {
-      if (c.status !== 'active') continue;
-      const bLabel = cleanBatchLabel(c.label);
-      const key = `${c.chitValue}|${c.durationMonths}|${c.startMonth}|${bLabel.toLowerCase()}`;
-      let grp = map.get(key);
-      if (!grp) {
-        const startStr = getCalendarMonthLabel(c.startMonth, 1);
-        const isFixed = c.durationMonths === 25 && c.chitValue === 300000;
-        const valTag = formatCompactINR(c.chitValue);
-        const title = bLabel
-          ? `${bLabel} • ${valTag}`
-          : isFixed
-          ? `${valTag} Fixed • ${startStr}`
-          : `${valTag} Chit • ${startStr}`;
-
-        grp = {
-          key,
-          title,
-          batchLabel: bLabel,
-          chitValue: c.chitValue,
-          durationMonths: c.durationMonths,
-          startMonth: c.startMonth,
-          currentMonth: c.currentMonth,
-          template: {
-            chitValue: c.chitValue,
-            durationMonths: c.durationMonths,
-            baseInstallment: c.baseInstallment,
-            postLiftExtra: c.postLiftExtra,
-            month1Payout: c.month1Payout,
-            monthlyIncrement: c.monthlyIncrement,
-            startMonth: c.startMonth,
-            currentMonth: c.currentMonth,
-            dueDay: c.dueDay,
-            label: bLabel || undefined,
-          },
-          slots: [],
-        };
-        map.set(key, grp);
-      }
-
-      const life = getChitLifetimeSummary(c);
-      const curSt = getChitMonthState(c, c.currentMonth);
-      grp.slots.push({
-        chit: c,
-        member: memberMap.get(c.memberId),
-        dueThisMonth: life.overdueTillCurrent,
-        isLate: curSt.isLate,
-        isLifted: Boolean(c.liftMonth !== null || c.payoutDisbursed),
-      });
-    }
-
-    const groups = Array.from(map.values()).map((g) => {
-      g.slots.sort((a, b) => {
-        if (b.dueThisMonth !== a.dueThisMonth) return b.dueThisMonth - a.dueThisMonth;
-        return (a.member?.name ?? '').localeCompare(b.member?.name ?? '');
-      });
-      const paidCount = g.slots.filter((s) => s.dueThisMonth <= 0).length;
-      const pendingCount = g.slots.length - paidCount;
-      const liftedCount = g.slots.filter((s) => s.isLifted).length;
-      const notLiftedCount = g.slots.length - liftedCount;
-      const pendingTotal = g.slots.reduce((acc, s) => acc + s.dueThisMonth, 0);
-      return {
-        ...g,
-        paidCount,
-        pendingCount,
-        liftedCount,
-        notLiftedCount,
-        pendingTotal,
-      };
-    });
-
-    return groups.sort(
-      (a, b) =>
-        b.startMonth.localeCompare(a.startMonth) ||
-        b.slots.length - a.slots.length ||
-        b.chitValue - a.chitValue
-    );
-  }, [data.chits, memberMap]);
-
   const pendingPeople = useMemo(
     () =>
       personRows
@@ -496,21 +377,14 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
 
   return (
     <div className="list-stack" style={{ gap: 12 }}>
-      {/* Top View Mode Switcher: By Person vs Batches vs All Chits */}
+      {/* Top View Mode Switcher: By Person vs All Chits */}
       <div className="segmented">
         <button
           type="button"
           className={`segmented-btn ${viewMode === 'people' ? 'active' : ''}`}
           onClick={() => setViewMode('people')}
         >
-          People ({data.members.length})
-        </button>
-        <button
-          type="button"
-          className={`segmented-btn ${viewMode === 'batches' ? 'active' : ''}`}
-          onClick={() => setViewMode('batches')}
-        >
-          Batches ({batchGroups.length})
+          By Person ({data.members.length})
         </button>
         <button
           type="button"
@@ -1053,256 +927,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         </>
       )}
 
-      {/* VIEW 2: BATCHES (Grouped by Chit Plan + Start Month + Batch Label) */}
-      {viewMode === 'batches' && (
-        <>
-          {batchGroups.length === 0 ? (
-            <div className="empty-state">
-              <Layers size={28} color="var(--brand-primary-text)" />
-              <h3>No active batches yet</h3>
-              <p>Tap + in the top bar → Start New Batch to create a batch with multiple people.</p>
-            </div>
-          ) : (
-            <div className="list-stack" style={{ gap: 11 }}>
-              {batchGroups
-                .filter((g) => {
-                  const q = query.trim().toLowerCase();
-                  if (!q) return true;
-                  return (
-                    g.title.toLowerCase().includes(q) ||
-                    g.startMonth.includes(q) ||
-                    g.slots.some((s) => s.member?.name.toLowerCase().includes(q))
-                  );
-                })
-                .map((grp) => {
-                  const isExpanded =
-                    expandedBatchKey === grp.key ||
-                    (expandedBatchKey === null && batchGroups.length <= 2);
-
-                  const visibleSlots = grp.slots.filter((s) => {
-                    if (batchSlotFilter === 'not_lifted' && s.isLifted) return false;
-                    if (batchSlotFilter === 'lifted' && !s.isLifted) return false;
-                    if (batchSlotFilter === 'pending' && s.dueThisMonth <= 0) return false;
-                    const q = query.trim().toLowerCase();
-                    if (!q) return true;
-                    return (
-                      grp.title.toLowerCase().includes(q) ||
-                      (s.member?.name.toLowerCase().includes(q) ?? false)
-                    );
-                  });
-
-                  const isFixedBatch = grp.durationMonths === 25 && grp.chitValue === 300000;
-
-                  return (
-                    <div key={grp.key} className="card list-stack" style={{ gap: 10, padding: 14 }}>
-                      {/* Batch Header */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                        <button
-                          type="button"
-                          style={{ textAlign: 'left', flex: 1, minWidth: 0 }}
-                          onClick={() =>
-                            setExpandedBatchKey((cur) => (cur === grp.key ? '__none__' : grp.key))
-                          }
-                        >
-                          <p className="row-title" style={{ fontSize: 15.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Layers size={15} color="var(--brand-primary-text)" />
-                            <span>{grp.title}</span>
-                          </p>
-                          <p className="row-meta num" style={{ marginTop: 2 }}>
-                            {isFixedBatch ? '25 Mos Fixed' : `${grp.durationMonths} Mos Regular`} • Month{' '}
-                            {grp.currentMonth}/{grp.durationMonths} ({getCalendarMonthLabel(grp.startMonth, grp.currentMonth)})
-                          </p>
-                        </button>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{ minHeight: 30, padding: '0 9px', fontSize: 11.8 }}
-                            title="Add person to this batch"
-                            onClick={() => onAddToBatch(grp.template)}
-                          >
-                            <UserPlus size={13} />
-                            Add
-                          </button>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            style={{ width: 30, height: 30 }}
-                            aria-label={isExpanded ? 'Collapse batch' : 'Expand batch'}
-                            onClick={() =>
-                              setExpandedBatchKey((cur) => (cur === grp.key ? '__none__' : grp.key))
-                            }
-                          >
-                            {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Batch Stats Row */}
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(3, 1fr)',
-                          gap: 6,
-                          background: 'var(--bg-subtle)',
-                          borderRadius: 10,
-                          padding: '8px 10px',
-                        }}
-                      >
-                        <div>
-                          <p className="kpi-label" style={{ fontSize: 10.5 }}>Paid</p>
-                          <p className="num" style={{ fontSize: 13.5, fontWeight: 800, margin: 0, color: 'var(--status-paid)' }}>
-                            {grp.paidCount}/{grp.slots.length}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="kpi-label" style={{ fontSize: 10.5 }}>Not Lifted</p>
-                          <p className="num" style={{ fontSize: 13.5, fontWeight: 800, margin: 0, color: 'var(--brand-primary-text)' }}>
-                            {grp.notLiftedCount} left
-                          </p>
-                        </div>
-                        <div>
-                          <p className="kpi-label" style={{ fontSize: 10.5 }}>Pending</p>
-                          <p
-                            className="num"
-                            style={{
-                              fontSize: 13.5,
-                              fontWeight: 800,
-                              margin: 0,
-                              color: grp.pendingTotal > 0 ? 'var(--status-pending)' : 'var(--status-paid)',
-                            }}
-                          >
-                            {grp.pendingTotal > 0 ? formatCompactINR(grp.pendingTotal) : 'Clear ✓'}
-                          </p>
-                        </div>
-                      </div>
-
-                      {isExpanded && (
-                        <>
-                          {/* Slot Filter Pills inside Batch */}
-                          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                            {(
-                              [
-                                ['all', `All (${grp.slots.length})`],
-                                ['not_lifted', `Not Lifted (${grp.notLiftedCount})`],
-                                ['pending', `Pending (${grp.pendingCount})`],
-                                ['lifted', `Lifted (${grp.liftedCount})`],
-                              ] as Array<[BatchSlotFilter, string]>
-                            ).map(([k, lbl]) => (
-                              <button
-                                key={k}
-                                type="button"
-                                className={`btn btn-sm ${batchSlotFilter === k ? 'btn-primary' : 'btn-outline'}`}
-                                style={{ minHeight: 27, padding: '0 9px', fontSize: 11.5 }}
-                                onClick={() => setBatchSlotFilter(k)}
-                              >
-                                {lbl}
-                              </button>
-                            ))}
-                          </div>
-
-                          {/* Batch Member Slots */}
-                          {visibleSlots.length === 0 ? (
-                            <p className="helper-text" style={{ margin: 0, textAlign: 'center', padding: '6px 0' }}>
-                              No people match this filter in this batch.
-                            </p>
-                          ) : (
-                            <div className="list-stack" style={{ gap: 6 }}>
-                              {visibleSlots.map((slot) => {
-                                const c = slot.chit;
-                                const mem = slot.member;
-                                const liftLabel = c.payoutDisbursed
-                                  ? `Paid Out M${c.liftMonth ?? '?'}`
-                                  : c.liftMonth !== null
-                                  ? `Lifted M${c.liftMonth}`
-                                  : 'Not Lifted';
-                                return (
-                                  <div
-                                    key={c.id}
-                                    style={{
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'space-between',
-                                      gap: 8,
-                                      padding: '8px 10px',
-                                      borderRadius: 10,
-                                      background: 'var(--bg-subtle)',
-                                    }}
-                                  >
-                                    <button
-                                      type="button"
-                                      style={{ textAlign: 'left', flex: 1, minWidth: 0 }}
-                                      onClick={() => onOpenPerson(c.memberId)}
-                                    >
-                                      <p
-                                        className="row-title"
-                                        style={{
-                                          fontSize: 13.8,
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          gap: 6,
-                                          flexWrap: 'wrap',
-                                        }}
-                                      >
-                                        <span>{mem?.name ?? 'Member'}</span>
-                                        <span
-                                          className={`badge ${slot.isLifted ? 'badge-gold' : 'badge-brand'}`}
-                                          style={{ fontSize: 10, padding: '1px 6px' }}
-                                        >
-                                          {liftLabel}
-                                        </span>
-                                      </p>
-                                      <p className="row-meta num" style={{ fontSize: 11.5 }}>
-                                        {c.label ? `${c.label} • ` : ''}
-                                        {slot.dueThisMonth > 0
-                                          ? `${formatINR(slot.dueThisMonth)} due${slot.isLate ? ' (Late)' : ''}`
-                                          : 'Current month paid ✓'}
-                                      </p>
-                                    </button>
-
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-                                      {slot.dueThisMonth > 0 ? (
-                                        <button
-                                          type="button"
-                                          className="btn btn-primary btn-sm"
-                                          style={{ minHeight: 28, padding: '0 9px', fontSize: 11.5 }}
-                                          onClick={() => onQuickPayFull(c.id, c.currentMonth)}
-                                        >
-                                          <Check size={12} />
-                                          Paid
-                                        </button>
-                                      ) : (
-                                        <span className="badge badge-paid" style={{ fontSize: 10.5 }}>
-                                          Paid ✓
-                                        </span>
-                                      )}
-                                      <button
-                                        type="button"
-                                        className="icon-btn"
-                                        style={{ width: 28, height: 28 }}
-                                        aria-label={`Open ${mem?.name ?? 'member'}`}
-                                        onClick={() => onOpenPerson(c.memberId)}
-                                      >
-                                        <ChevronRight size={14} />
-                                      </button>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-        </>
-      )}
-
-      {/* VIEW 3: ALL CHITS FLAT LIST */}
+      {/* VIEW 2: ALL CHITS FLAT LIST */}
       {viewMode === 'all_chits' && (
         <>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

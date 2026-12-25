@@ -61,6 +61,9 @@ import appIcon from './assets/app-icon.png';
 const PeopleView = lazy(() =>
   import('./components/PeopleView').then((m) => ({ default: m.PeopleView }))
 );
+const BatchesView = lazy(() =>
+  import('./components/BatchesView').then((m) => ({ default: m.BatchesView }))
+);
 const PayoutsView = lazy(() =>
   import('./components/PayoutsView').then((m) => ({ default: m.PayoutsView }))
 );
@@ -95,7 +98,7 @@ const SyncSheet = lazy(() =>
   import('./components/SyncSheet').then((m) => ({ default: m.SyncSheet }))
 );
 
-type MainTab = 'home' | 'people' | 'payouts' | 'interest' | 'charts' | 'settings';
+type MainTab = 'home' | 'people' | 'batches' | 'payouts' | 'interest' | 'charts' | 'settings';
 
 interface ToastState {
   id: number;
@@ -387,7 +390,9 @@ export const App: React.FC = () => {
     const createdMemberIds = new Set(addedMembers.map((m) => m.id));
 
     if (distinctMemberIds.length > 1) {
-      setActiveTab('people');
+      if (activeTab !== 'batches') {
+        setActiveTab('batches');
+      }
       setSelectedPersonId(null);
       showToast(
         `Batch created: ${createdChits.length} chits for ${distinctMemberIds.length} people ✓`,
@@ -1938,11 +1943,25 @@ export const App: React.FC = () => {
             onBulkUpdatePhones={handleBulkUpdatePhones}
             onQuickPayFull={handleQuickPayFull}
             onQuickPayAllForPerson={(id) => handleQuickPayAllForPerson(id, true)}
-            onAddToBatch={(template) =>
-              setAddChitModal({ open: true, memberId: null, mode: 'single', template })
-            }
             onOpenMerge={() => setMergeModal({ open: true, preselectedMemberId: null })}
             onShowToast={showToast}
+          />
+        ) : activeTab === 'batches' ? (
+          <BatchesView
+            data={data}
+            onOpenPerson={(id) => {
+              setActiveTab('people');
+              setSelectedPersonId(id);
+            }}
+            onQuickPayFull={handleQuickPayFull}
+            onStartNewBatch={(template, mode = 'batch') =>
+              setAddChitModal({
+                open: true,
+                memberId: null,
+                mode,
+                template: template ?? null,
+              })
+            }
           />
         ) : activeTab === 'payouts' ? (
           <PayoutsView
@@ -1992,12 +2011,13 @@ export const App: React.FC = () => {
         </Suspense>
       </main>
 
-      {/* Bottom 5-Tab iOS Navigation Bar */}
+      {/* Bottom 6-Tab iOS Navigation Bar */}
       <nav className="tab-bar" aria-label="Main navigation">
         {(
           [
             ['home', 'Home', Home],
             ['people', 'People', Users],
+            ['batches', 'Batches', Layers],
             ['payouts', 'Payouts', Award],
             ['interest', 'Interest', Percent],
             ['charts', 'Charts', Calculator],
@@ -2016,7 +2036,7 @@ export const App: React.FC = () => {
               }}
             >
               <span className="tab-icon-wrap">
-                <Icon size={20} />
+                <Icon size={19} />
               </span>
               <span>{label}</span>
             </button>
