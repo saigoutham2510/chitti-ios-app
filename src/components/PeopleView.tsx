@@ -15,6 +15,7 @@ import {
   Phone,
   Plus,
   Search,
+  Sparkles,
   User,
   UserPlus,
   X,
@@ -40,6 +41,7 @@ import { composeCombinedMemberReminderMessage, openWhatsApp } from '../utils/wha
 import type { BatchPrefillTemplate } from './AddChitSheet';
 import { BottomSheet } from './BottomSheet';
 import { ImportContactsSheet } from './ImportContactsSheet';
+import { SmartBatchSection } from './SmartBatchSection';
 
 interface PeopleViewProps {
   data: AppData;
@@ -78,6 +80,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   const [personFilter, setPersonFilter] = useState<PersonFilter>('all');
   const [personSort, setPersonSort] = useState<PersonSort>('due_desc');
   const [chitFilter, setChitFilter] = useState<ChitFilter>('all');
+  const [batchSubMode, setBatchSubMode] = useState<'smart' | 'exact'>('smart');
   const [expandedBatchKey, setExpandedBatchKey] = useState<string | null>(null);
   const [batchSlotFilter, setBatchSlotFilter] = useState<BatchSlotFilter>('all');
 
@@ -1009,10 +1012,36 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         </>
       )}
 
-      {/* VIEW 2: BATCHES (Grouped by Chit Plan + Start Month + Batch Label) */}
+      {/* VIEW 2: BATCHES (Smart Lakh-Unit Cross-Match vs Exact Batches) */}
       {viewMode === 'batches' && (
         <>
-          {batchGroups.length === 0 ? (
+          <div className="segmented">
+            <button
+              type="button"
+              className={`segmented-btn ${batchSubMode === 'smart' ? 'active' : ''}`}
+              onClick={() => setBatchSubMode('smart')}
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+            >
+              <Sparkles size={13} />
+              Smart Lakh Batches
+            </button>
+            <button
+              type="button"
+              className={`segmented-btn ${batchSubMode === 'exact' ? 'active' : ''}`}
+              onClick={() => setBatchSubMode('exact')}
+            >
+              Exact Batches ({batchGroups.length})
+            </button>
+          </div>
+
+          {batchSubMode === 'smart' ? (
+            <SmartBatchSection
+              data={data}
+              searchQuery={query}
+              onOpenPerson={onOpenPerson}
+              onQuickPayFull={onQuickPayFull}
+            />
+          ) : batchGroups.length === 0 ? (
             <div className="empty-state">
               <Layers size={28} color="var(--brand-primary-text)" />
               <h3>No active batches yet</h3>
