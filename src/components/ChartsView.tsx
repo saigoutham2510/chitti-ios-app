@@ -1034,20 +1034,66 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                   >
                     <ShieldCheck size={13} /> Organizer Profit • Not Shared
                   </span>
-                  <span
+                  <select
+                    aria-label="Select chit amount (1 to 10 Lakhs)"
                     className="num"
+                    value={
+                      organizerMetrics.durationMonths === 25
+                        ? '3L-25'
+                        : matchedLakh && matchedLakh >= 1 && matchedLakh <= 10 && organizerMetrics.durationMonths === 20
+                        ? `${matchedLakh}L-20`
+                        : 'other'
+                    }
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (v === '3L-25') {
+                        setIsCustomOpen(false);
+                        applyValueAndDuration(300000, 25);
+                        return;
+                      }
+                      const m = v.match(/^(\d+)L-20$/);
+                      if (m) {
+                        setIsCustomOpen(false);
+                        applyValueAndDuration(Number(m[1]) * 100000, 20);
+                      }
+                    }}
                     style={{
-                      background: 'rgba(255, 255, 255, 0.14)',
-                      border: '1px solid rgba(255, 255, 255, 0.24)',
+                      background: 'rgba(255, 255, 255, 0.16)',
+                      border: '1px solid rgba(255, 255, 255, 0.28)',
                       borderRadius: 999,
-                      padding: '3px 9px',
-                      fontSize: 11.5,
+                      padding: '4px 10px',
+                      fontSize: 12,
                       fontWeight: 700,
                       color: '#ffffff',
+                      cursor: 'pointer',
+                      outline: 'none',
                     }}
                   >
-                    {plan.shortLabel} • {organizerMetrics.durationMonths}m
-                  </span>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((l) => (
+                      <option
+                        key={l}
+                        value={`${l}L-20`}
+                        style={{ color: '#141c18', background: '#ffffff' }}
+                      >
+                        ₹{l}L • 20m
+                      </option>
+                    ))}
+                    <option
+                      value="3L-25"
+                      style={{ color: '#141c18', background: '#ffffff' }}
+                    >
+                      ₹3L Fixed • 25m
+                    </option>
+                    {(organizerMetrics.durationMonths !== 25 &&
+                      (!matchedLakh || matchedLakh > 10 || organizerMetrics.durationMonths !== 20)) && (
+                      <option
+                        value="other"
+                        style={{ color: '#141c18', background: '#ffffff' }}
+                      >
+                        {plan.shortLabel} • {organizerMetrics.durationMonths}m
+                      </option>
+                    )}
+                  </select>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
