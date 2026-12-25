@@ -41,7 +41,7 @@ import { composeCombinedMemberReminderMessage, openWhatsApp } from '../utils/wha
 import type { BatchPrefillTemplate } from './AddChitSheet';
 import { BottomSheet } from './BottomSheet';
 import { ImportContactsSheet } from './ImportContactsSheet';
-import { PendingInterestSheet } from './PendingInterestSheet';
+import { InlinePendingInterestBox } from './PendingInterestSheet';
 
 interface PeopleViewProps {
   data: AppData;
@@ -904,8 +904,14 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                             type="button"
                             className="btn btn-secondary btn-sm"
                             style={{
-                              background: 'var(--brand-gold-soft)',
-                              color: 'var(--brand-gold-ink-strong)',
+                              background:
+                                interestCalcMemberId === row.member.id
+                                  ? 'var(--brand-gold)'
+                                  : 'var(--brand-gold-soft)',
+                              color:
+                                interestCalcMemberId === row.member.id
+                                  ? '#ffffff'
+                                  : 'var(--brand-gold-ink-strong)',
                               width: 32,
                               height: 32,
                               minHeight: 32,
@@ -913,7 +919,11 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                             }}
                             title={`Calculate interest on ${formatINR(row.combinedPendingDue)} pending`}
                             aria-label={`Calculate pending interest for ${row.member.name}`}
-                            onClick={() => setInterestCalcMemberId(row.member.id)}
+                            onClick={() =>
+                              setInterestCalcMemberId((cur) =>
+                                cur === row.member.id ? null : row.member.id
+                              )
+                            }
                           >
                             <Calculator size={14} />
                           </button>
@@ -1022,6 +1032,17 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                     </div>
                     <ChevronRight size={16} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
                   </button>
+
+                  {interestCalcMemberId === row.member.id && (
+                    <InlinePendingInterestBox
+                      member={row.member}
+                      chits={row.chits}
+                      loans={data.loans.filter((l) => l.memberId === row.member.id)}
+                      organizerName={data.settings.organizerName}
+                      onClose={() => setInterestCalcMemberId(null)}
+                      onShowToast={onShowToast}
+                    />
+                  )}
                 </div>
               ))}
             </div>
@@ -1613,25 +1634,6 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         onBulkUpdatePhones={onBulkUpdatePhones}
         onAddPerson={onAddPerson}
         onContactsUpdated={(list) => setSavedContacts(list)}
-        onShowToast={onShowToast}
-      />
-
-      {/* Pending Amount Interest Calculator Dialog */}
-      <PendingInterestSheet
-        open={Boolean(interestCalcMemberId)}
-        onClose={() => setInterestCalcMemberId(null)}
-        member={interestCalcMemberId ? memberMap.get(interestCalcMemberId) ?? null : null}
-        chits={
-          interestCalcMemberId
-            ? data.chits.filter((c) => c.memberId === interestCalcMemberId)
-            : []
-        }
-        loans={
-          interestCalcMemberId
-            ? data.loans.filter((l) => l.memberId === interestCalcMemberId)
-            : []
-        }
-        organizerName={data.settings.organizerName}
         onShowToast={onShowToast}
       />
     </div>
