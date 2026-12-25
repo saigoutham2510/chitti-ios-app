@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Award,
+  Calculator,
   Check,
   ChevronDown,
   ChevronRight,
@@ -40,6 +41,7 @@ import { composeCombinedMemberReminderMessage, openWhatsApp } from '../utils/wha
 import type { BatchPrefillTemplate } from './AddChitSheet';
 import { BottomSheet } from './BottomSheet';
 import { ImportContactsSheet } from './ImportContactsSheet';
+import { PendingInterestSheet } from './PendingInterestSheet';
 
 interface PeopleViewProps {
   data: AppData;
@@ -96,6 +98,7 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
   const [phoneDrafts, setPhoneDrafts] = useState<Record<string, string>>({});
   const [showImportContacts, setShowImportContacts] = useState(false);
   const [savedContacts, setSavedContacts] = useState<ImportedPhoneContact[]>(() => loadSavedContacts());
+  const [interestCalcMemberId, setInterestCalcMemberId] = useState<string | null>(null);
 
   const memberMap = useMemo(() => new Map(data.members.map((m) => [m.id, m])), [data.members]);
 
@@ -899,6 +902,23 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
                           </button>
                           <button
                             type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{
+                              background: 'var(--brand-gold-soft)',
+                              color: 'var(--brand-gold-ink-strong)',
+                              width: 32,
+                              height: 32,
+                              minHeight: 32,
+                              padding: 0,
+                            }}
+                            title={`Calculate interest on ${formatINR(row.combinedPendingDue)} pending`}
+                            aria-label={`Calculate pending interest for ${row.member.name}`}
+                            onClick={() => setInterestCalcMemberId(row.member.id)}
+                          >
+                            <Calculator size={14} />
+                          </button>
+                          <button
+                            type="button"
                             className="btn btn-whatsapp btn-sm"
                             style={{
                               width: 32,
@@ -1593,6 +1613,25 @@ export const PeopleView: React.FC<PeopleViewProps> = ({
         onBulkUpdatePhones={onBulkUpdatePhones}
         onAddPerson={onAddPerson}
         onContactsUpdated={(list) => setSavedContacts(list)}
+        onShowToast={onShowToast}
+      />
+
+      {/* Pending Amount Interest Calculator Dialog */}
+      <PendingInterestSheet
+        open={Boolean(interestCalcMemberId)}
+        onClose={() => setInterestCalcMemberId(null)}
+        member={interestCalcMemberId ? memberMap.get(interestCalcMemberId) ?? null : null}
+        chits={
+          interestCalcMemberId
+            ? data.chits.filter((c) => c.memberId === interestCalcMemberId)
+            : []
+        }
+        loans={
+          interestCalcMemberId
+            ? data.loans.filter((l) => l.memberId === interestCalcMemberId)
+            : []
+        }
+        organizerName={data.settings.organizerName}
         onShowToast={onShowToast}
       />
     </div>

@@ -50,6 +50,7 @@ import {
 import { shareOrDownloadMemberStatementImage } from '../utils/statementCardImage';
 import { BankAccountPicker, getEffectiveBankAccounts } from './BankAccountPicker';
 import { BottomSheet } from './BottomSheet';
+import { PendingInterestSheet } from './PendingInterestSheet';
 import { PersonLoansSection } from './PersonLoansSection';
 
 interface PersonDetailViewProps {
@@ -120,6 +121,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
 
   // Edit Person Modal
   const [showEditPerson, setShowEditPerson] = useState(false);
+  const [showPendingInterest, setShowPendingInterest] = useState(false);
   const [editName, setEditName] = useState(member.name);
   const [editPhone, setEditPhone] = useState(member.phone);
   const [editRef, setEditRef] = useState(member.referredBy ?? '');
@@ -621,6 +623,19 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
               >
                 <CheckCheck size={14} />
                 Pay All
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{
+                  background: 'rgba(245, 223, 162, 0.22)',
+                  color: '#f5dfa2',
+                  border: '1px solid rgba(245, 223, 162, 0.35)',
+                }}
+                onClick={() => setShowPendingInterest(true)}
+              >
+                <Calculator size={13} />
+                + Interest
               </button>
             </div>
           )}
@@ -2579,6 +2594,17 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
           </button>
         </form>
       </BottomSheet>
+
+      {/* Pending Amount Interest Calculator Dialog */}
+      <PendingInterestSheet
+        open={showPendingInterest}
+        onClose={() => setShowPendingInterest(false)}
+        member={member}
+        chits={chits}
+        loans={loans}
+        organizerName={organizerName}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 };
