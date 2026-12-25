@@ -160,11 +160,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleDisableFaceId = () => {
     clearBiometricCredential();
     setBioRegistered(false);
+    setPinEnabled(false);
     onUpdateSettings({
       ...data.settings,
       biometricEnabled: false,
+      passcodeEnabled: false,
     });
-    onShowToast('Face ID disabled (PIN still active)');
+    onShowToast('Face ID lock turned off');
   };
 
   const handleSaveProfile = (e: React.FormEvent) => {
@@ -353,9 +355,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </p>
               <p className="helper-text">
                 {data.settings.biometricEnabled && bioRegistered
-                  ? 'Tap Face ID on lock screen to unlock instantly'
+                  ? 'Face ID only — 4-digit PIN is removed while Face ID is active'
                   : bioSupported
-                  ? 'Tap Enable to unlock Jade with your iPhone Face ID'
+                  ? 'Tap Enable to unlock Jade with Face ID (no separate PIN needed)'
                   : 'Tap to register Face ID (iPhone Safari / Home Screen)'}
               </p>
             </div>
@@ -383,32 +385,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
 
-        {/* 4-Digit PIN Setup */}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <div className="field-group" style={{ flex: 1 }}>
-            <label className="field-label" htmlFor="set-pin">
-              4-Digit PIN {pinEnabled ? '(Active)' : '(Optional Backup)'}
-            </label>
-            <input
-              id="set-pin"
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              className="field-input num"
-              value={pinCode}
-              onChange={(e) => setPinCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder="4 digits"
-            />
+        {/* 4-Digit PIN Setup (hidden completely when Face ID is active) */}
+        {!(data.settings.biometricEnabled && bioRegistered) && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+            <div className="field-group" style={{ flex: 1 }}>
+              <label className="field-label" htmlFor="set-pin">
+                4-Digit PIN {pinEnabled ? '(Active)' : '(For devices without Face ID)'}
+              </label>
+              <input
+                id="set-pin"
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                className="field-input num"
+                value={pinCode}
+                onChange={(e) => setPinCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="4 digits"
+              />
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ minHeight: 42, padding: '0 14px' }}
+              onClick={handleSavePinOnly}
+            >
+              Save PIN
+            </button>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            style={{ minHeight: 42, padding: '0 14px' }}
-            onClick={handleSavePinOnly}
-          >
-            Save PIN
-          </button>
-        </div>
+        )}
 
         {pinEnabled && (
           <button
