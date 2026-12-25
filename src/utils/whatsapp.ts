@@ -167,62 +167,102 @@ export function composeChitPlanExplanationMessage(plan: {
 
   const postLiftMonthly = plan.baseInstallment + plan.postLiftExtra;
   const lastMonth = plan.durationMonths;
-  const lastPayout = getPayout(lastMonth);
-  const fullBaseTotal = plan.baseInstallment * lastMonth;
-  const waitingBonus = lastPayout - fullBaseTotal;
-  const sampleLiftMonth = Math.min(4, Math.max(1, lastMonth - 1));
-  const sampleLiftPayout = getPayout(sampleLiftMonth);
+  const isFixed = plan.postLiftExtra === 0;
 
-  const scheduleLines: string[] = [];
+  const getTotalPaid = (liftMonth: number) =>
+    liftMonth * plan.baseInstallment + Math.max(0, lastMonth - liftMonth) * postLiftMonthly;
+
+  const month1Payout = getPayout(1);
+  const month1Paid = getTotalPaid(1);
+  const month1Net = month1Payout - month1Paid;
+
+  const lastPayout = getPayout(lastMonth);
+  const lastPaid = getTotalPaid(lastMonth);
+  const lastNet = lastPayout - lastPaid;
+
+  let breakEvenMonth: number | null = null;
   for (let m = 1; m <= lastMonth; m++) {
-    const num = String(m).padStart(2, '0');
-    scheduleLines.push(`Month ${num}  →  *${formatINR(getPayout(m))}*`);
+    if (getPayout(m) - getTotalPaid(m) >= 0) {
+      breakEvenMonth = m;
+      break;
+    }
   }
 
-  const isFixed = plan.postLiftExtra === 0;
+  const fmtNet = (net: number): string => {
+    if (net === 0) return '₹0 (Even)';
+    return `${net > 0 ? '+' : '-'}${formatINR(Math.abs(net))}`;
+  };
+
+  // Build narrow (~29-char) monospace table that NEVER wraps on iPhone WhatsApp
+  const payoutStrs: string[] = [];
+  const netStrs: string[] = [];
+  for (let m = 1; m <= lastMonth; m++) {
+    const p = getPayout(m);
+    const net = p - getTotalPaid(m);
+    payoutStrs.push(formatINR(p));
+    netStrs.push(fmtNet(net));
+  }
+  const colPayoutW = Math.max(6, ...payoutStrs.map((s) => s.length));
+  const colNetW = Math.max(7, ...netStrs.map((s) => s.length));
+
+  const tableLines: string[] = [
+    `Mo │ ${'Payout'.padEnd(colPayoutW)} │ ${'Net P/L'.padEnd(colNetW)}`,
+    `───┼─${'─'.repeat(colPayoutW)}─┼─${'─'.repeat(colNetW)}`,
+  ];
+  for (let m = 1; m <= lastMonth; m++) {
+    const num = String(m).padStart(2, '0');
+    const pStr = payoutStrs[m - 1].padEnd(colPayoutW);
+    const nStr = netStrs[m - 1];
+    tableLines.push(`${num} │ ${pStr} │ ${nStr}`);
+  }
+
+  const exampleLines: string[] = [
+    `• *Early (Month 1):* Get *${formatINR(month1Payout)}* | Pay ${formatINR(month1Paid)} _(${fmtNet(month1Net)})_`,
+  ];
+  if (breakEvenMonth && breakEvenMonth > 1 && breakEvenMonth < lastMonth) {
+    const bePayout = getPayout(breakEvenMonth);
+    const bePaid = getTotalPaid(breakEvenMonth);
+    const beNet = bePayout - bePaid;
+    exampleLines.push(
+      `• *Break-Even (Month ${breakEvenMonth}):* Get *${formatINR(bePayout)}* | Pay ${formatINR(bePaid)} _(${fmtNet(beNet)})_`
+    );
+  }
+  exampleLines.push(
+    `• *Wait till End (Month ${lastMonth}):* Get *${formatINR(lastPayout)}* | Pay ${formatINR(lastPaid)} _(${fmtNet(lastNet)})_`
+  );
+
   const lines = [
-    `*${formatINR(plan.chitValue)} Chit Plan — Full Details & Process*`,
+    `💎 *${formatINR(plan.chitValue)} CHIT PLAN (${lastMonth} Months${isFixed ? ' • Fixed' : ''})*`,
+    `━━━━━━━━━━━━━━━━━━━━`,
     ``,
-    `*Quick Summary*`,
-    `• Chit Value: *${formatINR(plan.chitValue)}*`,
-    `• Duration: *${lastMonth} Months* (${lastMonth} Members)`,
-    isFixed
-      ? `• Fixed Monthly Payment: *${formatINR(plan.baseInstallment)} / month* (stays fixed even after lifting)`
-      : `• Regular Monthly Payment: *${formatINR(plan.baseInstallment)} / month*`,
+    `📌 *PLAN SUMMARY*`,
+    `• Chit Value : *${formatINR(plan.chitValue)}*`,
+    `• Duration   : *${lastMonth} Months* (${lastMonth} Members)`,
     ...(isFixed
-      ? []
+      ? [`• Monthly    : *${formatINR(plan.baseInstallment)}/mo* (Fixed even after lift)`]
       : [
-          `• After Lifting (from next month): *${formatINR(postLiftMonthly)} / month* (+${formatINR(plan.postLiftExtra)} extra)`,
+          `• Before Lift: *${formatINR(plan.baseInstallment)}/mo*`,
+          `• After Lift : *${formatINR(postLiftMonthly)}/mo* (+${formatINR(plan.postLiftExtra)}/mo)`,
         ]),
-    `• Payout Starts at *${formatINR(getPayout(1))}* (Month 1) and grows *+${formatINR(plan.monthlyIncrement)}/month* up to *${formatINR(lastPayout)}* (Month ${lastMonth})`,
+    `• Due Window : *1st – 10th* of every month`,
+    `• Pay Modes  : *UPI / Bank / Cash*`,
     ``,
-    `*How It Works (Step-by-Step)*`,
-    `1) *Monthly Saving:* All ${lastMonth} members pay *${formatINR(plan.baseInstallment)}* every month on time.`,
-    `2) *Fixed Monthly Payout (No Bidding):* Each month, one member lifts the chit and receives the exact fixed amount from the table below—no auction or guessing.`,
-    ...(isFixed
-      ? [
-          `3) *Same Fixed Amount After You Lift:* Your monthly payment stays fixed at *${formatINR(plan.baseInstallment)} / month* for all ${lastMonth} months — no extra increase after lifting.`,
-        ]
-      : [
-          `3) *Payment Rule After You Lift:*`,
-          `   • Before lifting: pay *${formatINR(plan.baseInstallment)} / month*`,
-          `   • In your lift month: pay regular *${formatINR(plan.baseInstallment)}*`,
-          `   • From the *very next month onwards*: pay *${formatINR(postLiftMonthly)} / month* until Month ${lastMonth}`,
-        ]),
-    `4) *Fair Rules:* Each slot can be lifted once in the ${lastMonth}-month cycle, and monthly payments continue regularly until all ${lastMonth} months complete.`,
-    ``,
-    `*Two Simple Examples*`,
+    `✅ *HOW IT WORKS (3 STEPS)*`,
+    `1️⃣ Pay *${formatINR(plan.baseInstallment)}* every month (1st–10th).`,
+    `2️⃣ Lift in any month you need cash — fixed payout, *no bidding*.`,
     isFixed
-      ? `• *If you need money early (Month ${sampleLiftMonth}):* You get *${formatINR(sampleLiftPayout)}*. You continue paying the same fixed ${formatINR(plan.baseInstallment)}/mo until Month ${lastMonth}.`
-      : `• *If you need money early (Month ${sampleLiftMonth}):* You get *${formatINR(sampleLiftPayout)}*. You pay ${formatINR(plan.baseInstallment)}/mo for Months 1–${sampleLiftMonth}, then ${formatINR(postLiftMonthly)}/mo from Month ${sampleLiftMonth + 1} to Month ${lastMonth}.`,
-    `• *If you save till the end (Month ${lastMonth}):* You pay ${formatINR(plan.baseInstallment)}/mo for all ${lastMonth} months (*${formatINR(fullBaseTotal)}* total) and receive *${formatINR(lastPayout)}*${waitingBonus > 0 ? ` — an extra *${formatINR(waitingBonus)}* bonus for waiting!` : `.`}`,
+      ? `3️⃣ Even after lifting, your payment stays *${formatINR(plan.baseInstallment)}/mo* till Month ${lastMonth}.`
+      : `3️⃣ From the *next month after lifting*, pay *${formatINR(postLiftMonthly)}/mo* till Month ${lastMonth}.`,
     ``,
-    `*Month-by-Month Payout Chart*`,
-    ...scheduleLines,
+    `💡 *PROFIT vs EARLY-LIFT EXAMPLES*`,
+    ...exampleLines,
     ``,
-    isFixed
-      ? `_Note: Monthly payment stays fixed at ${formatINR(plan.baseInstallment)}/month for all ${lastMonth} months even after lifting._`
-      : `_Note: Once you lift the chit, from the next month onwards you pay an extra ${formatINR(plan.postLiftExtra)}/month (total ${formatINR(postLiftMonthly)}/month)._`,
+    `📊 *PAYOUT & PROFIT/COST CHART*`,
+    '```',
+    ...tableLines,
+    '```',
+    ``,
+    `_Payout grows +${formatINR(plan.monthlyIncrement)} every month. Reply to confirm your slot!_`,
   ];
 
   return lines.join('\n');

@@ -51,6 +51,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
   const [month1Payout, setMonth1Payout] = useState(95000);
   const [monthlyIncrement, setMonthlyIncrement] = useState(1000);
   const [simMonth, setSimMonth] = useState(1);
+  const [showSharePreview, setShowSharePreview] = useState(false);
 
   const applyValueAndDuration = (val: number, dur: number) => {
     const safeDur = Math.max(2, Math.min(60, Math.round(dur) || 20));
@@ -230,14 +231,47 @@ export const ChartsView: React.FC<ChartsViewProps> = ({ onShowToast }) => {
           gap: 10,
         }}
       >
-        <div>
-          <p className="row-title" style={{ color: 'var(--whatsapp)', fontSize: 14.5 }}>
-            Share {formatINR(plan.chitValue)} Chit Plan on WhatsApp
-          </p>
-          <p className="helper-text" style={{ color: 'var(--whatsapp-ink)' }}>
-            One-click message with simple rules, real-life examples, and the full {plan.durationMonths}-month payout chart.
-          </p>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+          <div>
+            <p className="row-title" style={{ color: 'var(--whatsapp)', fontSize: 14.5 }}>
+              Share {formatINR(plan.chitValue)} Chit Plan on WhatsApp
+            </p>
+            <p className="helper-text" style={{ color: 'var(--whatsapp-ink)' }}>
+              Clean summary, 3-step guide, profit/cost examples &amp; aligned {plan.durationMonths}-month payout chart.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="section-action"
+            style={{ color: 'var(--whatsapp)', fontSize: 12, flexShrink: 0 }}
+            onClick={() => setShowSharePreview((v) => !v)}
+          >
+            {showSharePreview ? 'Hide' : 'Preview'}
+          </button>
         </div>
+
+        {showSharePreview && (
+          <pre
+            style={{
+              margin: 0,
+              padding: '10px 11px',
+              borderRadius: 11,
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
+              color: 'var(--ink-primary)',
+              fontSize: 11.5,
+              lineHeight: 1.48,
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+              maxHeight: 280,
+              overflowY: 'auto',
+            }}
+          >
+            {composeChitPlanExplanationMessage(plan)}
+          </pre>
+        )}
+
         <div style={{ display: 'flex', gap: 8 }}>
           <button
             type="button"
