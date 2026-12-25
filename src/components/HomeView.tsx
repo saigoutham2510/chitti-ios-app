@@ -85,7 +85,6 @@ interface UnifiedOverdueItem {
 export const HomeView: React.FC<HomeViewProps> = ({
   data,
   onOpenPerson,
-  onOpenPeopleTab,
   onOpenPayouts,
   onOpenAddChit,
   onOpenInterest,
@@ -1419,62 +1418,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
       </section>
 
-      {/* People Overview */}
-      <section>
-        <div className="section-header">
-          <h2 className="section-title">People ({data.members.length})</h2>
-          <button type="button" className="section-action" onClick={onOpenPeopleTab}>
-            View All <ArrowRight size={14} />
-          </button>
-        </div>
-
-        {data.members.length === 0 ? (
+      {/* First-run Empty State when no people have been added yet */}
+      {data.members.length === 0 && (
+        <section>
           <div className="empty-state">
             <Users size={28} color="var(--brand-primary-text)" />
             <h3>No People Added Yet</h3>
             <p>Add a person and attach their ₹1L, ₹2L, ₹5L, ₹10L, or custom chits directly.</p>
             <button type="button" className="btn btn-primary" onClick={onOpenAddChit}>
               <Plus size={16} />
-              Add Person & Chit
+              Add Person &amp; Chit
             </button>
           </div>
-        ) : (
-          <div className="list-card">
-            {data.members.slice(0, 6).map((m) => {
-              const personChits = data.chits.filter(
-                (c) => c.memberId === m.id && c.status === 'active'
-              );
-              let due = 0;
-              for (const c of personChits) {
-                due += getChitMonthState(c, c.currentMonth).remaining;
-              }
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  className="list-row"
-                  style={{ width: '100%', textAlign: 'left' }}
-                  onClick={() => onOpenPerson(m.id)}
-                >
-                  <div className="row-main">
-                    <p className="row-title">{m.name}</p>
-                    <p className="row-meta num">
-                      {personChits.length === 0
-                        ? 'No active chits'
-                        : personChits
-                            .map((c) => `${formatCompactINR(c.chitValue)} (${c.startMonth})`)
-                            .join(' • ')}
-                    </p>
-                  </div>
-                  <span className={`badge ${due > 0 ? 'badge-pending' : 'badge-paid'} num`}>
-                    {due > 0 ? `${formatINR(due)} due` : 'Paid'}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
+        </section>
+      )}
 
       <Suspense fallback={null}>
         {showReminderQueue && (
