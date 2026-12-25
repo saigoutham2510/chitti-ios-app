@@ -69,7 +69,7 @@ export async function renderMemberStatementBlob({
 
   const chitHeights = displayChits.map((c) => {
     const rows = Math.ceil(c.durationMonths / cols);
-    return 88 + rows * cellH + Math.max(0, rows - 1) * cellGap + 18;
+    return 104 + rows * cellH + Math.max(0, rows - 1) * cellGap + 18;
   });
 
   const loanBlockH = activeLoans.length > 0 ? 44 + activeLoans.length * 64 + 10 : 0;
@@ -196,21 +196,31 @@ export async function renderMemberStatementBlob({
     ctx.fillStyle = c.liftMonth !== null ? '#92400e' : '#0e4d3a';
     ctx.fillText(statusBadge, W - pad - 18 - sbW + 9, y + 28);
 
+    const startMonthLabel = getCalendarMonthLabel(c.startMonth, 1);
+    const endMonthLabel = getCalendarMonthLabel(c.startMonth, c.durationMonths);
+    ctx.fillStyle = '#0e4d3a';
+    ctx.font = `700 12.5px ${fontSans}`;
+    ctx.fillText(
+      `Start: ${startMonthLabel}   •   End: ${endMonthLabel}   (${c.durationMonths} Months)`,
+      pad + 18,
+      y + 49
+    );
+
     const rateInfo = isFixed
-      ? `${formatINR(c.baseInstallment)}/mo Fixed • Month ${c.currentMonth}/${c.durationMonths} (${getCalendarMonthLabel(c.startMonth, c.currentMonth)})`
-      : `Pre ${formatINR(c.baseInstallment)}/mo • Post ${formatINR(c.baseInstallment + c.postLiftExtra)}/mo • M${c.currentMonth}/${c.durationMonths}`;
+      ? `${formatINR(c.baseInstallment)}/mo Fixed • Running M${c.currentMonth}/${c.durationMonths} (${getCalendarMonthLabel(c.startMonth, c.currentMonth)})`
+      : `Pre ${formatINR(c.baseInstallment)}/mo • Post ${formatINR(c.baseInstallment + c.postLiftExtra)}/mo • Running M${c.currentMonth}/${c.durationMonths}`;
     ctx.fillStyle = '#4b5563';
-    ctx.font = `600 12px ${fontSans}`;
-    ctx.fillText(rateInfo, pad + 18, y + 51);
+    ctx.font = `600 11.8px ${fontSans}`;
+    ctx.fillText(rateInfo, pad + 18, y + 68);
 
     // Legend line
     ctx.fillStyle = '#6b7280';
     ctx.font = `600 11px ${fontSans}`;
-    ctx.fillText('Green = Paid (with mode)   •   Red = Due   •   Grey = Upcoming', pad + 18, y + 71);
+    ctx.fillText('Green = Paid (with mode)   •   Red = Due   •   Grey = Upcoming', pad + 18, y + 87);
 
     // Month Grid
     const gridX = pad + 18;
-    const gridY = y + 84;
+    const gridY = y + 100;
     const cellW = (W - pad * 2 - 36 - cellGap * (cols - 1)) / cols;
 
     for (let m = 1; m <= c.durationMonths; m++) {
