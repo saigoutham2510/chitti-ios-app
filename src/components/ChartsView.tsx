@@ -15,8 +15,16 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import type { Member, PersonChit } from '../types';
-import { formatCompactINR, formatINR, getMonthPayout, simulateLift } from '../utils/chitMath';
-import { isFixedThreeLakhChit, normalizeChitRecord } from '../utils/storage';
+import {
+  formatCompactINR,
+  formatINR,
+  getFixedDefaultMonthly,
+  getMonthPayout,
+  isFixedChit,
+  isFixedChitValue,
+  simulateLift,
+} from '../utils/chitMath';
+import { normalizeChitRecord } from '../utils/storage';
 import { composeChitPlanExplanationMessage, openWhatsApp } from '../utils/whatsapp';
 import { shareOrDownloadChitPlanImage } from '../utils/planCardImage';
 import stepSavingImg from '../assets/charts/step-saving.webp';
@@ -31,7 +39,6 @@ interface ChartsViewProps {
 }
 
 const LAKH_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
-const FIXED_25_DEFAULT_MONTHLY = 15750;
 
 interface OrganizerPlanMetrics {
   durationMonths: number;
@@ -95,8 +102,10 @@ const REFERENCE_PLANS: Array<{
   { id: '1L-20', label: '₹1L (20m Regular)', chitValue: 100000, durationMonths: 20 },
   { id: '2L-20', label: '₹2L (20m Regular)', chitValue: 200000, durationMonths: 20 },
   { id: '3L-20', label: '₹3L (20m Regular)', chitValue: 300000, durationMonths: 20 },
-  { id: '3L-25', label: '₹3L Fixed (25m)', chitValue: 300000, durationMonths: 25 },
+  { id: '3L-25', label: '₹3L Fixed (25m • ₹15,750/mo)', chitValue: 300000, durationMonths: 25 },
   { id: '5L-20', label: '₹5L (20m Regular)', chitValue: 500000, durationMonths: 20 },
+  { id: '6L-20', label: '₹6L (20m Regular)', chitValue: 600000, durationMonths: 20 },
+  { id: '6L-25', label: '₹6L Fixed (25m • ₹32,000/mo)', chitValue: 600000, durationMonths: 25 },
   { id: '10L-20', label: '₹10L (20m Regular)', chitValue: 1000000, durationMonths: 20 },
   { id: '15L-20', label: '₹15L (20m Regular)', chitValue: 1500000, durationMonths: 20 },
 ];
@@ -139,15 +148,17 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
 
   const applyValueAndDuration = (val: number, dur: number) => {
     const safeDur = Math.max(2, Math.min(60, Math.round(dur) || 20));
-    // Fixed (25 months) is exclusively ₹3 Lakhs
-    const safeVal = safeDur === 25 ? 300000 : Math.max(0, Math.round(val));
+    const roundedVal = Math.max(0, Math.round(val));
+    // Fixed (25 months) is available for ₹3 Lakhs (₹15,750/mo) and ₹6 Lakhs (₹32,000/mo)
+    const safeVal = safeDur === 25 ? (isFixedChitValue(roundedVal) ? roundedVal : 300000) : roundedVal;
     setChitValue(safeVal);
     setDurationMonths(safeDur);
     if (safeVal > 0) {
-      const nextBase = safeDur === 25 ? FIXED_25_DEFAULT_MONTHLY : Math.round(safeVal / safeDur);
+      const isFixed = safeDur === 25 && isFixedChitValue(safeVal);
+      const nextBase = isFixed ? getFixedDefaultMonthly(safeVal) : Math.round(safeVal / safeDur);
       setBaseInstallment(nextBase);
-      setPostLiftExtra(safeDur === 25 ? 0 : Math.round(safeVal * 0.01));
-      setMonth1Payout(Math.round(safeVal * 0.95));
+      setPostLiftExtra(isFixed ? 0 : Math.round(safeVal * 0.01));
+      setMonth1Payout(isFixed ? safeVal : Math.round(safeVal * 0.95));
       setMonthlyIncrement(Math.round(safeVal * 0.01));
     }
   };
@@ -167,7 +178,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     const l = Number(val);
     if (l >= 1 && l <= 15) {
       setIsCustomOpen(false);
-      const nextDur = durationMonths === 25 && l !== 3 ? 20 : durationMonths;
+      const nextDur = durationMonths === 25 && !isFixedChitValue(l * 100000) ? 20 : durationMonths;
       applyValueAndDuration(l * 100000, nextDur);
     }
   };
@@ -210,15 +221,15 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
   const referencePlanRows = useMemo(
     () =>
       REFERENCE_PLANS.map((ref) => {
-        const isFixed = ref.durationMonths === 25;
+        const isFixed = isFixedChit(ref);
         const spec = {
           chitValue: ref.chitValue,
           durationMonths: ref.durationMonths,
           baseInstallment: isFixed
-            ? FIXED_25_DEFAULT_MONTHLY
+            ? getFixedDefaultMonthly(ref.chitValue)
             : Math.round(ref.chitValue / ref.durationMonths),
           postLiftExtra: isFixed ? 0 : Math.round(ref.chitValue * 0.01),
-          month1Payout: Math.round(ref.chitValue * 0.95),
+          month1Payout: isFixed ? ref.chitValue : Math.round(ref.chitValue * 0.95),
           monthlyIncrement: Math.round(ref.chitValue * 0.01),
         };
         return {
@@ -229,7 +240,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     []
   );
 
-  // Live long-run organizer profit — Regular (20m, ₹1L units) & Fixed (₹3L, 25m) calculated separately
+  // Live long-run organizer profit — Regular (20m, ₹1L units) & Fixed (₹3L & ₹6L, 25m) calculated separately
   const portfolioProfit = useMemo(() => {
     const active = chits.filter((c) => c.status === 'active').map(normalizeChitRecord);
     const memberNameById = new Map(members.map((m) => [m.id, m.name]));
@@ -386,11 +397,11 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     };
 
     const regular = buildPool(
-      active.filter((c) => !isFixedThreeLakhChit(c)),
+      active.filter((c) => !isFixedChit(c)),
       false
     );
     const fixed = buildPool(
-      active.filter((c) => isFixedThreeLakhChit(c)),
+      active.filter((c) => isFixedChit(c)),
       true
     );
 
@@ -455,7 +466,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
         </p>
       </div>
 
-      {/* Plan Switcher: 1–15 Lakhs Dropdown + "+ ₹50k" + 20/25 Months Switch */}
+      {/* Plan Switcher: 1–15 Lakhs Dropdown + "+ ₹50k" + 20m Regular / ₹3L Fixed / ₹6L Fixed */}
       <div className="card list-stack" style={{ gap: 10 }}>
         <div className="field-group">
           <label className="field-label" htmlFor="chart-lakh-select">
@@ -500,14 +511,21 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
             className={`segmented-btn ${durationMonths === 20 ? 'active' : ''}`}
             onClick={() => applyValueAndDuration(chitValue, 20)}
           >
-            20 Months (Regular)
+            20m Regular
           </button>
           <button
             type="button"
-            className={`segmented-btn ${durationMonths === 25 ? 'active' : ''}`}
+            className={`segmented-btn ${durationMonths === 25 && chitValue === 300000 ? 'active' : ''}`}
             onClick={() => applyValueAndDuration(300000, 25)}
           >
-            ₹3L Fixed (25 Mos)
+            ₹3L Fixed (25m)
+          </button>
+          <button
+            type="button"
+            className={`segmented-btn ${durationMonths === 25 && chitValue === 600000 ? 'active' : ''}`}
+            onClick={() => applyValueAndDuration(600000, 25)}
+          >
+            ₹6L Fixed (25m)
           </button>
         </div>
       </div>
@@ -524,7 +542,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                 value={String(chitValue)}
                 onChange={(e) => {
                   const v = parseCleanInt(e.target.value);
-                  const nextDur = durationMonths === 25 && v !== 300000 ? 20 : durationMonths;
+                  const nextDur = durationMonths === 25 && !isFixedChitValue(v) ? 20 : durationMonths;
                   applyValueAndDuration(v, nextDur);
                 }}
               />
@@ -785,7 +803,9 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
               />
               <span className="chart-story-badge">Step 2</span>
               <span className="chart-story-chip num">
-                +{formatINR(plan.monthlyIncrement)} / month
+                {isFixedChit(plan)
+                  ? `${formatCompactINR(getMonthPayout(plan, 1))} → ${formatCompactINR(lastMonthPayout)}`
+                  : `+${formatINR(plan.monthlyIncrement)} / month`}
               </span>
             </div>
             <div className="chart-story-body">
@@ -1037,15 +1057,28 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                     <ShieldCheck size={13} /> Organizer Profit • Not Shared
                   </span>
                   <select
-                    aria-label="Select chit amount (1 to 10 Lakhs)"
+                    aria-label="Select chit plan"
                     className="num"
                     value={
-                      matchedLakh && matchedLakh >= 1 && matchedLakh <= 10 && organizerMetrics.durationMonths === 20
+                      isFixedChit(plan)
+                        ? `${plan.chitValue === 600000 ? '6L' : '3L'}-25`
+                        : matchedLakh && matchedLakh >= 1 && matchedLakh <= 10 && organizerMetrics.durationMonths === 20
                         ? `${matchedLakh}L-20`
                         : 'other'
                     }
                     onChange={(e) => {
-                      const m = e.target.value.match(/^(\d+)L-20$/);
+                      const val = e.target.value;
+                      if (val === '3L-25') {
+                        setIsCustomOpen(false);
+                        applyValueAndDuration(300000, 25);
+                        return;
+                      }
+                      if (val === '6L-25') {
+                        setIsCustomOpen(false);
+                        applyValueAndDuration(600000, 25);
+                        return;
+                      }
+                      const m = val.match(/^(\d+)L-20$/);
                       if (m) {
                         setIsCustomOpen(false);
                         applyValueAndDuration(Number(m[1]) * 100000, 20);
@@ -1072,14 +1105,18 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                         ₹{l}L • 20m
                       </option>
                     ))}
-                    {(!matchedLakh || matchedLakh > 10 || organizerMetrics.durationMonths !== 20) && (
+                    <option value="3L-25" style={{ color: '#141c18', background: '#ffffff' }}>
+                      ₹3L Fixed • 25m
+                    </option>
+                    <option value="6L-25" style={{ color: '#141c18', background: '#ffffff' }}>
+                      ₹6L Fixed • 25m
+                    </option>
+                    {!isFixedChit(plan) && (!matchedLakh || matchedLakh > 10 || organizerMetrics.durationMonths !== 20) && (
                       <option
                         value="other"
                         style={{ color: '#141c18', background: '#ffffff' }}
                       >
-                        {organizerMetrics.durationMonths === 25
-                          ? '₹3L Fixed • 25m'
-                          : `${plan.shortLabel} • ${organizerMetrics.durationMonths}m`}
+                        {`${plan.shortLabel} • ${organizerMetrics.durationMonths}m`}
                       </option>
                     )}
                   </select>
@@ -1600,12 +1637,12 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
             )}
           </section>
 
-          {/* Card 2B: Fixed Chits (₹3L • 25m) — Separate Calculation */}
+          {/* Card 2B: Fixed Chits (₹3L & ₹6L • 25m) — Separate Calculation */}
           <section className="card list-stack" style={{ gap: 11 }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
               <div>
                 <h2 className="section-title" style={{ fontSize: 15.5, margin: 0 }}>
-                  Fixed Chits (₹3L • 25m)
+                  Fixed Chits (₹3L &amp; ₹6L • 25m)
                 </h2>
                 <p className="helper-text" style={{ marginTop: 2 }}>
                   Calculated separately from 20m chits (25 chits = 1 full fixed batch)
@@ -1775,7 +1812,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
               </>
             ) : (
               <p className="helper-text" style={{ margin: 0 }}>
-                No active ₹3L Fixed (25m) chits yet. Fixed chits will appear here separately at +₹72,750/chit (18.5% margin).
+                No active Fixed (25m) chits yet. ₹3L Fixed (+₹32,550/chit • 8.3%) &amp; ₹6L Fixed (+₹77,600/chit • 9.7%) will appear here separately.
               </p>
             )}
           </section>
@@ -1797,7 +1834,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                 rows: referencePlanRows.filter((r) => r.durationMonths === 20),
               },
               {
-                title: '25-Month Fixed Chit (18.5% Margin)',
+                title: '25-Month Fixed Chits (8.3% – 9.7% Margin)',
                 rows: referencePlanRows.filter((r) => r.durationMonths === 25),
               },
             ].map((section) => (

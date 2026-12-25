@@ -35,9 +35,12 @@ import {
   getChitMonthState,
   getChitPayoutMonthLabel,
   getEndMonthLabel,
+  getFixedDefaultMonthly,
   getMonthCashflowProjection,
   getMonthPayout,
   getRealtimeCurrentMonth,
+  isFixedChit,
+  isFixedChitValue,
   todayISO,
 } from '../utils/chitMath';
 import { getLoanLiveSummary } from '../utils/interestMath';
@@ -1553,13 +1556,13 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       <span>{getChitDisplayName(chit)}</span>
                       <span
                         className={`badge num ${
-                          chit.durationMonths === 25 && chit.chitValue === 300000
+                          isFixedChit(chit)
                             ? 'badge-gold'
                             : 'badge-brand'
                         }`}
                         style={{ fontSize: 11 }}
                       >
-                        {chit.durationMonths === 25 && chit.chitValue === 300000
+                        {isFixedChit(chit)
                           ? '25 Mos • Fixed'
                           : chit.durationMonths === 20
                           ? '20 Mos • Regular'
@@ -1577,7 +1580,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       </span>
                     </p>
                     {(() => {
-                      const isFixed = chit.durationMonths === 25 && chit.chitValue === 300000;
+                      const isFixed = isFixedChit(chit);
                       const preAmt = chit.baseInstallment;
                       const postAmt = chit.baseInstallment + chit.postLiftExtra;
                       const isPostActive = Boolean(
@@ -2600,30 +2603,31 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
               const matchedLakh = lakhOptions.find((l) => l * 100000 === curValNum);
 
               const applyValueAndRecalc = (val: number, dur = curDurNum) => {
-                // Fixed (25 months) only exists for ₹3 Lakhs; any other amount uses Regular (20 months)
-                const effectiveDur = dur === 25 && val !== 300000 ? 20 : dur;
-                const fixed = effectiveDur === 25 && val === 300000;
+                // Fixed (25 months) exists for ₹3 Lakhs (₹15,750/mo) and ₹6 Lakhs (₹32,000/mo)
+                const effectiveDur = dur === 25 && !isFixedChitValue(val) ? 20 : dur;
+                const fixed = effectiveDur === 25 && isFixedChitValue(val);
                 setEcValue(val > 0 ? String(val) : '');
                 if (effectiveDur !== curDurNum) {
                   setEcDuration(String(effectiveDur));
                 }
                 if (val > 0) {
-                  const nextBase = fixed ? 15750 : Math.round(val / effectiveDur);
+                  const nextBase = fixed ? getFixedDefaultMonthly(val) : Math.round(val / effectiveDur);
                   const nextExtra = fixed ? 0 : Math.round(val * 0.01);
                   setEcBase(String(nextBase));
                   setEcExtra(String(nextExtra));
-                  setEcM1Payout(String(Math.round(val * 0.95)));
+                  setEcM1Payout(String(fixed ? val : Math.round(val * 0.95)));
                   setEcIncrement(String(Math.round(val * 0.01)));
                 }
               };
 
-              const applyFixedThreeLakh = () => {
-                setEcValue('300000');
+              const applyFixedChit = (targetVal: number) => {
+                const safeVal = isFixedChitValue(targetVal) ? targetVal : 300000;
+                setEcValue(String(safeVal));
                 setEcDuration('25');
-                setEcBase('15750');
+                setEcBase(String(getFixedDefaultMonthly(safeVal)));
                 setEcExtra('0');
-                setEcM1Payout('285000');
-                setEcIncrement('3000');
+                setEcM1Payout(String(safeVal));
+                setEcIncrement(String(Math.round(safeVal * 0.01)));
               };
 
               return (
@@ -2678,12 +2682,12 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           setEcValue(raw);
                           const val = parseIntClean(raw);
                           if (val >= 1000) {
-                            const nextDur = isFixedNow && val !== 300000 ? 20 : curDurNum;
-                            const nextFixed = nextDur === 25 && val === 300000;
+                            const nextDur = isFixedNow && !isFixedChitValue(val) ? 20 : curDurNum;
+                            const nextFixed = nextDur === 25 && isFixedChitValue(val);
                             if (nextDur !== curDurNum) setEcDuration(String(nextDur));
-                            setEcBase(String(nextFixed ? 15750 : Math.round(val / nextDur)));
+                            setEcBase(String(nextFixed ? getFixedDefaultMonthly(val) : Math.round(val / nextDur)));
                             setEcExtra(String(nextFixed ? 0 : Math.round(val * 0.01)));
-                            setEcM1Payout(String(Math.round(val * 0.95)));
+                            setEcM1Payout(String(nextFixed ? val : Math.round(val * 0.95)));
                             setEcIncrement(String(Math.round(val * 0.01)));
                           }
                         }}
@@ -2704,7 +2708,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                           setEcDuration(raw);
                           const d = Number(raw);
                           if (d === 25) {
-                            applyFixedThreeLakh();
+                            applyFixedChit(isFixedChitValue(curValNum) ? curValNum : 300000);
                           } else if (d >= 2 && d <= 60 && curValNum > 0) {
                             applyValueAndRecalc(curValNum, d);
                           }
@@ -2713,48 +2717,40 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
                       />
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {['20', '25'].map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          className={`btn btn-sm ${ecDuration === m ? 'btn-primary' : 'btn-secondary'}`}
-                          style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
-                          onClick={() => {
-                            if (m === '25') {
-                              applyFixedThreeLakh();
-                            } else {
-                              setEcDuration('20');
-                              if (curValNum > 0) {
-                                setEcBase(String(Math.round(curValNum / 20)));
-                                setEcExtra(String(Math.round(curValNum * 0.01)));
-                              }
-                            }
-                          }}
-                        >
-                          {m === '25' ? '₹3L Fixed (25 Mos)' : '20 Mos (Regular)'}
-                        </button>
-                      ))}
-                    </div>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.2, fontWeight: 600, color: 'var(--brand-primary-text)', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={isFixedNow}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            applyFixedThreeLakh();
-                          } else {
-                            setEcDuration('20');
-                            const val = curValNum || editingChit.chitValue;
-                            setEcBase(String(Math.round(val / 20)));
-                            setEcExtra(String(Math.round(val * 0.01)));
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${ecDuration === '20' ? 'btn-primary' : 'btn-secondary'}`}
+                        style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
+                        onClick={() => {
+                          setEcDuration('20');
+                          if (curValNum > 0) {
+                            setEcBase(String(Math.round(curValNum / 20)));
+                            setEcExtra(String(Math.round(curValNum * 0.01)));
+                            setEcM1Payout(String(Math.round(curValNum * 0.95)));
                           }
                         }}
-                        style={{ width: 16, height: 16, accentColor: 'var(--brand-primary)' }}
-                      />
-                      ₹3L Fixed (25 Mos)
-                    </label>
+                      >
+                        20m Regular
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${ecDuration === '25' && curValNum === 300000 ? 'btn-primary' : 'btn-secondary'}`}
+                        style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
+                        onClick={() => applyFixedChit(300000)}
+                      >
+                        ₹3L Fixed (25m)
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${ecDuration === '25' && curValNum === 600000 ? 'btn-primary' : 'btn-secondary'}`}
+                        style={{ minHeight: 28, padding: '0 10px', fontSize: 12 }}
+                        onClick={() => applyFixedChit(600000)}
+                      >
+                        ₹6L Fixed (25m)
+                      </button>
+                    </div>
                   </div>
                   <div className="field-row-2">
                     <div className="field-group">

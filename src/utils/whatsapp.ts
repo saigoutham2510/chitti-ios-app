@@ -4,6 +4,8 @@ import {
   getCalendarYearMonth,
   getChitLifetimeSummary,
   getChitMonthState,
+  getMonthPayout,
+  isFixedChit,
 } from './chitMath';
 
 export function normalizeIndianPhone(phone: string): string {
@@ -161,14 +163,12 @@ export function composeChitPlanExplanationMessage(plan: {
   monthlyIncrement: number;
   customPayouts?: Record<number, number>;
 }): string {
-  const getPayout = (m: number) =>
-    plan.customPayouts && typeof plan.customPayouts[m] === 'number'
-      ? plan.customPayouts[m]
-      : plan.month1Payout + (m - 1) * plan.monthlyIncrement;
+  const getPayout = (m: number) => getMonthPayout(plan, m);
 
   const postLiftMonthly = plan.baseInstallment + plan.postLiftExtra;
   const lastMonth = plan.durationMonths;
   const isFixed = plan.postLiftExtra === 0;
+  const isOfficialFixed = isFixedChit(plan);
 
   // Build narrow ASCII monospace payout table (zero emojis, aligns on every phone)
   const payoutStrs: string[] = [];
@@ -214,7 +214,9 @@ export function composeChitPlanExplanationMessage(plan: {
     ...tableLines,
     '```',
     ``,
-    `_Payout grows +${formatINR(plan.monthlyIncrement)} every month. Reply to confirm your slot!_`,
+    isOfficialFixed
+      ? `_Payout grows from ${formatINR(getPayout(1))} (M1) up to ${formatINR(getPayout(lastMonth))} (M${lastMonth}). Reply to confirm your slot!_`
+      : `_Payout grows +${formatINR(plan.monthlyIncrement)} every month. Reply to confirm your slot!_`,
   ];
 
   return lines.join('\n');

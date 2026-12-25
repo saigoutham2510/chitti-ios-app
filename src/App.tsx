@@ -2234,7 +2234,7 @@ export const App: React.FC = () => {
                   Add New Chit
                 </p>
                 <p className="row-meta">
-                  ₹1L–₹15L Standard (20 mos) or ₹3L Fixed (25 mos)
+                  ₹1L–₹15L Standard (20 mos) or ₹3L / ₹6L Fixed (25 mos)
                 </p>
               </div>
             </div>

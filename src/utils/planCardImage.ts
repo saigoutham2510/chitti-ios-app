@@ -1,4 +1,4 @@
-import { formatINR, getMonthPayout } from './chitMath';
+import { formatINR, getMonthPayout, isFixedChit } from './chitMath';
 
 export interface ShareableChitPlan {
   chitValue: number;
@@ -181,7 +181,9 @@ export async function renderChitPlanCardBlob(plan: ShareableChitPlan): Promise<B
 
   ctx.fillStyle = '#6b7280';
   ctx.font = `600 12px ${fontSans}`;
-  const subTxt = `+${formatINR(plan.monthlyIncrement)} every month`;
+  const subTxt = isFixedChit(plan)
+    ? `${formatINR(getMonthPayout(plan, 1))} → ${formatINR(getMonthPayout(plan, duration))}`
+    : `+${formatINR(plan.monthlyIncrement)} every month`;
   const subW = ctx.measureText(subTxt).width;
   ctx.fillText(subTxt, W - pad - 18 - subW, y + 30);
 

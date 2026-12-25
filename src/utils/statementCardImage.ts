@@ -8,6 +8,7 @@ import {
   getChitMonthState,
   getChitPaymentsForMonth,
   getMonthPayout,
+  isFixedChit,
 } from './chitMath';
 import { getLoanLiveSummary } from './interestMath';
 
@@ -170,7 +171,7 @@ export async function renderMemberStatementBlob({
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    const isFixed = c.durationMonths === 25 && c.chitValue === 300000;
+    const isFixed = isFixedChit(c);
     const title = getChitDisplayName(c);
     ctx.fillStyle = '#111827';
     ctx.font = `800 16px ${fontSans}`;

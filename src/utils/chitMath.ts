@@ -65,17 +65,142 @@ export const PRESET_PLANS: PresetPlan[] = [
   },
 ];
 
+export const FIXED_25_DURATION = 25;
+
+/**
+ * Official ₹3,00,000 Fixed (25-Month, ₹15,750/mo) Payout Chart:
+ * M1–M5: ₹3,00,000 | M6: ₹3,10,000 | M7–M14: +₹5,000/mo up to ₹3,50,000 |
+ * M15–M21: +₹10,000/mo up to ₹4,20,000 | M22–M25: +₹15,000/mo up to ₹4,80,000.
+ */
+export const FIXED_3L_25M_PAYOUTS: Record<number, number> = {
+  1: 300000,
+  2: 300000,
+  3: 300000,
+  4: 300000,
+  5: 300000,
+  6: 310000,
+  7: 315000,
+  8: 320000,
+  9: 325000,
+  10: 330000,
+  11: 335000,
+  12: 340000,
+  13: 345000,
+  14: 350000,
+  15: 360000,
+  16: 370000,
+  17: 380000,
+  18: 390000,
+  19: 400000,
+  20: 410000,
+  21: 420000,
+  22: 435000,
+  23: 450000,
+  24: 465000,
+  25: 480000,
+};
+
+/**
+ * Official ₹6,00,000 Fixed (25-Month, ₹32,000/mo default) Payout Chart (exact 2× of ₹3L Fixed):
+ * M1–M5: ₹6,00,000 | M6: ₹6,20,000 | M7–M14: +₹10,000/mo up to ₹7,00,000 |
+ * M15–M21: +₹20,000/mo up to ₹8,40,000 | M22–M25: +₹30,000/mo up to ₹9,60,000.
+ */
+export const FIXED_6L_25M_PAYOUTS: Record<number, number> = {
+  1: 600000,
+  2: 600000,
+  3: 600000,
+  4: 600000,
+  5: 600000,
+  6: 620000,
+  7: 630000,
+  8: 640000,
+  9: 650000,
+  10: 660000,
+  11: 670000,
+  12: 680000,
+  13: 690000,
+  14: 700000,
+  15: 720000,
+  16: 740000,
+  17: 760000,
+  18: 780000,
+  19: 800000,
+  20: 820000,
+  21: 840000,
+  22: 870000,
+  23: 900000,
+  24: 930000,
+  25: 960000,
+};
+
+export interface FixedPlanOption {
+  chitValue: number;
+  shortLabel: string;
+  label: string;
+  defaultMonthly: number;
+  payouts: Record<number, number>;
+}
+
+export const FIXED_25_PLAN_OPTIONS: FixedPlanOption[] = [
+  {
+    chitValue: 300000,
+    shortLabel: '₹3L',
+    label: '₹3 Lakhs Fixed',
+    defaultMonthly: 15750,
+    payouts: FIXED_3L_25M_PAYOUTS,
+  },
+  {
+    chitValue: 600000,
+    shortLabel: '₹6L',
+    label: '₹6 Lakhs Fixed',
+    defaultMonthly: 32000,
+    payouts: FIXED_6L_25M_PAYOUTS,
+  },
+];
+
+export function isFixedChitValue(chitValue: number): boolean {
+  const v = Math.round(Number(chitValue) || 0);
+  return v === 300000 || v === 600000;
+}
+
+export function isFixedChit(chit: { chitValue: number; durationMonths: number }): boolean {
+  return (
+    Math.round(Number(chit.durationMonths) || 0) === FIXED_25_DURATION &&
+    isFixedChitValue(chit.chitValue)
+  );
+}
+
+export function getFixedDefaultMonthly(chitValue: number): number {
+  const v = Math.round(Number(chitValue) || 0);
+  if (v === 600000) return 32000;
+  return 15750;
+}
+
+export function getFixedOfficialPayouts(chitValue: number): Record<number, number> | undefined {
+  const v = Math.round(Number(chitValue) || 0);
+  if (v === 300000) return FIXED_3L_25M_PAYOUTS;
+  if (v === 600000) return FIXED_6L_25M_PAYOUTS;
+  return undefined;
+}
+
 export function getChitDisplayName(chit: Pick<PersonChit, 'chitValue' | 'label'>): string {
   const base = `${formatCompactINR(chit.chitValue)} Chit`;
   return chit.label ? `${base} (${chit.label})` : base;
 }
 
 export function getMonthPayout(
-  plan: Pick<PersonChit, 'month1Payout' | 'monthlyIncrement' | 'customPayouts'>,
+  plan: Pick<PersonChit, 'month1Payout' | 'monthlyIncrement' | 'customPayouts'> &
+    Partial<Pick<PersonChit, 'chitValue' | 'durationMonths'>>,
   month: number
 ): number {
   if (plan.customPayouts && typeof plan.customPayouts[month] === 'number') {
     return plan.customPayouts[month];
+  }
+  if (Math.round(Number(plan.durationMonths) || 0) === FIXED_25_DURATION) {
+    const official = getFixedOfficialPayouts(plan.chitValue ?? 0);
+    if (official && typeof official[month] === 'number') {
+      return official[month];
+    }
   }
   return plan.month1Payout + (month - 1) * plan.monthlyIncrement;
 }
@@ -298,7 +423,8 @@ export function simulateLift(
   plan: Pick<
     PersonChit,
     'durationMonths' | 'baseInstallment' | 'postLiftExtra' | 'month1Payout' | 'monthlyIncrement' | 'customPayouts'
-  >,
+  > &
+    Partial<Pick<PersonChit, 'chitValue'>>,
   liftMonth: number
 ) {
   const payout = getMonthPayout(plan, liftMonth);

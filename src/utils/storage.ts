@@ -1,10 +1,14 @@
 import type { AppData, Member, MoneyLoan, PaymentEntry, PersonChit } from '../types';
 import {
+  FIXED_25_DURATION,
   getChitDisplayName,
   getChitDueForMonth,
   getChitPaidForMonth,
   getChitPayoutMonthLabel,
+  getFixedDefaultMonthly,
   getMonthPayout,
+  isFixedChit,
+  isFixedChitValue,
 } from './chitMath';
 
 const STORAGE_KEY = 'chitti_ios_app_data_v2';
@@ -276,25 +280,23 @@ export function createSampleData(): AppData {
 }
 
 export const FIXED_ONLY_CHIT_VALUE = 300000;
-export const FIXED_ONLY_DURATION = 25;
+export const FIXED_ONLY_DURATION = FIXED_25_DURATION;
 
-/** Fixed (25 months) is ONLY valid for ₹3,00,000 chits */
+/** Fixed (25 months) is valid for ₹3,00,000 (₹15,750/mo) and ₹6,00,000 (₹32,000/mo) chits */
 export function isFixedThreeLakhChit(chit: { chitValue: number; durationMonths: number }): boolean {
-  return (
-    Math.round(Number(chit.durationMonths) || 0) === FIXED_ONLY_DURATION &&
-    Math.round(Number(chit.chitValue) || 0) === FIXED_ONLY_CHIT_VALUE
-  );
+  return isFixedChit(chit);
 }
 
 /**
- * Enforces the domain rule: 25-month Fixed is exclusively for ₹3,00,000 chits.
+ * Enforces the domain rule: 25-month Fixed is exclusively for ₹3,00,000 and ₹6,00,000 chits.
  * Any other chit saved with 25 months is automatically converted to 20-month Regular
  * with standard base (chitValue / 20) and post-lift extra (1% of chitValue).
  */
 export function normalizeChitRecord(c: PersonChit): PersonChit {
   const rawVal = Math.max(0, Math.round(Number(c.chitValue) || 0));
   const rawDur = Math.max(2, Math.min(60, Math.round(Number(c.durationMonths) || 20)));
-  const wasInvalidFixed = rawDur === FIXED_ONLY_DURATION && rawVal !== FIXED_ONLY_CHIT_VALUE;
+  const isValidFixed = rawDur === FIXED_ONLY_DURATION && isFixedChitValue(rawVal);
+  const wasInvalidFixed = rawDur === FIXED_ONLY_DURATION && !isValidFixed;
   const dur = wasInvalidFixed ? 20 : rawDur;
   const cur = Math.max(1, Math.min(dur, c.currentMonth || 1));
   const lift = c.liftMonth != null ? Math.min(dur, c.liftMonth) : null;
@@ -309,21 +311,27 @@ export function normalizeChitRecord(c: PersonChit): PersonChit {
     }
   }
 
+  const rawBase = Math.max(0, Math.round(Number(c.baseInstallment) || 0));
   const baseInstallment = wasInvalidFixed
     ? rawVal > 0
       ? Math.round(rawVal / 20)
-      : Math.max(0, Math.round(Number(c.baseInstallment) || 0))
-    : Math.max(0, Math.round(Number(c.baseInstallment) || 0));
+      : rawBase
+    : isValidFixed && rawBase <= 0
+    ? getFixedDefaultMonthly(rawVal)
+    : rawBase;
 
-  const normalizedExtra =
-    dur === FIXED_ONLY_DURATION && rawVal === FIXED_ONLY_CHIT_VALUE
-      ? 0
-      : wasInvalidFixed || (dur === 20 && (!c.postLiftExtra || c.postLiftExtra <= 0))
-      ? Math.round(rawVal * 0.01)
-      : Math.max(0, Math.round(Number(c.postLiftExtra) || 0));
+  const normalizedExtra = isValidFixed
+    ? 0
+    : wasInvalidFixed || (dur === 20 && (!c.postLiftExtra || c.postLiftExtra <= 0))
+    ? Math.round(rawVal * 0.01)
+    : Math.max(0, Math.round(Number(c.postLiftExtra) || 0));
 
   const month1Payout =
-    c.month1Payout > 0 ? Math.round(c.month1Payout) : Math.round(rawVal * 0.95);
+    c.month1Payout > 0
+      ? Math.round(c.month1Payout)
+      : isValidFixed
+      ? rawVal
+      : Math.round(rawVal * 0.95);
   const monthlyIncrement =
     c.monthlyIncrement > 0 ? Math.round(c.monthlyIncrement) : Math.round(rawVal * 0.01);
 

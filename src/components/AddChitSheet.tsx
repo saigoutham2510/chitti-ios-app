@@ -14,14 +14,19 @@ import {
 } from 'lucide-react';
 import type { Member, PaymentEntry, PaymentMode, PersonChit } from '../types';
 import {
+  FIXED_25_DURATION,
+  FIXED_25_PLAN_OPTIONS,
   PRESET_PLANS,
   formatINR,
   generateId,
   getCalendarMonthLabel,
   getCalendarYearMonth,
   getCurrentYearMonth,
+  getFixedDefaultMonthly,
   getMonthPayout,
   getRealtimeCurrentMonth,
+  isFixedChit,
+  isFixedChitValue,
 } from '../utils/chitMath';
 import {
   loadSavedContacts,
@@ -159,8 +164,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
       setPriorPayMode('UPI');
 
       if (prefillTemplate) {
-        const isFixedTpl =
-          prefillTemplate.durationMonths === 25 && prefillTemplate.chitValue === 300000;
+        const isFixedTpl = isFixedChit(prefillTemplate);
         setChitType(isFixedTpl ? 'fixed' : 'standard');
         const presetMatch = PRESET_PLANS.find((p) => p.chitValue === prefillTemplate.chitValue);
         setPresetKey(!isFixedTpl && presetMatch ? presetMatch.key : 'custom');
@@ -191,18 +195,26 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
     }
   };
 
-  const FIXED_CHIT_VALUE = 300000;
-  const FIXED_DURATION_MONTHS = 25;
-  const FIXED_25_DEFAULT_MONTHLY = 15750;
+  const FIXED_DURATION_MONTHS = FIXED_25_DURATION;
+
+  const applyFixedPlan = (targetVal: number) => {
+    const safeVal = isFixedChitValue(targetVal) ? targetVal : 300000;
+    setChitType('fixed');
+    setPresetKey('custom');
+    setChitValueStr(String(safeVal));
+    setDurationStr(String(FIXED_DURATION_MONTHS));
+    if (/^\d{4}-\d{2}$/.test(startMonth)) {
+      setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, FIXED_DURATION_MONTHS)));
+    }
+    setBaseStr(String(getFixedDefaultMonthly(safeVal)));
+    setExtraStr('0');
+    setM1PayoutStr(String(safeVal));
+    setIncrementStr(String(Math.round(safeVal * 0.01)));
+  };
 
   const recalcFromValue = (val: number, dur: number, mode: 'standard' | 'fixed') => {
     if (mode === 'fixed') {
-      setChitValueStr(String(FIXED_CHIT_VALUE));
-      setDurationStr(String(FIXED_DURATION_MONTHS));
-      setBaseStr(String(FIXED_25_DEFAULT_MONTHLY));
-      setExtraStr('0');
-      setM1PayoutStr(String(Math.round(FIXED_CHIT_VALUE * 0.95)));
-      setIncrementStr(String(Math.round(FIXED_CHIT_VALUE * 0.01)));
+      applyFixedPlan(val);
       return;
     }
     if (val <= 0 || dur < 2) return;
@@ -217,16 +229,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   const handleSelectChitType = (mode: 'standard' | 'fixed') => {
     setChitType(mode);
     if (mode === 'fixed') {
-      setPresetKey('custom');
-      setChitValueStr(String(FIXED_CHIT_VALUE));
-      setDurationStr(String(FIXED_DURATION_MONTHS));
-      if (/^\d{4}-\d{2}$/.test(startMonth)) {
-        setCurrentMonthStr(String(getRealtimeCurrentMonth(startMonth, FIXED_DURATION_MONTHS)));
-      }
-      setBaseStr(String(FIXED_25_DEFAULT_MONTHLY));
-      setExtraStr('0');
-      setM1PayoutStr(String(Math.round(FIXED_CHIT_VALUE * 0.95)));
-      setIncrementStr(String(Math.round(FIXED_CHIT_VALUE * 0.01)));
+      applyFixedPlan(isFixedChitValue(chitValue) ? chitValue : 300000);
     } else {
       setDurationStr('20');
       if (/^\d{4}-\d{2}$/.test(startMonth)) {
@@ -303,8 +306,8 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
   const isFixedMonthly = chitType === 'fixed';
 
   const lastPayout = useMemo(
-    () => getMonthPayout({ month1Payout, monthlyIncrement }, durationMonths),
-    [month1Payout, monthlyIncrement, durationMonths]
+    () => getMonthPayout({ chitValue, durationMonths, month1Payout, monthlyIncrement }, durationMonths),
+    [chitValue, durationMonths, month1Payout, monthlyIncrement]
   );
 
   const filteredContacts = useMemo(() => {
@@ -500,8 +503,12 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
 
     const isValidFixed =
       isFixedMonthly ||
-      (durationMonths === FIXED_DURATION_MONTHS && Math.round(chitValue) === FIXED_CHIT_VALUE);
-    const finalChitValue = isValidFixed ? FIXED_CHIT_VALUE : Math.round(chitValue);
+      (durationMonths === FIXED_DURATION_MONTHS && isFixedChitValue(chitValue));
+    const finalChitValue = isValidFixed
+      ? isFixedChitValue(chitValue)
+        ? Math.round(chitValue)
+        : 300000
+      : Math.round(chitValue);
     const finalDuration = isValidFixed
       ? FIXED_DURATION_MONTHS
       : durationMonths === FIXED_DURATION_MONTHS
@@ -1229,7 +1236,7 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
           </div>
         )}
 
-        {/* Chit Type Switcher: Standard vs Fixed Chit (₹3 Lakhs Only) */}
+        {/* Chit Type Switcher: Standard vs Fixed Chit (₹3L / ₹6L) */}
         <div className="field-group">
           <span className="field-label">Chit Type</span>
           <div className="segmented">
@@ -1245,14 +1252,33 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
               className={`segmented-btn ${chitType === 'fixed' ? 'active' : ''}`}
               onClick={() => handleSelectChitType('fixed')}
             >
-              Fixed Chit (₹3L)
+              Fixed Chit (₹3L / ₹6L)
             </button>
           </div>
         </div>
 
         {chitType === 'fixed' ? (
-          /* Fixed Chit is exclusively ₹3 Lakhs (25 Months) */
+          /* Fixed Chit is offered for ₹3 Lakhs (₹15,750/mo) and ₹6 Lakhs (₹32,000/mo) — 25 Months */
           <div className="card list-stack" style={{ gap: 10 }}>
+            <div className="preset-grid">
+              {FIXED_25_PLAN_OPTIONS.map((opt) => {
+                const isSelected = Math.round(chitValue) === opt.chitValue;
+                return (
+                  <button
+                    key={opt.chitValue}
+                    type="button"
+                    className={`preset-tile ${isSelected ? 'active' : ''}`}
+                    onClick={() => applyFixedPlan(opt.chitValue)}
+                  >
+                    <p className="preset-tile-title num">{opt.label}</p>
+                    <p className="preset-tile-sub num">
+                      {formatINR(opt.defaultMonthly)}/mo • 25 Mos Fixed
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
             <div
               style={{
                 display: 'flex',
@@ -1266,11 +1292,11 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
               }}
             >
               <div>
-                <p className="row-title num" style={{ fontSize: 15.5, color: 'var(--brand-gold-ink)' }}>
-                  ₹3 Lakhs Fixed Chit
+                <p className="row-title num" style={{ fontSize: 15, color: 'var(--brand-gold-ink)' }}>
+                  {Math.round(chitValue) === 600000 ? '₹6 Lakhs Fixed Chit' : '₹3 Lakhs Fixed Chit'}
                 </p>
                 <p className="helper-text" style={{ color: 'var(--brand-gold-ink)', marginTop: 2 }}>
-                  Only ₹3,00,000 is offered as a Fixed chit (25 months, same monthly even after lift).
+                  25 months • Same monthly pay before &amp; after lifting.
                 </p>
               </div>
               <span className="badge badge-gold num" style={{ flexShrink: 0 }}>
@@ -1314,8 +1340,8 @@ export const AddChitSheet: React.FC<AddChitSheetProps> = ({
               }}
             >
               <span className="num" style={{ minWidth: 0 }}>
-                Payout Chart: <strong>{formatINR(month1Payout)}</strong> (M1) •{' '}
-                <strong>+{formatINR(monthlyIncrement)}</strong>/mo
+                Official Payout: <strong>{formatINR(getMonthPayout({ chitValue, durationMonths, month1Payout, monthlyIncrement }, 1))}</strong> (M1) →{' '}
+                <strong>{formatINR(lastPayout)}</strong> (M25)
               </span>
               <span
                 style={{

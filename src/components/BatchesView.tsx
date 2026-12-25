@@ -19,7 +19,9 @@ import {
   getChitLifetimeSummary,
   getChitMonthState,
   getCurrentYearMonth,
+  getFixedDefaultMonthly,
   getRealtimeCurrentMonth,
+  isFixedChit,
 } from '../utils/chitMath';
 import type { BatchPrefillTemplate } from './AddChitSheet';
 
@@ -73,14 +75,16 @@ interface AmountBucket {
 function buildQuickTemplateForAmount(chitValue: number, isFixed: boolean): BatchPrefillTemplate {
   const startMonth = getCurrentYearMonth();
   const durationMonths = isFixed ? 25 : 20;
-  const baseInstallment = isFixed ? 15750 : Math.round(chitValue / durationMonths);
+  const baseInstallment = isFixed
+    ? getFixedDefaultMonthly(chitValue)
+    : Math.round(chitValue / durationMonths);
   const postLiftExtra = isFixed ? 0 : Math.round(chitValue * 0.01);
   return {
     chitValue,
     durationMonths,
     baseInstallment,
     postLiftExtra,
-    month1Payout: Math.round(chitValue * 0.95),
+    month1Payout: isFixed ? chitValue : Math.round(chitValue * 0.95),
     monthlyIncrement: Math.round(chitValue * 0.01),
     startMonth,
     currentMonth: 1,
@@ -109,7 +113,7 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
     for (const c of data.chits) {
       if (c.status !== 'active') continue;
 
-      const isFixed = c.durationMonths === 25 && c.chitValue === 300000;
+      const isFixed = isFixedChit(c);
       const clubKey = `${c.chitValue}|${isFixed ? 'fixed' : c.durationMonths}|${c.startMonth}`;
       let club = clubMap.get(clubKey);
 
@@ -350,6 +354,7 @@ export const BatchesView: React.FC<BatchesViewProps> = ({
             { label: '₹2L', val: 200000, fixed: false },
             { label: '₹3L Fixed', val: 300000, fixed: true },
             { label: '₹5L', val: 500000, fixed: false },
+            { label: '₹6L Fixed', val: 600000, fixed: true },
             { label: '₹10L', val: 1000000, fixed: false },
           ].map((preset) => (
             <button
