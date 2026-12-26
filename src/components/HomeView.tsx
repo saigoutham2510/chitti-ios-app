@@ -949,7 +949,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     >
                       <p className="row-title" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span>{entry.memberName}</span>
-                        {entry.hasPastMonthOverdue && pastMos > 0 && (
+                        {entry.hasPastMonthOverdue && pastMos > 0 ? (
                           <span
                             className="badge num"
                             style={{
@@ -960,6 +960,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             }}
                           >
                             {pastMos} {pastMos === 1 ? 'mo' : 'mos'} past due
+                          </span>
+                        ) : (
+                          <span
+                            className="badge badge-brand"
+                            style={{ fontWeight: 700, fontSize: 10.5 }}
+                          >
+                            This Month
                           </span>
                         )}
                         {entry.pendingChitsCount > 1 && (
