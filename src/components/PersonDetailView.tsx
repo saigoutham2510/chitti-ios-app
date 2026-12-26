@@ -62,6 +62,7 @@ interface PersonDetailViewProps {
   loans: MoneyLoan[];
   organizerName: string;
   onAddBankAccount: (bankName: string) => void;
+  backLabel?: string;
   onBack: () => void;
   onUpdateMember: (member: Member) => void;
   onDeleteMember: (memberId: string) => void;
@@ -101,6 +102,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
   loans,
   organizerName,
   onAddBankAccount,
+  backLabel = 'People',
   onBack,
   onUpdateMember,
   onDeleteMember,
@@ -625,7 +627,7 @@ export const PersonDetailView: React.FC<PersonDetailViewProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
         <button type="button" className="btn btn-outline btn-sm" onClick={onBack} style={{ padding: '0 10px' }}>
           <ArrowLeft size={16} />
-          People
+          {backLabel}
         </button>
         <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
           <h1

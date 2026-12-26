@@ -831,7 +831,6 @@ export const App: React.FC = () => {
 
   const handleOpenPersonForLoan = (loan: MoneyLoan) => {
     if (loan.memberId && data.members.some((m) => m.id === loan.memberId)) {
-      setActiveTab('people');
       setSelectedPersonId(loan.memberId);
       return;
     }
@@ -847,7 +846,6 @@ export const App: React.FC = () => {
             : l
         ),
       }));
-      setActiveTab('people');
       setSelectedPersonId(matched.id);
       return;
     }
@@ -868,7 +866,6 @@ export const App: React.FC = () => {
           : l
       ),
     }));
-    setActiveTab('people');
     setSelectedPersonId(newMember.id);
   };
 
@@ -1945,6 +1942,21 @@ export const App: React.FC = () => {
             loans={selectedPersonLoans}
             organizerName={data.settings.organizerName}
             onAddBankAccount={handleAddBankAccount}
+            backLabel={
+              activeTab === 'home'
+                ? 'Home'
+                : activeTab === 'batches'
+                ? 'Batches'
+                : activeTab === 'payouts'
+                ? 'Payouts'
+                : activeTab === 'interest'
+                ? 'Interest'
+                : activeTab === 'charts'
+                ? 'Charts'
+                : activeTab === 'settings'
+                ? 'Settings'
+                : 'People'
+            }
             onBack={() => setSelectedPersonId(null)}
             onUpdateMember={handleUpdateMember}
             onDeleteMember={handleDeleteMember}
@@ -1992,10 +2004,7 @@ export const App: React.FC = () => {
         ) : activeTab === 'home' ? (
           <HomeView
             data={data}
-            onOpenPerson={(id) => {
-              setActiveTab('people');
-              setSelectedPersonId(id);
-            }}
+            onOpenPerson={(id) => setSelectedPersonId(id)}
             onOpenPeopleTab={() => {
               setPeopleInitialFilter('all');
               setActiveTab('people');
@@ -2043,10 +2052,7 @@ export const App: React.FC = () => {
         ) : activeTab === 'batches' ? (
           <BatchesView
             data={data}
-            onOpenPerson={(id) => {
-              setActiveTab('people');
-              setSelectedPersonId(id);
-            }}
+            onOpenPerson={(id) => setSelectedPersonId(id)}
             onQuickPayFull={handleQuickPayFull}
             onStartNewBatch={(template, mode = 'batch') =>
               setAddChitModal({
@@ -2060,10 +2066,7 @@ export const App: React.FC = () => {
         ) : activeTab === 'payouts' ? (
           <PayoutsView
             data={data}
-            onOpenPerson={(id) => {
-              setActiveTab('people');
-              setSelectedPersonId(id);
-            }}
+            onOpenPerson={(id) => setSelectedPersonId(id)}
             onOpenAddPayout={() => setAddPayoutModal({ open: true, memberId: null })}
             onMarkChitPayoutPaid={handleMarkChitPayoutPaid}
             onMarkManualPayoutPaid={handleMarkManualPayoutPaid}
